@@ -1,5 +1,21 @@
 import 'package:decimal/decimal.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+
+/// Snapshot built from `/statement` when `/dashboard` is unavailable for a
+/// moved-out occupant who still owes money on a past unit.
+class HistoricalDashboardFallback {
+  const HistoricalDashboardFallback({
+    required this.unit,
+    required this.dues,
+    required this.transactions,
+  });
+
+  final ApartmentUnit unit;
+  final List<DuesLiability> dues;
+  final List<AccountTransactionItem> transactions;
+}
 
 /// Tracks whether the server has answered the resident home's dashboard request.
 class ResidentDashboardLoad {
@@ -11,6 +27,10 @@ class ResidentDashboardLoad {
 
   /// True once a flat was shown or picked: from then on only the resident switches.
   bool _openingFlatSettled = false;
+
+  /// True when the active unit is a past unit loaded via historical statement
+  /// access because the resident has open debt after moving out (#2173).
+  bool isHistoricalUnit = false;
 
   /// The flat to open instead of [shownUnitId]: the one with the oldest open debt,
   /// or null to stay. Answers once per session, so it never overrides a choice.
@@ -68,11 +88,123 @@ class ResidentDashboardLoad {
   void markUnanswered() {
     _answeredUnitId = null;
     _openingFlatSettled = true;
+    isHistoricalUnit = false;
   }
 
   void reset() {
     _answeredUnitId = null;
     _openingFlatSettled = false;
+    isHistoricalUnit = false;
     myUnits = const [];
+  }
+
+  /// Builds a home-screen view from a historical [statement] when `/dashboard`
+  /// returns 404 for a moved-out occupant. Returns null if the resident has no
+  /// open debt, receipt, or held advance on the unit.
+  HistoricalDashboardFallback? buildHistoricalFallback(
+    ApartmentUnit currentUnit,
+    ResidentStatement statement,
+  ) {
+    final hasAnyHistory = statement.debtors.any(
+          (d) =>
+              d.openItems.isNotEmpty ||
+              d.totalOutstanding > Decimal.zero ||
+              d.heldAdvanceBalance > Decimal.zero,
+        ) ||
+        statement.receipts.isNotEmpty ||
+        statement.advancePayouts.isNotEmpty;
+    if (!hasAnyHistory) return null;
+
+    final match = RegExp(r'^(.*) D:(\d+)$').firstMatch(statement.unitLabel.trim());
+    final updatedUnit = currentUnit.copyWith(
+      id: statement.unitId.isNotEmpty ? statement.unitId : currentUnit.id,
+      block: match?.group(1),
+      unitNo: match == null ? null : int.tryParse(match.group(2)!),
+      virtualIban: '',
+      advancePayment: Decimal.zero,
+      jointlyLiableTotal: Decimal.zero,
+    );
+
+    final dues = <DuesLiability>[];
+    final transactions = <AccountTransactionItem>[];
+    for (final debtor in statement.debtors) {
+      final debtorType = debtor.debtorType == 'TENANT'
+          ? DebtorType.tenant
+          : DebtorType.owner;
+      for (final item in debtor.openItems) {
+        final dueDate = item.dueDate ?? DateTime.now();
+        dues.add(
+          DuesLiability(
+            id: item.dueId,
+            unitId: updatedUnit.id,
+            period: item.period,
+            periodStatus: item.periodStatus,
+            principalAmount: item.principalOutstanding,
+            delayPenalty: item.penaltyOutstanding,
+            totalAmount: item.totalOutstanding,
+            dueDate: dueDate,
+            daysOverdue: item.daysOverdue,
+            status: item.daysOverdue > 0
+                ? DebtStatus.overdue
+                : DebtStatus.pending,
+            debtorType: debtorType,
+          ),
+        );
+        transactions.add(
+          AccountTransactionItem(
+            id: item.dueId,
+            title: '${item.period} Aidatı',
+            subtitle: item.daysOverdue > 0
+                ? '${item.daysOverdue} gün gecikme'
+                : 'Ödeme bekliyor',
+            amount: item.totalOutstanding,
+            date: DateFormat('dd.MM.yyyy').format(dueDate),
+            isCredit: false,
+          ),
+        );
+      }
+    }
+    for (final receipt in statement.receipts) {
+      if (receipt.reversed) continue;
+      final formattedDate = receipt.issuedAt == null
+          ? '-'
+          : DateFormat('dd.MM.yyyy').format(receipt.issuedAt!);
+      final periods = receipt.periods.join(', ');
+      transactions.add(
+        AccountTransactionItem(
+          id: receipt.receiptNumber,
+          title: receipt.isAdvanceOffset
+              ? 'Avans ile Aidat Tahsili'
+              : 'Onaylı Ödeme Makbuzu',
+          subtitle: periods.isNotEmpty ? periods : receipt.receiptNumber,
+          amount: receipt.totalAmount,
+          date: formattedDate,
+          isCredit: true,
+          isAdvanceOffset: receipt.isAdvanceOffset,
+          receiptNumber: receipt.isAdvanceOffset ? null : receipt.receiptNumber,
+        ),
+      );
+    }
+
+    isHistoricalUnit = true;
+    return HistoricalDashboardFallback(
+      unit: updatedUnit,
+      dues: dues,
+      transactions: transactions,
+    );
+  }
+
+  /// Loads `/statement` when `/dashboard` is unavailable for a former occupant.
+  Future<HistoricalDashboardFallback?> fetchHistoricalFallback(
+    ApartmentUnit currentUnit,
+    Future<Map<String, dynamic>?> Function(String unitId) fetchStatementJson,
+  ) async {
+    try {
+      final json = await fetchStatementJson(currentUnit.id);
+      if (json == null) return null;
+      return buildHistoricalFallback(currentUnit, ResidentStatement.fromJson(json));
+    } catch (_) {
+      return null;
+    }
   }
 }

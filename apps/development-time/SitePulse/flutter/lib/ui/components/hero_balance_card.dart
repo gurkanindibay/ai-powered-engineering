@@ -37,6 +37,7 @@ class HeroBalanceCard extends StatelessWidget {
   final List<MyUnit> myUnits;
   final String unitId;
   final ValueChanged<MyUnit>? onSwitchUnit;
+  final bool isHistoricalUnit;
 
   const HeroBalanceCard({
     super.key,
@@ -56,6 +57,7 @@ class HeroBalanceCard extends StatelessWidget {
     this.myUnits = const [],
     this.unitId = '',
     this.onSwitchUnit,
+    this.isHistoricalUnit = false,
   });
 
   static Decimal _joint(MyUnit u) => u.jointlyLiable ?? Decimal.zero;
@@ -621,13 +623,14 @@ class HeroBalanceCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-
           // ── 6. IBAN Row ───────────────────────────────────────────────
-          _IbanRow(
-            iban: virtualIban ?? '',
-            context: context,
-          ),
+          if (!isHistoricalUnit) ...[
+            const SizedBox(height: 14),
+            _IbanRow(
+              iban: virtualIban ?? '',
+              context: context,
+            ),
+          ],
         ],
       ),
     );

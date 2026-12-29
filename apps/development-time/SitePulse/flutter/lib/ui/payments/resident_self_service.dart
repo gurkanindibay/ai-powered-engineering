@@ -207,6 +207,8 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
   Widget build(BuildContext context) {
     final total = designatedTotal(_items, _selected);
     final checkout = widget.checkout;
+    final hasOnlyFormerDebtors = widget.statement.debtors.isNotEmpty &&
+        widget.statement.debtors.every((d) => d.isFormer);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -278,29 +280,30 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
             ),
         ],
         if (_items.isNotEmpty) ...[
-          testId(
-            'designate_save_card',
-            SwitchListTile(
-              key: const Key('designate_save_card'),
-              contentPadding: EdgeInsets.zero,
-              value: _saveCard,
-              onChanged: (v) => setState(() => _saveCard = v),
-              title: Text(
-                'Kartımı otomatik ödeme için kaydet',
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: SpFontSize.body,
+          if (!hasOnlyFormerDebtors)
+            testId(
+              'designate_save_card',
+              SwitchListTile(
+                key: const Key('designate_save_card'),
+                contentPadding: EdgeInsets.zero,
+                value: _saveCard,
+                onChanged: (v) => setState(() => _saveCard = v),
+                title: Text(
+                  'Kartımı otomatik ödeme için kaydet',
+                  style: TextStyle(
+                    color: AppColors.textPrimary(context),
+                    fontSize: SpFontSize.body,
+                  ),
                 ),
-              ),
-              subtitle: Text(
-                'Kart bilgileri lisanslı ödeme kuruluşunda saklanır; SitePulse yalnızca son 4 haneyi görür.',
-                style: TextStyle(
-                  color: AppColors.textSecondary(context),
-                  fontSize: SpFontSize.caption,
+                subtitle: Text(
+                  'Kart bilgileri lisanslı ödeme kuruluşunda saklanır; SitePulse yalnızca son 4 haneyi görür.',
+                  style: TextStyle(
+                    color: AppColors.textSecondary(context),
+                    fontSize: SpFontSize.caption,
+                  ),
                 ),
               ),
             ),
-          ),
           testId(
             'designate_pay',
             FilledButton.icon(
@@ -350,18 +353,19 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
         Wrap(
           spacing: AppSpacing.sm,
           children: [
-            testId(
-              'open_autopay',
-              TextButton.icon(
-                key: const Key('open_autopay'),
-                icon: const Icon(Icons.autorenew),
-                label: const Text('Otomatik ödeme'),
-                onPressed: () => AppFullscreenPage.push<Object?>(
-                  context: context,
-                  builder: (_) => ResidentAutopayPage(unitId: widget.unitId),
+            if (!hasOnlyFormerDebtors)
+              testId(
+                'open_autopay',
+                TextButton.icon(
+                  key: const Key('open_autopay'),
+                  icon: const Icon(Icons.autorenew),
+                  label: const Text('Otomatik ödeme'),
+                  onPressed: () => AppFullscreenPage.push<Object?>(
+                    context: context,
+                    builder: (_) => ResidentAutopayPage(unitId: widget.unitId),
+                  ),
                 ),
               ),
-            ),
             testId(
               'open_privacy',
               TextButton.icon(

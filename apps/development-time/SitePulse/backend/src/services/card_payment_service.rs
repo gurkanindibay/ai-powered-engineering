@@ -154,6 +154,14 @@ pub enum CardPaymentError {
     Unavailable(String),
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct PaymentCallerContext<'a> {
+    pub debtor_role: Option<&'a str>,
+    pub person_id: Option<i64>,
+    pub full_name: Option<String>,
+    pub is_historical: bool,
+}
+
 pub struct CardPaymentService {
     state: AppState,
 }
@@ -173,6 +181,28 @@ impl CardPaymentService {
         caller_role: Option<&str>,
         actor: &str,
     ) -> Result<PaymentIntent, CardPaymentError> {
+        self.create_intent_with_context(
+            unit_id,
+            req,
+            PaymentCallerContext {
+                debtor_role: caller_role,
+                ..Default::default()
+            },
+            actor,
+        )
+        .await
+    }
+
+    /// Opens a payment intent using full caller context, supporting former
+    /// occupants paying their own open liabilities on a past unit (#2173).
+    pub async fn create_intent_with_context(
+        &self,
+        unit_id: &str,
+        req: CreatePaymentIntentRequest,
+        caller: PaymentCallerContext<'_>,
+        actor: &str,
+    ) -> Result<PaymentIntent, CardPaymentError> {
+        let caller_role = caller.debtor_role;
         let provider = configured_provider()?;
         if req.amount <= Decimal::ZERO || req.amount.scale() > 2 {
             return Err(CardPaymentError::Invalid(
@@ -186,6 +216,11 @@ impl CardPaymentService {
         }
         let requested = req.debtor_type.as_deref().map(|d| d.trim().to_uppercase());
         let pays_tenant_liability = req.pays_tenant_liability;
+        if caller.is_historical && pays_tenant_liability {
+            return Err(CardPaymentError::Invalid(
+                "Only the current titled owner can pay a jointly liable tenant balance".into(),
+            ));
+        }
         if pays_tenant_liability && caller_role != Some("OWNER") {
             return Err(CardPaymentError::Invalid(
                 "Only the titled owner can pay a jointly liable tenant balance".into(),
@@ -230,7 +265,11 @@ impl CardPaymentService {
             } else {
                 unit.tenant_user_id.clone()
             };
-            if !pays_tenant_liability && debtor == "TENANT" && holder.is_none() {
+            if !caller.is_historical
+                && !pays_tenant_liability
+                && debtor == "TENANT"
+                && holder.is_none()
+            {
                 return Err(CardPaymentError::Invalid("The unit has no tenant".into()));
             }
             let owner_person_id = crate::services::payment_tracking_service::unit_holder_person_id(
@@ -277,19 +316,59 @@ impl CardPaymentService {
                     ));
                 }
             }
-            let name = crate::services::payment_tracking_service::unit_holder_user(
-                &inner,
-                holder.as_deref(),
-            )
-            .map(|user| user.full_name.clone())
-            .unwrap_or_else(|| {
-                if debtor == "TENANT" && !pays_tenant_liability {
-                    "Kiracı"
-                } else {
-                    "Kat Maliki"
+            if caller.is_historical {
+                let caller_pid = caller.person_id.ok_or_else(|| {
+                    CardPaymentError::Invalid("Historical payer identity is missing".into())
+                })?;
+                let designation = req
+                    .designation
+                    .as_ref()
+                    .filter(|d| d.exact && !d.due_ids.is_empty())
+                    .ok_or_else(|| CardPaymentError::Invalid("Select the debts to pay".into()))?;
+                for due_id in &designation.due_ids {
+                    let owns_due = inner.dues.iter().any(|due| {
+                        crate::auth::same_id(&due.id, due_id)
+                            && crate::auth::same_id(&due.unit_id, &unit.id)
+                            && due.status.is_collectable()
+                            && due.debtor_type.as_str() == debtor
+                            && due.liable_person_id == Some(caller_pid)
+                    });
+                    if !owns_due {
+                        return Err(CardPaymentError::Invalid(
+                            "You can only pay your own open liabilities on this unit".into(),
+                        ));
+                    }
                 }
-                .to_string()
-            });
+            }
+            let name = if caller.is_historical {
+                caller
+                    .full_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| {
+                        if debtor == "TENANT" {
+                            "Kiracı".to_string()
+                        } else {
+                            "Kat Maliki".to_string()
+                        }
+                    })
+            } else {
+                crate::services::payment_tracking_service::unit_holder_user(
+                    &inner,
+                    holder.as_deref(),
+                )
+                .map(|user| user.full_name.clone())
+                .unwrap_or_else(|| {
+                    if debtor == "TENANT" && !pays_tenant_liability {
+                        "Kiracı"
+                    } else {
+                        "Kat Maliki"
+                    }
+                    .to_string()
+                })
+            };
             ensure_designated_payable(&inner, &unit.id, req.designation.as_ref())?;
             (unit, name)
         };
@@ -300,11 +379,14 @@ impl CardPaymentService {
             unit_id: unit.id.clone(),
             debtor_type: debtor,
             pays_tenant_liability,
-            payer_name: req
-                .payer_name
-                .clone()
-                .filter(|n| !n.trim().is_empty())
-                .unwrap_or(payer_name),
+            payer_name: if caller.is_historical {
+                payer_name
+            } else {
+                req.payer_name
+                    .clone()
+                    .filter(|n| !n.trim().is_empty())
+                    .unwrap_or(payer_name)
+            },
             amount: req.amount,
             currency: "TRY".to_string(),
             provider: provider.name().to_string(),
@@ -434,6 +516,21 @@ impl CardPaymentService {
         intent.updated_at = Utc::now();
         match status.as_str() {
             INTENT_CAPTURED => {
+                let payer_person_id = if intent.pays_tenant_liability {
+                    None
+                } else {
+                    let inner = self.state.inner.read().await;
+                    intent
+                        .created_by
+                        .strip_prefix("user:")
+                        .and_then(|rest| rest.split_whitespace().next())
+                        .and_then(|uid| crate::auth::find_account(&inner.users, uid))
+                        .filter(|u| {
+                            crate::domain::fold_turkish(u.full_name.trim())
+                                == crate::domain::fold_turkish(intent.payer_name.trim())
+                        })
+                        .and_then(|u| u.person_id)
+                };
                 let recorded = crate::services::PaymentTrackingService::new(self.state.clone())
                     .record_and_allocate_payment(RecordManualPaymentRequest {
                         site_id: Some(intent.site_id.clone()),
@@ -445,7 +542,7 @@ impl CardPaymentService {
                         } else {
                             crate::models::DebtorType::from_str_loose(&intent.debtor_type)
                         },
-                        payer_person_id: None,
+                        payer_person_id,
                         payment_channel: crate::models::PaymentChannel::CreditCard,
                         description: Some(format!("Kredi kartı ile ödeme ({})", intent.provider)),
                         payment_date: None,

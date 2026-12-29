@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
@@ -46,10 +45,7 @@ void showPaymentDialog(
     builder: (ctx) => PaymentCheckoutDialog(
       dues: dues,
       siteName: controller.activeUnit.siteName,
-      unitDesc: unitLabel(
-        controller.activeUnit.block,
-        controller.activeUnit.unitNo,
-      ),
+      unitDesc: controller.activeUnit.displayLabel,
       virtualIban: controller.activeUnit.virtualIban ?? '',
       initialMethod: initialMethod,
       unitId: controller.activeUnit.id,
@@ -87,14 +83,17 @@ void showDuesDetailDialog(
   final totalDebt = dues.totalAmount;
   final hasDebt = totalDebt > Decimal.zero;
   final duesList = controller.duesList;
+  final unitDesc = controller.activeUnit.displayLabel;
+  final detailSubtitle = unitDesc.isEmpty
+      ? controller.activeUnit.siteName
+      : '${controller.activeUnit.siteName} • $unitDesc';
 
   if (!hasDebt) {
     AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Hesap & Bakiye Özeti',
-        subtitle:
-            '${controller.activeUnit.siteName} • ${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
+        subtitle: detailSubtitle,
         icon: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(

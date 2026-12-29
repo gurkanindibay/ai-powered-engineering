@@ -734,7 +734,7 @@ extension DashboardControllerResidents on DashboardController {
   Future<void> generateUnitInviteLink() async {
     final generated = await residentsController.generateUnitInviteLink(
       unitId: _activeUnit.id,
-      unitLabel: unitLabel(_activeUnit.block, _activeUnit.unitNo),
+      unitLabel: _activeUnit.displayLabel,
     );
     if (!generated) _authMessage = residentsController.inviteErrorMessage;
   }

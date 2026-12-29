@@ -808,6 +808,8 @@ pub struct UserSummary {
     pub phone: String,
     pub role: Role,
     pub site_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site_name: Option<String>,
     pub unit_id: String,
     pub avatar_url: Option<String>,
     pub auth_provider: AuthProvider,
@@ -823,6 +825,8 @@ pub struct UserProfileResponse {
     pub phone: String,
     pub role: Role,
     pub site_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site_name: Option<String>,
     pub unit_id: String,
     pub avatar_url: Option<String>,
     pub auth_provider: AuthProvider,

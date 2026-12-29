@@ -304,6 +304,94 @@ pub async fn statement_unit(
         Err(SecurityError::NotFound)
     }
 }
+
+/// True when `claims` currently holds `target` (owner, tenant, or active household member).
+pub(crate) fn is_current_unit_holder(
+    inner: &crate::state::AppStateInner,
+    target: &crate::models::IndependentUnit,
+    claims: &Claims,
+) -> bool {
+    if claims.role == Role::SiteManager || claims.is_saas_admin() {
+        return true;
+    }
+    let person_ref = crate::auth::find_account(&inner.users, &claims.sub)
+        .and_then(|u| u.person_id)
+        .map(|pid| format!("person-{pid}"));
+    let matches_holder = |holder: Option<&str>| {
+        holder == Some(claims.sub.as_str())
+            || (person_ref.is_some() && holder == person_ref.as_deref())
+    };
+    matches_holder(target.owner_user_id.as_deref())
+        || matches_holder(target.tenant_user_id.as_deref())
+        || inner.unit_members.get(&target.id).is_some_and(|members| {
+            members
+                .iter()
+                .any(|m| m.email.eq_ignore_ascii_case(&claims.email))
+        })
+}
+
+/// Authorize paying or disputing an open liability on a unit.
+///
+/// Current occupants keep normal unit access ([`StatementAccess::Current`]).
+/// A former owner or tenant who still owes a collectable charge of their own on
+/// the unit keeps [`StatementAccess::Historical`] access so they can settle it.
+///
+/// # Errors
+/// Returns a scoped 404 or dependency failure. Never falls back from DB to memory.
+pub async fn payable_unit(
+    state: &AppState,
+    claims: &Claims,
+    id: &str,
+) -> Result<StatementAccess, SecurityError> {
+    match unit(state, claims, id).await {
+        Ok(()) => return Ok(StatementAccess::Current),
+        Err(SecurityError::NotFound) => {}
+        Err(err) => return Err(err),
+    }
+    let unit_id = UnitId::parse(id)?;
+    if let Some(mut conn) = crate::db::security_connection(state.db_pool()).await? {
+        let site = SiteId::parse(&claims.site_id)?;
+        let user = crate::db::require_id("user", &claims.sub)
+            .map_err(|_| SecurityError::Unauthenticated)?;
+        let client = crate::db::begin_tenant_read(&mut conn, site.0)
+            .await
+            .map_err(|_| SecurityError::Unavailable)?;
+        let row = client
+            .query_opt(
+                "SELECT 1 FROM units u JOIN users actor ON actor.id=$3 \
+                 WHERE u.id=$1 AND u.site_id=$2 AND u.deleted_at IS NULL \
+                 AND actor.person_id IS NOT NULL AND EXISTS ( \
+                    SELECT 1 FROM dues_liabilities d WHERE d.unit_id=u.id \
+                    AND d.liable_person_id=actor.person_id \
+                    AND d.status IN ('PENDING','OVERDUE'))",
+                &[&unit_id.0, &site.0, &user],
+            )
+            .await
+            .map_err(|_| SecurityError::Unavailable)?;
+        return row
+            .map(|_| StatementAccess::Historical)
+            .ok_or(SecurityError::NotFound);
+    }
+    let inner = state.inner.read().await;
+    let target = inner
+        .units
+        .iter()
+        .find(|u| same_unit(&u.id, id) && same_site(&u.site_id, &claims.site_id))
+        .ok_or(SecurityError::NotFound)?;
+    let person_id = crate::auth::find_account(&inner.users, &claims.sub).and_then(|u| u.person_id);
+    let owes_on_unit = person_id.is_some_and(|pid| {
+        inner.dues.iter().any(|due| {
+            same_unit(&due.unit_id, &target.id)
+                && due.status.is_collectable()
+                && due.liable_person_id == Some(pid)
+        })
+    });
+    if owes_on_unit {
+        Ok(StatementAccess::Historical)
+    } else {
+        Err(SecurityError::NotFound)
+    }
+}
 /// Authorize a unit belonging to the caller's site.
 ///
 /// # Errors

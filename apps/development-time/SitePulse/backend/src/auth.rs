@@ -1005,6 +1005,11 @@ async fn scope_request(
                 || template == "/api/v1/residents/{unit_id}/year-statements"
                 || template == "/api/v1/residents/:unit_id/year-statements/:fiscal_year/pdf"
                 || template == "/api/v1/residents/{unit_id}/year-statements/{fiscal_year}/pdf"
+                || (req.method() == axum::http::Method::GET
+                    && (template == "/api/v1/residents/:unit_id/virman-requests"
+                        || template == "/api/v1/residents/{unit_id}/virman-requests"
+                        || template == "/api/v1/residents/:unit_id/disputes"
+                        || template == "/api/v1/residents/{unit_id}/disputes"))
             {
                 let access = authorization::statement_unit(state, claims, id)
                     .await
@@ -1012,6 +1017,18 @@ async fn scope_request(
                 // The handler builds the statement from a separate state read:
                 // hand it the decision so a historical grant never falls back
                 // to a current holder's section.
+                req.extensions_mut().insert(access);
+            } else if template == "/api/v1/residents/:unit_id/payment-intents"
+                || template == "/api/v1/residents/{unit_id}/payment-intents"
+                || template == "/api/v1/residents/:unit_id/payment-intents/:intent_id"
+                || template == "/api/v1/residents/{unit_id}/payment-intents/{intent_id}"
+                || (req.method() == axum::http::Method::POST
+                    && (template == "/api/v1/residents/:unit_id/disputes"
+                        || template == "/api/v1/residents/{unit_id}/disputes"))
+            {
+                let access = authorization::payable_unit(state, claims, id)
+                    .await
+                    .map_err(IntoResponse::into_response)?;
                 req.extensions_mut().insert(access);
             } else if
             // Household and payment-profile changes by residents need the unit's owner;

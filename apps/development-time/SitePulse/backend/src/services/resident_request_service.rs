@@ -68,6 +68,32 @@ pub(crate) fn can_request_virman(
         })
 }
 
+fn is_current_resident_of(
+    inner: &crate::state::AppStateInner,
+    unit: &IndependentUnit,
+    caller: &Caller,
+) -> bool {
+    if caller.is_staff() {
+        return true;
+    }
+    let person_ref = crate::auth::find_account(&inner.users, &caller.user_id)
+        .and_then(|u| u.person_id)
+        .map(|pid| format!("person-{pid}"));
+    let matches_holder = |holder: Option<&str>| {
+        holder.is_some_and(|h| {
+            crate::auth::same_id(h, &caller.user_id)
+                || person_ref.as_deref().is_some_and(|p| h == p)
+        })
+    };
+    matches_holder(unit.owner_user_id.as_deref())
+        || matches_holder(unit.tenant_user_id.as_deref())
+        || inner.unit_members.get(&unit.id).is_some_and(|members| {
+            members
+                .iter()
+                .any(|m| m.email.eq_ignore_ascii_case(&caller.email))
+        })
+}
+
 pub struct ResidentRequestService {
     state: AppState,
     store: FinanceStore,
@@ -166,12 +192,30 @@ impl ResidentRequestService {
     ) -> Vec<VirmanRequestView> {
         self.store
             .read(|inner| {
+                let caller_prefix = format!("user:{} ", caller.user_id);
                 inner
                     .finance
                     .virman_requests
                     .iter()
                     .filter(|r| crate::auth::same_id(&r.site_id, &caller.site_id))
                     .filter(|r| unit_id.is_none_or(|u| crate::auth::same_id(&r.unit_id, u)))
+                    .filter(|r| {
+                        if caller.is_staff() {
+                            return true;
+                        }
+                        if r.requested_by.starts_with(&caller_prefix) {
+                            return true;
+                        }
+                        inner
+                            .units
+                            .iter()
+                            .find(|u| crate::auth::same_id(&u.id, &r.unit_id))
+                            .is_some_and(|unit| {
+                                is_current_resident_of(inner, unit, caller)
+                                    && resident_debtor(caller, unit)
+                                        .is_some_and(|own| r.source_debtor == own)
+                            })
+                    })
                     .map(|r| VirmanRequestView {
                         unit_label: label_of(inner, &r.unit_id),
                         requester_name: inner
@@ -270,11 +314,29 @@ impl ResidentRequestService {
                         req.due_id
                     )));
                 }
-                if let Some(own) = resident_debtor(caller, &unit) {
-                    if due.debtor_type.as_str() != own {
-                        return Err(FinanceError::Forbidden(
-                            "You can only dispute your own liabilities".into(),
-                        ));
+                if !caller.is_staff() {
+                    let caller_pid = crate::auth::find_account(&inner.users, &caller.user_id)
+                        .and_then(|u| u.person_id);
+                    let current = is_current_resident_of(inner, &unit, caller);
+                    if !current {
+                        if !due.status.is_collectable()
+                            || caller_pid.is_none()
+                            || due.liable_person_id != caller_pid
+                        {
+                            return Err(FinanceError::Forbidden(
+                                "You can only dispute your own liabilities".into(),
+                            ));
+                        }
+                    } else if let Some(own) = resident_debtor(caller, &unit) {
+                        if due.debtor_type.as_str() != own
+                            || (due.liable_person_id.is_some()
+                                && caller_pid.is_some()
+                                && due.liable_person_id != caller_pid)
+                        {
+                            return Err(FinanceError::Forbidden(
+                                "You can only dispute your own liabilities".into(),
+                            ));
+                        }
                     }
                 }
                 if inner
@@ -308,21 +370,37 @@ impl ResidentRequestService {
     pub async fn disputes(&self, caller: &Caller, unit_id: Option<&str>) -> Vec<LedgerDispute> {
         self.store
             .read(|inner| {
+                let caller_pid = crate::auth::find_account(&inner.users, &caller.user_id)
+                    .and_then(|u| u.person_id);
+                let caller_prefix = format!("user:{} ", caller.user_id);
                 inner
                     .finance
                     .disputes
                     .iter()
                     .filter(|d| crate::auth::same_id(&d.site_id, &caller.site_id))
                     .filter(|d| unit_id.is_none_or(|u| crate::auth::same_id(&d.unit_id, u)))
-                    // A resident sees only the disputes of their own side of
-                    // the flat: the view names the person who owes.
+                    // A resident sees only the disputes of their own liabilities.
                     .filter(|d| {
+                        if caller.is_staff() {
+                            return true;
+                        }
+                        let due = inner
+                            .dues
+                            .iter()
+                            .find(|due| crate::auth::same_id(&due.id, &d.due_id));
+                        if let Some(due_pid) = due.and_then(|item| item.liable_person_id) {
+                            return caller_pid == Some(due_pid);
+                        }
+                        if d.raised_by.starts_with(&caller_prefix) {
+                            return true;
+                        }
                         inner
                             .units
                             .iter()
                             .find(|u| crate::auth::same_id(&u.id, &d.unit_id))
+                            .filter(|unit| is_current_resident_of(inner, unit, caller))
                             .and_then(|unit| resident_debtor(caller, unit))
-                            .is_none_or(|own| d.debtor_type == own)
+                            .is_some_and(|own| d.debtor_type == own)
                     })
                     .cloned()
                     .collect()

@@ -154,12 +154,23 @@ impl AuthService {
             Role::HomeOwner | Role::HomeResident => self.resolve_unit_id(user).await?,
             _ => None,
         };
+        let site_name = if user.site_id.is_empty() {
+            None
+        } else {
+            let inner = self.state.inner.read().await;
+            inner
+                .sites
+                .iter()
+                .find(|s| crate::auth::same_id(&s.id, &user.site_id))
+                .map(|s| s.name.clone())
+        };
         let credentials = crate::security::create(&self.state, primary, unit_id.as_deref())
             .await
             .map_err(|e| IdentityError::Unavailable(e.to_string()))?;
         let permissions = self.effective_permissions(user).await?;
         Ok(create_auth_response(
             user,
+            site_name,
             unit_id.as_deref(),
             credentials,
             permissions,
@@ -762,6 +773,16 @@ impl AuthService {
             }
             _ => String::new(),
         };
+        let site_name = if user.site_id.is_empty() {
+            None
+        } else {
+            let inner = self.state.inner.read().await;
+            inner
+                .sites
+                .iter()
+                .find(|s| crate::auth::same_id(&s.id, &user.site_id))
+                .map(|s| s.name.clone())
+        };
         let permissions = self.effective_permissions(&user).await?;
         let descriptions = permissions
             .iter()
@@ -774,6 +795,7 @@ impl AuthService {
             phone: user.phone.clone(),
             role: user.role,
             site_id: user.site_id.clone(),
+            site_name,
             unit_id,
             avatar_url: user.avatar_url.clone(),
             auth_provider: user.auth_provider,
@@ -880,6 +902,7 @@ fn attach_member(inner: &mut crate::state::AppStateInner, unit_id: &str, user: &
 
 fn create_auth_response(
     user: &User,
+    site_name: Option<String>,
     unit_id: Option<&str>,
     credentials: crate::security::Credentials,
     permissions: Vec<Permission>,
@@ -896,6 +919,7 @@ fn create_auth_response(
         phone: user.phone.clone(),
         role: user.role,
         site_id: user.site_id.clone(),
+        site_name,
         unit_id: unit_id.unwrap_or_default().to_string(),
         avatar_url: user.avatar_url.clone(),
         auth_provider: user.auth_provider,

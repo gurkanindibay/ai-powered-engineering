@@ -81,64 +81,32 @@ extension DashboardControllerAuth on DashboardController {
     }
   }
 
-  void attachActiveUnitForUser({required String email, String? siteId, String? unitId, bool fetchDashboard = true}) {
+  void attachActiveUnitForUser({required String email, String? siteId, String? siteName, String? unitId, bool fetchDashboard = true}) {
     _activeUnit = ApartmentUnit.empty;
-    // 1. If unitId is explicitly provided
+    final resolvedSiteId = siteId ?? _currentManagedSite?.id ?? '';
+    final resolvedSiteName = (siteName != null && siteName.isNotEmpty) ? siteName : (_currentManagedSite?.name ?? 'Sitemiz');
     if (unitId != null && unitId.isNotEmpty) {
-      final ho = _homeOwners.cast<HomeOwnerItem?>().firstWhere(
-        (h) => h?.unitId == unitId,
-        orElse: () => null,
-      );
+      final ho = _homeOwners.cast<HomeOwnerItem?>().firstWhere((h) => h?.unitId == unitId, orElse: () => null);
       if (ho != null) {
         _activeUnit = ApartmentUnit(
-          id: ho.unitId.isNotEmpty ? ho.unitId : 'unit-${ho.unitNo}',
-          siteId: siteId ?? _currentManagedSite?.id ?? '',
-          siteName: _currentManagedSite?.name ?? 'Sitemiz',
-          block: ho.block,
-          unitNo: ho.unitNo,
-          floor: ((ho.unitNo - 1) ~/ 4) + 1,
-          landShare: 1,
-          ownerName: ho.ownerFullName,
-          tenantName: ho.tenantFullName ?? '',
-          virtualIban: ho.virtualIban,
-          advancePayment: Decimal.zero,
+          id: ho.unitId.isNotEmpty ? ho.unitId : 'unit-${ho.unitNo}', siteId: resolvedSiteId, siteName: resolvedSiteName,
+          block: ho.block, unitNo: ho.unitNo, floor: ((ho.unitNo - 1) ~/ 4) + 1, landShare: 1,
+          ownerName: ho.ownerFullName, tenantName: ho.tenantFullName ?? '', virtualIban: ho.virtualIban, advancePayment: Decimal.zero,
         );
         if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
         return;
       }
-      final flat = _flatsList.cast<FlatPaymentStatus?>().firstWhere(
-        (f) => f?.id == unitId,
-        orElse: () => null,
-      );
-      if (flat != null) {
-        _activeUnit = ApartmentUnit(
-          id: flat.id,
-          siteId: siteId ?? _currentManagedSite?.id ?? '',
-          siteName: _currentManagedSite?.name ?? 'Sitemiz',
-          block: flat.block,
-          unitNo: flat.unitNo,
-          floor: ((flat.unitNo - 1) ~/ 4) + 1,
-          landShare: 1,
-          ownerName: flat.residentLabel,
-          tenantName: '',
-          virtualIban: flat.virtualIban,
-          advancePayment: Decimal.zero,
-        );
-        if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
-        return;
-      }
-      _activeUnit = ApartmentUnit(
-        id: unitId,
-        siteId: siteId ?? _currentManagedSite?.id ?? '',
-        siteName: _currentManagedSite?.name ?? 'Sitemiz',
-        block: '',
-        unitNo: 0,
-        floor: 0,
-        landShare: 1,
-        ownerName: email,
-        tenantName: '',
-        advancePayment: Decimal.zero,
-      );
+      final flat = _flatsList.cast<FlatPaymentStatus?>().firstWhere((f) => f?.id == unitId, orElse: () => null);
+      _activeUnit = flat != null
+          ? ApartmentUnit(
+              id: flat.id, siteId: resolvedSiteId, siteName: resolvedSiteName,
+              block: flat.block, unitNo: flat.unitNo, floor: ((flat.unitNo - 1) ~/ 4) + 1, landShare: 1,
+              ownerName: flat.residentLabel, tenantName: '', virtualIban: flat.virtualIban, advancePayment: Decimal.zero,
+            )
+          : ApartmentUnit(
+              id: unitId, siteId: resolvedSiteId, siteName: resolvedSiteName,
+              block: '', unitNo: 0, floor: 0, landShare: 1, ownerName: email, tenantName: '', advancePayment: Decimal.zero,
+            );
       if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
       return;
     }
@@ -500,19 +468,22 @@ extension DashboardControllerAuth on DashboardController {
     // A temporary password unlocks nothing but the password change
     // screen: business data is loaded only once it is changed.
     final mustChangePassword = user['must_change_password'] == true;
+    final serverSiteName = user['site_name']?.toString().trim() ?? '';
     _userSession = _createSession(
-      role,
-      provider,
+      role, provider,
       customName: rawName.isNotEmpty ? rawName : email,
       customEmail: email,
       customPhone: user['phone']?.toString() ?? '',
       mustChangePassword: mustChangePassword,
-    ).copyWith(id: user['id']?.toString(), permissions: permissions);
+    ).copyWith(
+      id: user['id']?.toString(),
+      permissions: permissions,
+      siteName: serverSiteName.isNotEmpty ? serverSiteName : null,
+    );
     if (!mustChangePassword) {
       await _loadRoleData(
-        role: role,
-        email: email,
-        siteId: user['site_id']?.toString() ?? '',
+        role: role, email: email,
+        siteId: user['site_id']?.toString() ?? '', siteName: serverSiteName,
         unitId: user['unit_id']?.toString() ?? '',
       );
     }
@@ -1082,6 +1053,7 @@ extension DashboardControllerAuth on DashboardController {
     required UserRole role,
     required String email,
     required String siteId,
+    String siteName = '',
     required String unitId,
   }) async {
     // Role-scoped fetches (canReadSiteDirectory, canManageHousehold) read the
@@ -1099,7 +1071,7 @@ extension DashboardControllerAuth on DashboardController {
       case UserRole.homeOwner:
       case UserRole.homeResident:
       case UserRole.auditor:
-        attachActiveUnitForUser(email: email, siteId: siteId, unitId: unitId, fetchDashboard: false);
+        attachActiveUnitForUser(email: email, siteId: siteId, siteName: siteName, unitId: unitId, fetchDashboard: false);
         if (_activeUnit.id.isNotEmpty) await fetchResidentDashboard(_activeUnit.id);
         final audited = role == UserRole.auditor && !isTestMode ? await auditedSiteName(siteId) : null;
         if (audited != null) _userSession = _userSession.copyWith(siteName: audited);

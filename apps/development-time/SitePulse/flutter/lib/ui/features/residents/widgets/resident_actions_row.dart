@@ -13,6 +13,9 @@ class ResidentActionsRow extends StatelessWidget {
   /// Real number of site announcements; the badge is hidden when zero.
   final int announcementCount;
 
+  /// True when viewing a past unit after moving out (#2173).
+  final bool isHistoricalUnit;
+
   const ResidentActionsRow({
     super.key,
     required this.isOwner,
@@ -21,6 +24,7 @@ class ResidentActionsRow extends StatelessWidget {
     required this.onRequestsTap,
     required this.onAnnouncementsTap,
     this.announcementCount = 0,
+    this.isHistoricalUnit = false,
   });
 
   @override
@@ -38,7 +42,7 @@ class ResidentActionsRow extends StatelessWidget {
           onTap: onReceiptsTap,
         ),
         // 2. Invite Resident / Family: only the owner may invite (STORY-04-07, UNIT_INVITE_CO_RESIDENT).
-        if (isOwner)
+        if (isOwner && !isHistoricalUnit)
           _buildActionButton(
             context,
             icon: SpIcons.personAdd,
@@ -50,16 +54,17 @@ class ResidentActionsRow extends StatelessWidget {
             onTap: onInviteTap,
           ),
         // 3. Maintenance Request / Issue Reporting
-        _buildActionButton(
-          context,
-          icon: Icons.build_circle_outlined,
-          label: 'Talep / Arıza',
-          actionId: 'requests',
-          color: AppColors.accentCyan,
-          badgeText: 'Bildir',
-          badgeColor: AppColors.accentCyan,
-          onTap: onRequestsTap,
-        ),
+        if (!isHistoricalUnit)
+          _buildActionButton(
+            context,
+            icon: Icons.build_circle_outlined,
+            label: 'Talep / Arıza',
+            actionId: 'requests',
+            color: AppColors.accentCyan,
+            badgeText: 'Bildir',
+            badgeColor: AppColors.accentCyan,
+            onTap: onRequestsTap,
+          ),
         // 4. Site Announcements
         _buildActionButton(
           context,

@@ -392,19 +392,35 @@ pub async fn create_payment_intent(
     Path(unit_id): Path<String>,
     Json(req): Json<CreatePaymentIntentRequest>,
 ) -> Result<(StatusCode, Json<PaymentIntent>), ApiError> {
-    let role = {
+    let (role, person_id, full_name, is_historical) = {
         let inner = state.inner.read().await;
         let unit = inner
             .units
             .iter()
             .find(|u| crate::auth::same_id(&u.id, &unit_id))
             .ok_or((StatusCode::NOT_FOUND, "Unit not found".to_string()))?;
-        let person_id =
-            crate::auth::find_account(&inner.users, &claims.sub).and_then(|user| user.person_id);
-        resident_statement::caller_debtor_role(&inner, &claims, unit, person_id)
+        let user = crate::auth::find_account(&inner.users, &claims.sub);
+        let person_id = user.and_then(|u| u.person_id);
+        let full_name = user
+            .map(|u| u.full_name.trim().to_string())
+            .filter(|n| !n.is_empty());
+        let is_current = crate::authorization::is_current_unit_holder(&inner, unit, &claims);
+        let role = resident_statement::caller_debtor_role(&inner, &claims, unit, person_id)
+            .map(str::to_string);
+        (role, person_id, full_name, !is_current)
     };
     CardPaymentService::new(state)
-        .create_intent(&unit_id, req, role, &actor(&claims))
+        .create_intent_with_context(
+            &unit_id,
+            req,
+            crate::services::card_payment_service::PaymentCallerContext {
+                debtor_role: role.as_deref(),
+                person_id,
+                full_name,
+                is_historical,
+            },
+            &actor(&claims),
+        )
         .await
         .map(|i| (StatusCode::CREATED, Json(i)))
         .map_err(card_status)
@@ -415,17 +431,26 @@ pub async fn get_payment_intent(
     axum::Extension(claims): axum::Extension<Claims>,
     Path((unit_id, intent_id)): Path<(String, String)>,
 ) -> Result<Json<PaymentIntent>, ApiError> {
+    let is_staff = matches!(
+        claims.role,
+        crate::models::Role::SiteManager | crate::models::Role::SaasAdmin
+    );
     CardPaymentService::new(state)
         .get_intent(&unit_id, &intent_id)
         .await
-        .map(|mut intent| {
-            if !matches!(
-                claims.role,
-                crate::models::Role::SiteManager | crate::models::Role::SaasAdmin
-            ) {
+        .and_then(|mut intent| {
+            if !is_staff && intent.created_by != actor(&claims) {
+                return Err(
+                    crate::services::card_payment_service::CardPaymentError::NotFound(format!(
+                        "Payment intent {} not found",
+                        intent_id
+                    )),
+                );
+            }
+            if !is_staff {
                 intent.refusal_detail = None;
             }
-            Json(intent)
+            Ok(Json(intent))
         })
         .map_err(card_status)
 }
