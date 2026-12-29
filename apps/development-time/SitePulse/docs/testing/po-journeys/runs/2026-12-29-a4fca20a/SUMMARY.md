@@ -65,26 +65,25 @@ Tracker: #2122.
 - Ambiguities are in [AMBIGUITIES.md](AMBIGUITIES.md).
 
 ## Not tested
-- J-MGR-01: platform-admin second site registration; Excel-saved file
-- #2083/J-MGR-06: PDF downloads, delivery channels, approving correction cards, capital reversal
-- #2086 E1-3 accountant accrual correction form (needs a closed month)
-- #2087 E2-3 signed audit report months, E2-4 resident statement at 375
-- #2088 F1-1, F1-3, F1-5 (auditor/resident)
-- #2091 agreement date on accountant invite, decision date
-- #2082 A6-1, A6-2 (auditor/accountant/manager screens)
-- #2083 B1-1, B1-3, B1-4 (manager capital screens)
-- #2087 E2-1, E2-2, E2-3 (manager/accountant/auditor screens); resident statement with a LOCKED period
-- #2092 J1-1..J1-4 (manager collection screens)
-- Real sandbox-provider page interaction (approved by HTTP)
-- Native Google sign-in (test stub only)
-- #2086 E1-1 tenant/title change correction cards (J-MGR-06/07 flows, not mine)
-- #2090 H1-1 original steps (tenant change, budget edit, import) not in my journeys
-- #2088 F1-4 on the F10 preset where the duplicate was seen
-- Flat statement entry from an open month
-- #2089 G1-1: Google sign-in cannot be performed on the local stack
-- #2087 E2-1: Canlı Kasa screen not opened
-- #2088 F1-2: original J-ACC-08/J-MGR-12 sequence not replayed
-- Year start and audited state: the fiscal_years row for F2 was inserted by SQL because the start job does not run in e2e mode
-- A4-5: no reachable screen for a departed tenant's advance movements
-- I1-4 accrual past-due warning with differing device date
-- E2-1 'Daire 3' style labels on screens outside this journey
+Each line names what no journey in this run reached, or what one journey left to another.
+
+### Not reached in this run
+- J-MGR-01: platform-admin registration of a second site; an Excel-saved import file.
+- #2083 (J-MGR-06): PDF downloads, delivery channels, approval of correction cards, capital reversal.
+- #2086 E1-3: accountant accrual correction form (needs a closed month).
+- #2091 I1-3: agreement date on the accountant invite and the decision date.
+- #2091 I1-4: past-due warning on accrual when the device date differs.
+- #2080 A4-5: no reachable screen for a departed tenant's advance movements.
+- #2087 E2-1: Canlı Kasa screen; "Daire 3" style labels on screens outside the journeys that checked them.
+- #2087 E2-4: resident statement with a locked period.
+- #2088 F1-2: the original J-ACC-08 / J-MGR-12 sequence was not replayed.
+- #2088 F1-4: the F10 preset data where the duplicate was first seen.
+- #2089 G1-1: Google sign-in on the local stack (test stub only).
+- J-RES: the real sandbox payment provider page (approved through HTTP).
+- J-RES: opening the flat statement from an open month.
+
+### Setup done outside the app
+- J-AUD (preset F2): the `fiscal_years` row was inserted by SQL because the year-start job does not run in e2e mode.
+
+### Left by one journey and covered by another
+Sub-findings that one tester could not reach and another journey checked are reported in the verdict table above: #2082, #2083, #2086, #2087, #2088, #2090 and #2092.
