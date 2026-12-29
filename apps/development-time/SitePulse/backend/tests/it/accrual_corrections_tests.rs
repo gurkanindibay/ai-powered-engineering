@@ -210,6 +210,48 @@ async fn when_a_liability_with_a_payment_is_cancelled_then_the_payment_moves_to_
     assert_eq!(advance, d("600.00"));
 }
 
+#[tokio::test]
+async fn when_the_cancelled_liability_is_gone_then_its_late_fee_is_still_posted_and_reversed() {
+    let state = fixture().await;
+    push_due(&state, liability("gone-1", "1400.00", today())).await;
+    let corrections = CorrectionService::new(&state);
+    let requested = corrections
+        .request(
+            &first_manager(),
+            request("gone-1", "CANCEL", None, "duplicate charge"),
+        )
+        .await
+        .unwrap();
+    corrections
+        .decide(&second_manager(), requested.id, approve())
+        .await
+        .unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.retain(|due| due.id != "gone-1");
+        for c in &mut inner.finance.corrections {
+            c.penalty_before = Some(d("25.00"));
+        }
+    }
+
+    let journal = AccountingService::new(&state)
+        .journal(SITE, None, None)
+        .await;
+    let fees: Vec<_> = journal
+        .iter()
+        .filter(|e| e.source == "PENALTY" && e.reference == "gone-1")
+        .collect();
+    let reversal = journal
+        .iter()
+        .find(|e| e.source == "CANCELLATION")
+        .expect("reversing entry");
+    assert_eq!(fees.len(), 1);
+    assert_eq!(fees[0].date, reversal.date);
+    let (receivable, _, balanced) = receivable_and_advance(&state).await;
+    assert!(balanced);
+    assert_eq!(receivable, Decimal::ZERO);
+}
+
 // covers: SC-07-11-02
 #[tokio::test]
 async fn when_a_liability_is_reissued_then_the_original_is_cancelled_and_the_new_one_refers_to_it()

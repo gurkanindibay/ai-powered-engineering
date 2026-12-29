@@ -78,8 +78,10 @@ pub(super) fn as_of<'a>(
     live.status =
         if live.paid_principal + live.paid_penalty >= live.principal_amount + live.delay_penalty {
             DebtStatus::Paid
-        } else {
+        } else if live.due_date < end {
             DebtStatus::Overdue
+        } else {
+            DebtStatus::Pending
         };
     Cow::Owned(live)
 }
@@ -140,4 +142,38 @@ pub(super) fn of_due(
         total.add(principal, fee, day, start, end);
     }
     total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_debt_cancelled_after_the_day_is_overdue_only_once_its_due_date_passed() {
+        let end = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        let mut inner = AppStateInner::default();
+        inner.finance.corrections.push(
+            serde_json::from_value(serde_json::json!({
+                "id": 1, "site_id": "s-1", "unit_id": "u-1", "due_id": "due-1",
+                "period": "2026-12", "debtor_type": "OWNER", "kind": "CANCEL",
+                "amount": "50.00", "reason": "Billing error", "requested_by": "manager",
+                "requested_at": "2027-01-10T09:00:00Z", "status": REQUEST_APPROVED,
+                "decided_at": "2027-01-10T10:00:00Z", "principal_before": "50.00",
+            }))
+            .unwrap(),
+        );
+        let mut due: DuesLiability = serde_json::from_value(serde_json::json!({
+            "id": "due-1", "unit_id": "u-1", "unit_block": "A", "unit_number": 1,
+            "period": "2026-12", "expense_type": "OPERATIONAL_DUES",
+            "principal_amount": "50.00", "delay_penalty": "0.00", "total_amount": "0.00",
+            "paid_principal": "0.00", "paid_penalty": "0.00", "debtor_type": "OWNER",
+            "due_date": "2027-01-15", "status": "CANCELLED",
+        }))
+        .unwrap();
+        let status = |due: &DuesLiability| as_of(&inner, "s-1", due, end).status;
+
+        assert_eq!(status(&due), DebtStatus::Pending);
+        due.due_date = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
+        assert_eq!(status(&due), DebtStatus::Overdue);
+    }
 }

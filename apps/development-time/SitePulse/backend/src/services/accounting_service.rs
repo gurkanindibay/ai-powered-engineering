@@ -76,12 +76,12 @@ fn credited_total(inner: &AppStateInner, due_id: &str) -> (Decimal, Decimal) {
         })
 }
 
-fn penalty_entry(d: &DuesLiability, date: NaiveDate, amount: Decimal) -> Entry {
+fn penalty_entry(due_id: &str, period: &str, date: NaiveDate, amount: Decimal) -> Entry {
     Entry {
         date,
         source: "PENALTY",
-        reference: d.id.clone(),
-        description: format!("KMK 20 gecikme tazminatı · {}", d.period),
+        reference: due_id.to_string(),
+        description: format!("KMK 20 gecikme tazminatı · {period}"),
         lines: vec![
             Posting::debit(de::DUES_RECEIVABLE, amount),
             Posting::credit(de::PENALTY_REVENUE, amount),
@@ -291,7 +291,7 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
         }
         out.extend(
             fees.into_iter()
-                .map(|(date, amount)| penalty_entry(d, date, amount)),
+                .map(|(date, amount)| penalty_entry(&d.id, &d.period, date, amount)),
         );
         paid_on_dues += d.paid_principal + d.paid_penalty;
     }
@@ -718,8 +718,14 @@ fn push_correction_entries(inner: &AppStateInner, site_id: &str, out: &mut Vec<E
                     ],
                 });
             }
-            if let Some(d) = original {
-                push_cancelled_late_fees(inner, d, fee, date, out);
+            match original {
+                Some(d) => push_cancelled_late_fees(inner, d, fee, date, out),
+                // Nothing tells when it was booked: post it with the reversal,
+                // which reverses it either way.
+                None if fee > Decimal::ZERO => {
+                    out.push(penalty_entry(&c.due_id, &c.period, date, fee));
+                }
+                None => {}
             }
         }
         let mut lines = Vec::new();
@@ -769,12 +775,22 @@ fn push_cancelled_late_fees(
         let amount = a.daily_amount.min(rest);
         if amount > Decimal::ZERO {
             rest -= amount;
-            out.push(penalty_entry(due, day.min(cancelled_on), amount));
+            out.push(penalty_entry(
+                &due.id,
+                &due.period,
+                day.min(cancelled_on),
+                amount,
+            ));
         }
     }
     if rest > Decimal::ZERO {
         let day = penalty_rest_date(due, first_booked, || cancelled_on);
-        out.push(penalty_entry(due, day.min(cancelled_on), rest));
+        out.push(penalty_entry(
+            &due.id,
+            &due.period,
+            day.min(cancelled_on),
+            rest,
+        ));
     }
 }
 
