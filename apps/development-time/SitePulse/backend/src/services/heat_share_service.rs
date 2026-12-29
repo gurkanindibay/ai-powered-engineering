@@ -8,6 +8,7 @@
 use crate::services::dues_accrual_service::primary_debtor;
 use chrono::Utc;
 use rust_decimal::Decimal;
+use sitepulse_domain::domain::flat_key;
 
 use crate::domain::heat_share::{split, HeatInput};
 use crate::finance_book::col;
@@ -138,8 +139,6 @@ fn readings_of(inner: &AppStateInner, period_id: i64) -> Vec<HeatMeterReading> {
     r.sort_by(|a, b| a.unit_id.cmp(&b.unit_id));
     r
 }
-
-pub use sitepulse_domain::domain::flat_key;
 
 /// Draft shares for every unit of the site. A unit without a reading carries
 /// its share of the remaining (fixed) part, consumes nothing and is flagged.

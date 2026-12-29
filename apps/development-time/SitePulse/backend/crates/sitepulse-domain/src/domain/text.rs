@@ -74,6 +74,8 @@ pub fn site_city_or_fallback(city: &str, address: &str) -> String {
 }
 
 /// Natural sort key for flat labels (`A Blok D:2` before `A Blok D:10`, block then flat number).
+///
+/// Digit runs that overflow `u64` fall back to `0` (not expected for real flat labels).
 #[must_use]
 pub fn flat_key(label: &str) -> Vec<(&str, u64)> {
     let mut key = Vec::new();
