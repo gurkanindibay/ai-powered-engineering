@@ -13,7 +13,7 @@ use crate::{
         ADJUSTMENT_PENALTY_WAIVER, ADJUSTMENT_WRITE_OFF, CORRECTION_CREDIT_NOTE,
         CORRECTION_RESPONSIBILITY_TRANSFER, REQUEST_APPROVED,
     },
-    services::finance_common::local_date,
+    services::{accounting_service::accrual_date, finance_common::local_date},
     state::AppStateInner,
 };
 
@@ -84,6 +84,23 @@ pub(super) fn as_of<'a>(
             DebtStatus::Pending
         };
     Cow::Owned(live)
+}
+
+/// The debts accrued by `end` as they stood then, cancelled ones first so the
+/// money they returned is in the advance pool before offsets draw on it.
+pub(super) fn accrued_by<'a>(
+    inner: &'a AppStateInner,
+    site_id: &str,
+    end: NaiveDate,
+) -> Vec<Cow<'a, DuesLiability>> {
+    let mut dues: Vec<_> = inner
+        .dues
+        .iter()
+        .filter(|due| accrual_date(due) <= end)
+        .map(|due| as_of(inner, site_id, due, end))
+        .collect();
+    dues.sort_by_key(|due| due.status != DebtStatus::Cancelled);
+    dues
 }
 
 /// The approved adjustments of `due`; a cancelled debt also carries the
