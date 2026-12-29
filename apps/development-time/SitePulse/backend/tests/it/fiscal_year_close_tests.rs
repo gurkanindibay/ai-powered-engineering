@@ -2008,3 +2008,68 @@ async fn a_residents_year_lines_match_the_staff_lines_after_a_credit_note_and_a_
     );
     assert_eq!(person.closing_balance, staff.closing_balance);
 }
+
+#[tokio::test]
+async fn a_residents_lines_match_the_staff_lines_for_a_part_paid_debt_cancelled_after_year_end() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        let mut cancelled = liability("due-cancelled-later", "50.00", "0.00");
+        cancelled.period = "2026-11".to_string();
+        cancelled.due_date = date(2026, 11, 15);
+        cancelled.status = DebtStatus::Cancelled;
+        cancelled.paid_principal = d("20.00");
+        cancelled.liable_person_id = Some(777);
+        inner.dues.push(cancelled);
+
+        let mut receipt = test_receipt(
+            1,
+            Some(777),
+            DebtorType::Owner,
+            "2026-11-20T09:00:00Z",
+            Decimal::ZERO,
+        );
+        receipt.total_amount = d("20.00");
+        receipt.allocated_principal = d("20.00");
+        receipt.allocation_breakdown = vec![serde_json::from_value(serde_json::json!({
+            "due_id": "due-cancelled-later", "period": "2026-11", "expense_type": ExpenseType::OperationalDues,
+            "principal_paid": "20.00", "penalty_paid": "0.00", "total_paid": "20.00",
+        }))
+        .unwrap()];
+        inner.payment_receipts.push(receipt);
+
+        let correction = serde_json::from_value(serde_json::json!({
+            "id": 1, "site_id": SITE, "unit_id": UNIT, "due_id": "due-cancelled-later",
+            "period": "2026-11", "debtor_type": "OWNER", "kind": CORRECTION_CANCEL,
+            "amount": "50.00", "reason": "Billing error", "requested_by": "manager",
+            "requested_at": "2027-01-10T09:00:00Z", "status": REQUEST_APPROVED,
+            "decided_at": "2027-01-10T10:00:00Z", "principal_before": "50.00",
+            "penalty_before": "0.00", "penalty_reversed": "0.00",
+        }))
+        .unwrap();
+        inner.finance.corrections.push(correction);
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &request,
+            "close-cancelled-later",
+        )
+        .await
+        .unwrap();
+
+    let staff = unit_row(&snapshot);
+    let person = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 777)
+        .expect("the liable person has a year line");
+    assert_eq!(person.charges, staff.accrued);
+    assert_eq!(person.adjustments, staff.adjustments);
+    assert_eq!(person.paid, staff.paid);
+    assert_eq!(person.closing_balance, staff.closing_balance);
+}
