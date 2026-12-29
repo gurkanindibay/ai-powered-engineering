@@ -171,6 +171,26 @@ class ScorecardTests(unittest.TestCase):
         self.assertEqual(failed[0].violations[0].subject, "91")
         self.assertIn("recorded=1500.00", failed[0].violations[0].detail)
 
+    def test_debt_components_only_exempts_cancelled_paid_rows_with_approved_cancel_correction(
+        self,
+    ) -> None:
+        i1 = next(inv for inv in health.INVARIANTS if inv.invariant_id == "I1")
+        debt_check = next(check for check in i1.checks if check.name == "debt_components")
+        sql = debt_check.sql.format(site="42")
+        self.assertIn("d.status = 'CANCELLED'", sql)
+        self.assertIn("NOT EXISTS", sql)
+        self.assertIn("FROM accrual_corrections ac", sql)
+        self.assertIn("ac.due_id = d.id", sql)
+        self.assertIn("ac.site_id = u.site_id", sql)
+        self.assertIn("ac.status = 'APPROVED'", sql)
+        for kind in ("'CANCEL'", "'REISSUE'", "'SPLIT_REISSUE'", "'RESPONSIBILITY_TRANSFER'"):
+            self.assertIn(kind, sql)
+        self.assertNotIn("'CREDIT_NOTE'", sql)
+        self.assertIn("ac.amount = ac.principal_before", sql)
+        self.assertIn("ac.paid_before = d.paid_amount", sql)
+        self.assertIn("ac.advance_credited = d.paid_amount", sql)
+        self.assertIn("d.paid_amount <> d.paid_principal + d.paid_penalty", sql)
+
     def test_a_broken_check_is_an_error_not_a_pass(self) -> None:
         def sql_fn(_sql: str) -> str:
             raise RuntimeError("relation dues_liabilities does not exist")

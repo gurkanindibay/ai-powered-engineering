@@ -93,7 +93,9 @@ pub fn collection_analytics_with_house_types(
     as_of: NaiveDate,
     house_types: &[crate::models::HouseTypeTariff],
 ) -> CollectionAnalytics {
-    let dues: Vec<&DuesLiability> = site_dues(inner, site_id).collect();
+    let dues: Vec<&DuesLiability> = site_dues(inner, site_id)
+        .filter(|d| d.status != DebtStatus::Cancelled)
+        .collect();
     let lines = settlements(inner, site_id);
     let start = first_of_month(as_of)
         .checked_sub_months(Months::new(months.saturating_sub(1)))

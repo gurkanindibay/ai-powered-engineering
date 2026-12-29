@@ -72,7 +72,8 @@ impl BudgetComplianceService {
                     .collect();
                 let operational: Vec<&DuesLiability> = site_dues(inner, site_id)
                     .filter(|d| {
-                        d.expense_type == ExpenseType::OperationalDues
+                        d.status != DebtStatus::Cancelled
+                            && d.expense_type == ExpenseType::OperationalDues
                             && !heat.contains(&d.id.as_str())
                     })
                     .collect();
