@@ -327,8 +327,9 @@ pub fn prepare_period_close_notifications(
                         category: event.category(),
                         subject,
                         body: format!(
-                            "Daire {} için açık bakiye: ₺{:.2}",
-                            unit.unit_number, owner_outstanding
+                            "Daire {} için açık bakiye: ₺{}",
+                            unit.unit_number,
+                            crate::money_format::format_try(owner_outstanding)
                         ),
                         dedupe_key: format!(
                             "{}:{}:v{}:owner:{}",
@@ -380,8 +381,9 @@ pub fn prepare_period_close_notifications(
                         category: event.category(),
                         subject,
                         body: format!(
-                            "Daire {} için kiracı açık bakiye: ₺{:.2}",
-                            unit.unit_number, tenant_outstanding
+                            "Daire {} için kiracı açık bakiye: ₺{}",
+                            unit.unit_number,
+                            crate::money_format::format_try(tenant_outstanding)
                         ),
                         dedupe_key: format!(
                             "{}:{}:v{}:tenant:{}",

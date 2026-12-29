@@ -207,7 +207,7 @@ pub(crate) fn advance_offsets(
     site_id: &str,
     end: NaiveDate,
 ) -> HashMap<String, Decimal> {
-    let dues: HashMap<&str, &crate::models::DuesLiability> = inner
+    let dues: HashMap<&str, _> = inner
         .dues
         .iter()
         .filter(|due| accrual_date(due) <= end)
@@ -217,7 +217,12 @@ pub(crate) fn advance_offsets(
                     && crate::auth::same_id(&unit.site_id, site_id)
             })
         })
-        .map(|due| (due.id.as_str(), due))
+        .map(|due| {
+            (
+                due.id.as_str(),
+                adjustments::as_of(inner, site_id, due, end),
+            )
+        })
         .collect();
     let mut offsets = HashMap::<String, Decimal>::new();
     for due in dues
@@ -383,13 +388,14 @@ fn unit_balances(
     for due in inner
         .dues
         .iter()
+        .map(|d| adjustments::as_of(inner, site_id, d, end))
         .filter(|d| d.status != DebtStatus::Cancelled)
     {
-        if accrual_date(due) < start {
+        if accrual_date(&due) < start {
             // As of year end, like the closing balance: late fees and payments
             // booked afterwards are left out (#1814).
             let owed = due.principal_amount + due.delay_penalty
-                - late_fees_after(inner, site_id, due, end);
+                - late_fees_after(inner, site_id, &due, end);
             let paid = due.paid_principal + due.paid_penalty
                 - paid_later.get(due.id.as_str()).copied().unwrap_or_default();
             let remaining = (owed - paid).max(Decimal::ZERO);
@@ -545,6 +551,7 @@ pub(crate) fn person_balances(
     );
 
     for due in inner.dues.iter().filter(|due| accrual_date(due) <= end) {
+        let due = &*adjustments::as_of(inner, site_id, due, end);
         let Some((&unit_key, label)) = units.get_key_value(due.unit_id.as_str()) else {
             continue;
         };
@@ -563,10 +570,9 @@ pub(crate) fn person_balances(
             gross.principal_amount += adjusted.principal;
             gross.delay_penalty += adjusted.fee;
         }
-        // A cancelled debt's payment moves to the advance balance, so it is not
-        // counted as paid here. `advance_offsets` treats the staff unit row the
-        // same way, also when the cancellation is dated after the year end, so
-        // both show the same closing balance.
+        // A debt cancelled by `end` moves its payment to the advance balance, so
+        // it is not counted as paid here; `advance_offsets` treats the staff
+        // unit row the same way. `as_of` leaves a later cancellation live.
         let paid_total = if cancelled {
             Decimal::ZERO
         } else {
@@ -683,6 +689,13 @@ fn debtors(
     units: &[FiscalYearUnitBalance],
     end: NaiveDate,
 ) -> Vec<FiscalYearDebtor> {
+    let site_of = |unit_id: &str| {
+        inner
+            .units
+            .iter()
+            .find(|unit| unit.id == unit_id)
+            .map_or("", |unit| unit.site_id.as_str())
+    };
     let mut debtors: Vec<_> = units
         .iter()
         .filter(|unit| unit.closing_balance > Decimal::ZERO)
@@ -696,7 +709,9 @@ fn debtors(
                 .filter(|due| {
                     due.unit_id == unit.unit_id
                         && accrual_date(due) <= end
-                        && due.status.is_collectable()
+                        && adjustments::as_of(inner, site_of(&unit.unit_id), due, end)
+                            .status
+                            .is_collectable()
                 })
                 .map(|due| due.due_date)
                 .min();

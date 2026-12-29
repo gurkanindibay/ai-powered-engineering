@@ -194,9 +194,9 @@ impl PaymentTrackingService {
 
         // Archive old owner in unit_occupancies
         let notes = format!(
-            "Mülk satışı / Tapu devri. Eski malik: {}, Çıkış bakiyesi: ₺{:.2}. Yeni malik: {}. {}",
+            "Mülk satışı / Tapu devri. Eski malik: {}, Çıkış bakiyesi: ₺{}. Yeni malik: {}. {}",
             old_owner_name,
-            old_owner_exit_balance,
+            crate::money_format::format_try(old_owner_exit_balance),
             req.new_owner_name,
             req.notes.as_deref().unwrap_or_default()
         );

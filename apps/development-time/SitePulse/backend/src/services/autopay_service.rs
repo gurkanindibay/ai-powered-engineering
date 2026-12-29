@@ -506,10 +506,10 @@ impl AutopayService {
                         "AUTOPAY",
                         &format!("Otomatik ödeme reddedildi ({})", due.period),
                         &format!(
-                            "{} ****{} kartınızdan ₺{:.2} tahsil edilemedi: {}. {}",
+                            "{} ****{} kartınızdan ₺{} tahsil edilemedi: {}. {}",
                             method.brand,
                             method.last4,
-                            amount,
+                            crate::money_format::format_try(amount),
                             reason,
                             if attempt.next_retry_on.is_some() {
                                 "Tekrar denenecek."

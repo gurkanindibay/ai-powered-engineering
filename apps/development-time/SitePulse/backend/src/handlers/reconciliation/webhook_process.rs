@@ -554,10 +554,10 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
                 period
             )
         } else if surplus > Decimal::ZERO {
-            let surplus_str = format!("{:.2}", surplus).replace('.', ",");
             format!(
                 "{} aidatı ödendi • ₺{} avans bakiyenize aktarıldı",
-                period, surplus_str
+                period,
+                crate::money_format::format_try(surplus)
             )
         } else {
             format!("{} aidat borcu kapatıldı", period)

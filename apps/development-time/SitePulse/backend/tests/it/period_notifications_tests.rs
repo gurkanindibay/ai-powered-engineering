@@ -529,7 +529,7 @@ async fn t6_reclose_sends_zero_balance_revised_statement_when_paid_to_zero() {
     assert!(inner.finance.notifications.iter().any(|n| {
         n.unit_id.as_deref() == Some(UNIT_B)
             && n.category == "PERIOD_RECLOSED_REVISED_STATEMENT"
-            && n.body.contains("0.00")
+            && n.body.contains("0,00")
     }));
     assert!(!inner.finance.notifications.iter().any(|n| {
         n.unit_id.as_deref() == Some(UNIT_A) && n.category == "PERIOD_RECLOSED_REVISED_STATEMENT"

@@ -147,6 +147,60 @@ async fn when_tenant_overpays_then_the_surplus_is_credited_to_the_tenant_advance
     assert_eq!(inner.advance_of(UNIT, "OWNER"), Decimal::ZERO);
 }
 
+#[tokio::test]
+async fn turkish_advance_messages_write_money_with_turkish_separators() {
+    let state = tenanted_state_with(vec![liability(
+        "op-1",
+        "Aidat",
+        "1500.00",
+        today() + Days::new(5),
+        "OWNER",
+        "OPERATIONAL_DUES",
+    )])
+    .await;
+    state
+        .inner
+        .write()
+        .await
+        .adjust_advance(UNIT, "OWNER", d("1234.50"));
+    let service = PaymentTrackingService::new(state.clone());
+    let transfer = |amount: &str| InterLedgerTransferRequest {
+        site_id: Some(SITE.to_string()),
+        unit_id: UNIT.to_string(),
+        amount: d(amount),
+        ..Default::default()
+    };
+
+    let refused = service
+        .inter_ledger_transfer(transfer("1500.00"))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("Mevcut: ₺1.234,50, Talep Edilen: ₺1.500,00"),
+        "{refused}"
+    );
+
+    let done = service
+        .inter_ledger_transfer(transfer("1234.50"))
+        .await
+        .unwrap();
+    assert_eq!(
+        done.message,
+        "₺1.234,50 tutarındaki avans bakiyesi başarıyla borca mahsup edildi."
+    );
+
+    let mut inner = state.inner.write().await;
+    let due = inner.dues.iter().find(|x| x.id == "op-1").unwrap().clone();
+    ledger_application::record_offset_match(&mut inner, SITE, UNIT, &due, d("1234.50"));
+    let note = inner
+        .reconciliation_queue
+        .last()
+        .and_then(|m| m.notes.clone())
+        .unwrap();
+    assert!(note.starts_with("₺1.234,50 tutarındaki avans"), "{note}");
+}
+
 // covers: SC-09-06-02
 /// EPIC-09 §2.3: the tenant's surplus pays the owner's Demirbaş on the owner's
 /// behalf; only the tenant bucket is debited and the receipt is rent-offset eligible.
