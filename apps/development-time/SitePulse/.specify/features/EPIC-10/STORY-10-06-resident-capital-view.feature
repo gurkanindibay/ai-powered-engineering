@@ -48,3 +48,11 @@ Feature: Resident view separates operational and capital dues
     Given an owner paid a capital installment
     When the owner opens the project
     Then the installment shows the charged amount as paid
+
+  @SC-10-06-08 @layer:api @core @linked @role_resident
+  Scenario: Residents do not receive the contractor's tax number or IBAN
+    Given a capital project with a contractor tax number and IBAN
+    When an owner or a tenant reads the project list or the project detail
+    Then neither the tax number nor the IBAN is in the response
+    And the site's collected total is still shown
+    And the site manager still receives both fields

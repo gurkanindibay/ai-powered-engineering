@@ -523,3 +523,70 @@ async fn audit_csv_keeps_the_seller_share_after_a_real_title_transfer() {
         .iter()
         .any(|d| d.unit_id == unit_id && d.liable_person_id == Some(seller_id)));
 }
+
+// covers: SC-10-06-08
+#[tokio::test]
+async fn residents_do_not_receive_contractor_tax_number_or_iban() {
+    let state = AppState::new_with_test_fixtures();
+    let manager = support::token(&state, "mgr-2152", Role::SiteManager, "site-1", None).await;
+    let mut request = project_request(30);
+    request.contractor_name = Some("Roof Works".to_string());
+    request.contractor_tax_no = Some("6480029182".to_string());
+    request.contractor_iban = Some("TR120006200000000000000099".to_string());
+    let (status, _, body) = call(
+        &state,
+        "POST",
+        "/api/v1/capital-projects",
+        &manager,
+        Some(serde_json::to_value(request).unwrap()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let created: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let id = created["id"].as_str().unwrap().to_string();
+    let detail = format!("/api/v1/capital-projects/{id}");
+    let list = "/api/v1/capital-projects?site_id=site-1";
+    let find = |body: &str| -> serde_json::Value {
+        let value: serde_json::Value = serde_json::from_str(body).unwrap();
+        match value.as_array() {
+            Some(items) => items
+                .iter()
+                .find(|p| p["id"] == id.as_str())
+                .unwrap()
+                .clone(),
+            None => value,
+        }
+    };
+
+    for (user, role) in [
+        ("own-2152", Role::HomeOwner),
+        ("ten-2152", Role::HomeResident),
+    ] {
+        let resident = support::token(&state, user, role, "site-1", None).await;
+        for path in [detail.as_str(), list] {
+            let (status, _, body) = call(&state, "GET", path, &resident, None).await;
+            assert_eq!(status, StatusCode::OK, "{role:?} {path}: {body}");
+            let project = find(&body);
+            let fields = project.as_object().unwrap();
+            assert!(!fields.contains_key("contractor_tax_no"), "{body}");
+            assert!(!fields.contains_key("contractor_iban"), "{body}");
+            assert!(!body.contains("6480029182"), "{body}");
+            assert!(!body.contains("TR120006200000000000000099"), "{body}");
+            assert_eq!(project["contractor_name"], "Roof Works");
+            assert!(fields.contains_key("collected_amount"), "{body}");
+        }
+        for suffix in ["disbursements", "audit-export", "audit-export?format=csv"] {
+            let path = format!("{detail}/{suffix}");
+            let (status, _, body) = call(&state, "GET", &path, &resident, None).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{role:?} {path}: {body}");
+        }
+    }
+
+    for path in [detail.as_str(), list] {
+        let (status, _, body) = call(&state, "GET", path, &manager, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let project = find(&body);
+        assert_eq!(project["contractor_tax_no"], "6480029182");
+        assert_eq!(project["contractor_iban"], "TR120006200000000000000099");
+    }
+}

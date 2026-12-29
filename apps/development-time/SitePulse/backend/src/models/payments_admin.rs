@@ -547,9 +547,9 @@ pub struct CapitalProject {
     pub target_completion_date: Option<NaiveDate>,
     #[serde(default)]
     pub contractor_name: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contractor_tax_no: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contractor_iban: Option<String>,
     #[serde(default)]
     pub contract_amount: Option<Decimal>,

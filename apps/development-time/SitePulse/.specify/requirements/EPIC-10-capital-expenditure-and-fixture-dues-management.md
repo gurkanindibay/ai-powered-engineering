@@ -217,6 +217,8 @@ Executable scenarios: [`STORY-10-05-contractor-disbursements.feature`](../featur
 #### Acceptance Criteria (Gherkin):
 Executable scenarios: [`STORY-10-06-resident-capital-view.feature`](../features/EPIC-10/STORY-10-06-resident-capital-view.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
+- **Contractor details (decided, #2152):** residents (owners and tenants) see the contractor's name and the site's collected total, but never receive the contractor's tax number or IBAN: the capital project list and detail omit both fields for callers without `SiteManage`. Disbursements and the audit export are already limited to `SiteManage`. Site staff keep both fields.
+
 ---
 
 ### STORY-10-07: Site Manager Cockpit & Dues Management Integration (Demirbaş Segment)
