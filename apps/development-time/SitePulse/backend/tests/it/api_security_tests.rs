@@ -199,6 +199,113 @@ async fn resident_matching_criteria_excludes_the_owners_identity_and_household()
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
+// covers: SC-10-07-09
+#[tokio::test]
+async fn capital_unit_shares_require_site_management_access() {
+    let state = AppState::new_with_test_fixtures();
+    let project = sitepulse_backend::services::CapitalProjectService::new(state.clone())
+        .create_project(
+            serde_json::from_value(serde_json::json!({
+                "site_id": "site-1", "title": "Roof", "total_budget": "100.00",
+                "allocation_basis": "EQUAL_PER_UNIT"
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    let owner = support::token(
+        &state,
+        "test-owner",
+        Role::HomeOwner,
+        "site-1",
+        Some("d-14"),
+    )
+    .await;
+    let resident = support::token(&state, "test-tenant", Role::HomeResident, "site-1", None).await;
+    let manager = support::token(&state, "test-manager", Role::SiteManager, "site-1", None).await;
+    let other_manager =
+        support::token(&state, "other-manager", Role::SiteManager, "site-2", None).await;
+    let auditor = support::token(&state, "test-auditor", Role::Auditor, "site-1", None).await;
+    state.inner.write().await.accountant_data_agreements.push(
+        sitepulse_backend::models::AccountantDataAgreement {
+            user_id: "test-accountant".to_string(),
+            site_id: "site-1".to_string(),
+            signed_on: support::site_today(),
+            reference: "test-agreement".to_string(),
+        },
+    );
+    let accountant =
+        support::token(&state, "test-accountant", Role::Accountant, "site-1", None).await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut neighbor = inner
+            .units
+            .iter()
+            .find(|unit| unit.id == "d-14")
+            .unwrap()
+            .clone();
+        neighbor.id = "d-15".to_string();
+        neighbor.unit_number = 15;
+        neighbor.owner_user_id = Some("test-neighbor".to_string());
+        inner.units.push(neighbor);
+        let mut neighbor_owner = inner
+            .users
+            .iter()
+            .find(|user| user.id == "test-owner")
+            .unwrap()
+            .clone();
+        neighbor_owner.id = "test-neighbor".to_string();
+        neighbor_owner.full_name = "Neighbor Owner".to_string();
+        inner.users.push(neighbor_owner);
+        let mut other_project = project.clone();
+        other_project.id = "cproj-2".to_string();
+        other_project.site_id = "site-2".to_string();
+        inner.capital_projects.push(other_project);
+        let unit = inner
+            .units
+            .iter_mut()
+            .find(|unit| unit.id == "d-14")
+            .unwrap();
+        unit.tenant_user_id = Some("test-tenant".to_string());
+        let user = inner
+            .users
+            .iter_mut()
+            .find(|user| user.id == "test-owner")
+            .unwrap();
+        user.full_name = "Current Owner".to_string();
+    }
+    let path = format!("/api/v1/capital-projects/{}/unit-shares", project.id);
+    for token in [&owner, &resident, &auditor, &accountant] {
+        let (status, body) =
+            call(build_router(state.clone()), "GET", &path, Some(token), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert!(!body.contains("Neighbor Owner"));
+        assert!(!body.contains("remaining_debt"));
+    }
+    let (status, body) = call(
+        build_router(state.clone()),
+        "GET",
+        &path,
+        Some(&manager),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let shares: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(shares
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|share| share["owner_name"] == "Neighbor Owner"));
+    for (token, path) in [
+        (&other_manager, path.as_str()),
+        (&manager, "/api/v1/capital-projects/cproj-2/unit-shares"),
+    ] {
+        let (status, _) = call(build_router(state.clone()), "GET", path, Some(token), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+}
+
 #[tokio::test]
 async fn forged_and_unsigned_tokens_are_rejected() {
     let state = AppState::new_with_test_fixtures();

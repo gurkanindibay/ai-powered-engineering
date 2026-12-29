@@ -85,6 +85,8 @@ Role visibility tests cover household request permissions, bulk tariff actions, 
 
 Collection regressions cover all-period flat balances and exact multi-period allocation, former-owner reminder recipients, partial delivery, primary-recipient and due-date ordering, and installment advance-offset disclosure. An authenticated PostgreSQL route test covers multiple liable people across periods. Flutter coverage checks collection at desktop and phone widths.
 
+An authenticated HTTP security test checks that capital unit-share tables reject owners, tenants, auditors and accountants, allow the site's manager, and hide projects from other sites.
+
 Capital share collection tests cover project and current-owner liability selection, rejection of stale former-owner selections, explicit payments by former owners, exact IDs in Flutter preview and recording requests, omitted expense types, and missing selected units.
 
 Bank reconciliation tests also cover ordered multi-date previews with foreign-site units excluded, and reuse of a liability snapshot with principal-payment history for independently recalculated penalties. Bank reconciliation coverage checks former-tenant transfers against the current tenant's debt, including advance posting, explicit redirection, and the authenticated PostgreSQL preview and confirmation routes. Flutter coverage checks the same-role warning and redirect action. Same-role partial eligibility tests compare the sender's value-date principal and penalty with the posted allocation and verify both preview panels use the eligible amount.

@@ -127,8 +127,12 @@ pub async fn list_capital_disbursements(
 pub async fn get_unit_capital_shares(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
+    ctx: crate::authorization::AuthzContext,
     Path(id): Path<String>,
 ) -> Result<Json<Vec<UnitCapitalShareSummary>>, crate::error::AppError> {
+    // The aggregate contains every owner's contact details and balances.
+    // UnitRead alone also grants residents access to their own units.
+    ctx.require(crate::models::Permission::SiteManage, &ctx.claims.site_id)?;
     scoped_capital_project(&state, &scope, &id).await?;
     let service = CapitalProjectService::new(state);
     let shares = service.get_unit_capital_shares(&id).await?;
