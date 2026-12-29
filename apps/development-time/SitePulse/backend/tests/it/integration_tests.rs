@@ -956,6 +956,43 @@ async fn when_new_password_is_the_account_name_then_change_is_refused() {
 }
 
 #[tokio::test]
+async fn when_new_password_is_ascii_folded_turkish_account_name_then_change_is_refused() {
+    let state = AppState::new();
+    let invite = HomeResidentInvitationService::new(state.clone())
+        .generate_unit_invite_link("d-14", None)
+        .await
+        .expect("invitation persisted");
+    let service = AuthService::new(state);
+    let current = format!("TestPass-{}", uuid::Uuid::new_v4());
+    service
+        .register_with_password(RegisterUserRequest {
+            full_name: "Ece Yıldız".to_string(),
+            email: "ece.yildiz@example.com".to_string(),
+            password: current.clone(),
+            phone: None,
+            unit_invite_token: Some(invite.token),
+        })
+        .await
+        .expect("Register failed");
+
+    for candidate in ["Ece Yildiz", "ece yildiz", "ECE YİLDİZ"] {
+        let err = service
+            .change_password(sitepulse_backend::models::ChangePasswordRequest {
+                email: "ece.yildiz@example.com".to_string(),
+                current_password: current.clone(),
+                new_password: candidate.to_string(),
+            })
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("adınızla"),
+            "expected name refusal for {candidate:?}, got: {err}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn when_wrong_password_then_throws_exception() {
     let state = AppState::new();
     let service = AuthService::new(state);
