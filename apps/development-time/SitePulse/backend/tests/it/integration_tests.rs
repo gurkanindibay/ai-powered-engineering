@@ -2083,6 +2083,43 @@ async fn when_bank_webhook_delivers_virtual_iban_payment_then_clears_dues_and_ge
     assert_eq!(res2.status, "DUPLICATE_IGNORED");
 }
 
+#[tokio::test]
+async fn when_a_bank_webhook_pays_more_than_due_then_the_surplus_note_uses_turkish_money() {
+    let state = AppState::new();
+    fixture_dues_not_yet_due(&state).await;
+
+    let (_, axum::Json(res)) = call_signed_webhook(
+        state.clone(),
+        BankIncomingWebhookRequest {
+            transaction_id: "TXN-SURPLUS-001".to_string(),
+            virtual_iban: "TR410020504213991067000014".to_string(),
+            amount: Decimal::from_str_exact("2634.50").unwrap(),
+            currency: Some("TRY".to_string()),
+            sender_name: Some("Zeynep Kaya".to_string()),
+            sender_iban: Some("TR120006200000000012345678".to_string()),
+            description: Some("Eylül 2026 Aidatı".to_string()),
+            value_date: None,
+            signature: Some("HMAC_VALID".to_string()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(res.status, "CLEARED");
+
+    let inner = state.inner.read().await;
+    let notes: Vec<_> = inner
+        .reconciliation_queue
+        .iter()
+        .filter_map(|m| m.notes.as_deref())
+        .collect();
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("₺1.234,50 avans bakiyenize aktarıldı")),
+        "{notes:?}"
+    );
+}
+
 // covers: SC-07-05-01
 #[tokio::test]
 async fn when_excess_or_multiple_payments_delivered_then_credited_as_advance_payment() {

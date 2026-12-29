@@ -1397,6 +1397,12 @@ async fn when_a_card_is_declined_then_the_due_stays_open_and_is_retried_and_an_e
     );
     assert!(first.attempts[0].receipt_number.is_none());
     assert_ne!(due_of(&state, "ap-2").await.status, DebtStatus::Paid);
+    let log = state.inner.read().await.finance.notifications.clone();
+    assert!(
+        log.iter()
+            .any(|n| n.body.contains("kartınızdan ₺1.800,00 tahsil edilemedi")),
+        "Turkish money format in the decline message: {log:?}"
+    );
     assert!(
         autopay.run(SITE, None).await.unwrap().attempts.is_empty(),
         "not before the retry date"
