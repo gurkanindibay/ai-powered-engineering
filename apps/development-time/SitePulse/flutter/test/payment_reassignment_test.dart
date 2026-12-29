@@ -1,6 +1,8 @@
 @Tags(['finance', 'ui'])
 library;
 
+import 'dart:async';
+
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
@@ -70,15 +72,21 @@ class _Residents extends Fake implements ResidentsRepository {
 }
 
 class _Statements extends Fake implements AccrualCorrectionRepository {
+  _Statements({this.ready});
+
+  final Future<void>? ready;
+
   @override
-  Future<ResidentStatement> unitStatement(String unitId) async =>
-      ResidentStatement.fromJson({
-        'unit_id': unitId,
-        'debtors': [
-          {'debtor_type': 'OWNER', 'total_outstanding': '0.00'},
-          {'debtor_type': 'TENANT', 'total_outstanding': '1522.50'},
-        ],
-      });
+  Future<ResidentStatement> unitStatement(String unitId) async {
+    await ready;
+    return ResidentStatement.fromJson({
+      'unit_id': unitId,
+      'debtors': [
+        {'debtor_type': 'OWNER', 'total_outstanding': '0.00'},
+        {'debtor_type': 'TENANT', 'total_outstanding': '1522.50'},
+      ],
+    });
+  }
 }
 
 class _Payments extends Fake implements PaymentsPhase3Repository {
@@ -286,6 +294,44 @@ void main() {
     await tester.tap(find.byKey(const Key('reassignment_request_submit')));
     await tester.pumpAndSettle();
     expect(repo.requests, 0);
+  });
+
+  // covers: SC-09-09-09
+  testWidgets('the picked flat shows at once and submit waits for its debt', (
+    tester,
+  ) async {
+    final debt = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentReassignmentRequestPage(
+          receipt: PaymentReceiptDto.fromJson({
+            'site_id': 'site-1',
+            'unit_id': '1',
+            'receipt_number': 'TAH-1',
+            'payer_role': 'OWNER',
+            'total_amount': '1522.50',
+          }),
+          repository: _Payments(),
+          residents: _Residents(tenant: true),
+          statements: _Statements(ready: debt.future),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pump(const Duration(seconds: 1));
+
+    ElevatedButton submit() =>
+        tester.widget(find.byKey(const Key('reassignment_request_submit')));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(submit().onPressed, isNull);
+
+    debt.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Kiracı'), findsOneWidget);
+    expect(submit().onPressed, isNotNull);
   });
 
   // covers: SC-09-09-09
