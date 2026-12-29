@@ -147,6 +147,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('olağan pay kullanıldı'), findsOneWidget);
     expect(find.textContaining('LAND_SHARE_DEFAULTED'), findsNothing);
+    // The row's accessibility label carries the warning shown on screen (G1-2).
+    expect(
+      find.bySemanticsLabel(RegExp(r'^3\. satır, .*İki, hata yok, .*olağan pay kullanıldı')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a dry run with errors lists the row and commits only valid rows', (tester) async {

@@ -79,6 +79,7 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
     final page = AppFullscreenPage(
       title: editing ? 'Duyuruyu Düzenle' : 'Site Duyurusu Yayınla',
       subtitle: 'Duyuru, bu sitedeki sakinlerin ekranında gösterilir.',
+      subtitleMaxLines: 3,
       // maybePop, so the discard question below is asked.
       leading: IconButton(
         icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),

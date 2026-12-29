@@ -3,6 +3,7 @@ use crate::models::{
     DecidePaymentReassignmentRequest, DuesPeriodStatus, PaymentDesignation, PaymentReassignment,
     RequestPaymentReassignmentRequest, REQUEST_APPROVED, REQUEST_PENDING, REQUEST_REJECTED,
 };
+use crate::money_format::format_try;
 use crate::services::finance_common::{authorize_four_eyes_decision, local_date, same_actor};
 use sitepulse_domain::domain::self_approval::FourEyesApprovalError;
 
@@ -27,13 +28,20 @@ pub(super) fn check_reassignable_advance(
     if spendable >= original.allocated_advance {
         return Ok(());
     }
-    Err(PaymentError::Conflict(format!(
-        "{} makbuzunun avansa aktardığı ₺{:.2} kullanılmış (kalan avans ₺{:.2}); \
-         ödeme aktarılamaz. Önce sonraki mahsupları ters kaydedin.",
-        original.receipt_number,
+    Err(PaymentError::Conflict(used_advance_refusal(
+        &original.receipt_number,
         original.allocated_advance,
-        spendable.max(Decimal::ZERO)
+        spendable,
     )))
+}
+
+fn used_advance_refusal(receipt_number: &str, advance: Decimal, spendable: Decimal) -> String {
+    format!(
+        "{receipt_number} makbuzunun avansa aktardığı ₺{} kullanılmış (kalan avans ₺{}); \
+         ödeme aktarılamaz. Önce sonraki mahsupları ters kaydedin.",
+        format_try(advance),
+        format_try(spendable.max(Decimal::ZERO))
+    )
 }
 
 /// Exact RC-6 refusal message from PERIOD_AND_YEAR_CLOSE_ANALYSIS.md.
@@ -658,5 +666,20 @@ impl PaymentTrackingService {
                 .is_ok()
             });
         Ok((items, allowed))
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::{used_advance_refusal, Decimal};
+
+    #[test]
+    fn a_used_advance_refusal_writes_turkish_amounts() {
+        let message = used_advance_refusal("MKB-1", Decimal::new(24950, 2), Decimal::ZERO);
+
+        assert!(
+            message.contains("₺249,50 kullanılmış (kalan avans ₺0,00)"),
+            "{message}"
+        );
     }
 }

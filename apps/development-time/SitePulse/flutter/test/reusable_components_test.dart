@@ -375,7 +375,7 @@ void main() {
     testWidgets('ResidentSummary renders both variants without a controller', (tester) async {
       final stats = ResidentOccupancyStats.from(units);
       await _pump(tester, Column(children: [ResidentSummary(stats: stats), ResidentSummary(stats: stats, dense: true)]));
-      expect(find.text('Doluluk: %66.7'), findsNWidgets(2));
+      expect(find.text('Doluluk: %66,7'), findsNWidgets(2));
       expect(find.text('Toplam Daire'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     });

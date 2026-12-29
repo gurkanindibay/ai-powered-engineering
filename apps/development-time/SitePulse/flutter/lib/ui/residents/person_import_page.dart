@@ -349,21 +349,24 @@ class _RowResultState extends State<_RowResult> {
       ...row.warnings.map(registrationWarningMessage),
       if (_expanded) ...row.details,
     ];
+    final label = '${row.line}. satır, $where, ${row.ownerName}, '
+        '${[if (row.ok) 'hata yok', ...lines].join(', ')}';
+    final visual = ExcludeSemantics(
+      child: ListTile(
+        key: Key('person_import_row_${row.line}'),
+        contentPadding: EdgeInsets.zero,
+        leading: SpStatusBadge(label: '${row.line}. satır', tone: tone),
+        title: Text([where, row.ownerName].where((v) => v.isNotEmpty).join(' — ')),
+        subtitle: lines.isEmpty
+            ? Text(row.activation == 'SENT' ? 'Kaydedildi, bağlantı gönderildi.' : 'Kaydedildi.')
+            : Text(lines.join('\n')),
+      ),
+    );
+    // testId labels the node in E2E builds only; screen readers need it too.
     final tile = testId(
       'person_import_row_${row.line}',
-      ExcludeSemantics(
-        child: ListTile(
-          key: Key('person_import_row_${row.line}'),
-          contentPadding: EdgeInsets.zero,
-          leading: SpStatusBadge(label: '${row.line}. satır', tone: tone),
-          title: Text([where, row.ownerName].where((v) => v.isNotEmpty).join(' — ')),
-          subtitle: lines.isEmpty
-              ? Text(row.activation == 'SENT' ? 'Kaydedildi, bağlantı gönderildi.' : 'Kaydedildi.')
-              : Text(lines.join('\n')),
-        ),
-      ),
-      label: '${row.line}. satır, $where, ${row.ownerName}, '
-          '${row.ok ? 'hata yok' : lines.join(', ')}',
+      kE2E ? visual : Semantics(container: true, label: label, child: visual),
+      label: label,
     );
     if (row.details.isEmpty) return tile;
     return Column(

@@ -474,7 +474,6 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                     fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                     color: AppColors.textPrimary(context),
                   ),
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: 8),

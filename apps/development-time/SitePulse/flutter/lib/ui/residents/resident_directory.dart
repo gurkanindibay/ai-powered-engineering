@@ -204,7 +204,7 @@ class ResidentSummary extends StatelessWidget {
                   borderRadius: BorderRadius.circular(dense ? 6 : AppRadius.chip),
                 ),
                 child: Text(
-                  'Doluluk: %${stats.occupancyRate}',
+                  'Doluluk: %${stats.occupancyRate.replaceAll('.', ',')}',
                   style: text.labelMedium?.copyWith(color: SpTone.success.foreground(context), fontWeight: FontWeight.bold),
                 ),
               );
