@@ -21,7 +21,7 @@ fn dec(value: &str) -> Decimal {
     Decimal::from_str_exact(value).expect("valid decimal")
 }
 
-// covers: SC-07-07-12
+// covers: SC-07-07-14
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn scheduled_accrual_under_dues_scheduler_applies_existing_advance() {

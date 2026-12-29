@@ -46,6 +46,7 @@ void main() {
     );
   });
 
+  // covers: SC-07-07-12
   test('accrualResultToastKind avoids success styling when zero flats accrue', () {
     expect(
       accrualResultToastKind({
@@ -69,6 +70,7 @@ void main() {
     );
   });
 
+  // covers: SC-07-07-12
   testWidgets('when accrual skips all flats then dialog shows warning snackbar instead of green success', (
     tester,
   ) async {
