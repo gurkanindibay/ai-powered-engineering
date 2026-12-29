@@ -110,9 +110,11 @@ class _SaasSiteDirectoryState extends State<SaasSiteDirectory> {
     Map<T, String> options,
     ValueChanged<T> onChanged,
   ) =>
-      SizedBox(
-        width: 220,
-        child: testId(
+      // Grows with its longest option so no label is cut off.
+      ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 220),
+        child: IntrinsicWidth(
+          child: testId(
           id,
           DropdownButtonFormField<T>(
             key: Key(id),
@@ -126,6 +128,7 @@ class _SaasSiteDirectoryState extends State<SaasSiteDirectory> {
               if (next != null) setState(() => onChanged(next));
             },
           ),
+        ),
         ),
       );
 

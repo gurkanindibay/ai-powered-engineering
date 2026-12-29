@@ -817,6 +817,9 @@ impl AuthService {
             return Err(IdentityError::Invalid(WRONG_CURRENT_PASSWORD.to_string()));
         }
         self.ensure_temporary_password_current(&user).await?;
+        // Checked only after the current password, so the refusal cannot reveal a name.
+        auth::validate_password_for_account(&request.new_password, &request.email, &user.full_name)
+            .map_err(IdentityError::Invalid)?;
         if request.new_password == request.current_password {
             return Err(IdentityError::Invalid(
                 "The new password must differ from the current one.".to_string(),

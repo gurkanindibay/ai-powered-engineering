@@ -10,6 +10,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../../domain/logging/app_logger.dart';
+import '../site_today.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
@@ -167,9 +168,13 @@ Future<void> showAccrueDuesDialog(
   DashboardController controller, {
   OpeningBalanceRepository? openings,
 }) async {
+  // The dialog moves to the site date when it arrives.
+  var today = cachedSiteToday() ?? DateTime.now();
+  final siteToday = loadSiteToday();
+  var awaitingSiteToday = true;
+  var picked = false;
   String selectedMonth = controller.selectedDuesMonth;
-  if (selectedMonth.isEmpty)
-    selectedMonth = _formatTurkishMonth(DateTime.now());
+  if (selectedMonth.isEmpty) selectedMonth = _formatTurkishMonth(today);
   final firstMonth = await _firstBillable(openings);
   if (!context.mounted) return;
   var initialPeriod = _parseTurkishMonth(selectedMonth);
@@ -179,7 +184,7 @@ Future<void> showAccrueDuesDialog(
   }
   DateTime selectedDueDate = defaultAccrualDueDate(
     initialPeriod,
-    DateTime.now(),
+    today,
   );
   final isDark = AppColors.isDark(context);
   // An unreadable policy falls back to the rule without proration.
@@ -196,6 +201,27 @@ Future<void> showAccrueDuesDialog(
 
       return StatefulBuilder(
         builder: (dialogCtx, setDialogState) {
+          if (awaitingSiteToday) {
+            awaitingSiteToday = false;
+            siteToday.then((date) {
+              if (date == null || !dialogCtx.mounted) return;
+              setDialogState(() {
+                today = date;
+                if (picked) return;
+                if (controller.selectedDuesMonth.isEmpty) {
+                  selectedMonth = _formatTurkishMonth(
+                    firstMonth != null && date.isBefore(firstMonth)
+                        ? firstMonth
+                        : date,
+                  );
+                }
+                selectedDueDate = defaultAccrualDueDate(
+                  _parseTurkishMonth(selectedMonth),
+                  date,
+                );
+              });
+            });
+          }
           return SpAlertPage(
             backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
             shape: RoundedRectangleBorder(
@@ -278,15 +304,14 @@ Future<void> showAccrueDuesDialog(
                               onPressed: isSubmitting
                                   ? null
                                   : () async {
-                                      final now = DateTime.now();
                                       final options =
-                                          [
-                                                for (var i = -6; i <= 6; i++)
-                                                  DateTime(
-                                                    now.year,
-                                                    now.month + i,
-                                                  ),
-                                              ]
+                                          List<DateTime>.generate(
+                                                13,
+                                                (index) => DateTime(
+                                                  today.year,
+                                                  today.month - 6 + index,
+                                                ),
+                                              )
                                               .where(
                                                 (month) =>
                                                     !(firstMonth != null &&
@@ -309,13 +334,14 @@ Future<void> showAccrueDuesDialog(
                                           );
                                       if (choice != null) {
                                         setDialogState(() {
+                                          picked = true;
                                           selectedMonth = _formatTurkishMonth(
                                             choice,
                                           );
                                           selectedDueDate =
                                               defaultAccrualDueDate(
                                                 choice,
-                                                DateTime.now(),
+                                                today,
                                               );
                                         });
                                       }
@@ -387,9 +413,10 @@ Future<void> showAccrueDuesDialog(
                                         helpText: 'Son ödeme tarihini seçin',
                                       );
                                       if (choice != null)
-                                        setDialogState(
-                                          () => selectedDueDate = choice,
-                                        );
+                                        setDialogState(() {
+                                          picked = true;
+                                          selectedDueDate = choice;
+                                        });
                                     },
                               icon: const Icon(Icons.event_outlined, size: 18),
                               label: Text(
@@ -406,7 +433,7 @@ Future<void> showAccrueDuesDialog(
                     ],
                   ),
                 ),
-                if (isPastDueDate(selectedDueDate, DateTime.now())) ...[
+                if (isPastDueDate(selectedDueDate, today)) ...[
                   const SizedBox(height: 12),
                   testId(
                     'accrual_dialog_past_due',

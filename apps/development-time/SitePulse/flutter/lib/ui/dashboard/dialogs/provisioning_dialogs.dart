@@ -144,7 +144,6 @@ void showSiteProvisionedDialog(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: title,
-      subtitle: subtitle,
       icon: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
@@ -182,6 +181,9 @@ void showSiteProvisionedDialog(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // In the body, not the app bar, so it wraps in full at 375px.
+          Text(subtitle),
+          const SizedBox(height: AppSpacing.md),
           Text(
             'Yönetici: ${creds.adminName} (${creds.adminEmail})',
             style: TextStyle(

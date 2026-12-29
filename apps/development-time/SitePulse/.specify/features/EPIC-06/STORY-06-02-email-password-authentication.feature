@@ -53,3 +53,15 @@ Feature: Email and password registration and authentication
     When the user requests a recovery link and sets a new password
     Then the user can sign in with the new password
     And an earlier activation link cannot change the password
+
+  @SC-06-02-09 @layer:backend @linked @edge
+  Scenario: A repeated six-digit block is refused as predictable
+    Given a user is choosing a password
+    When the user enters "123456123456"
+    Then the password is refused
+
+  @SC-06-02-10 @layer:backend @linked @edge
+  Scenario: A password change to the account name is refused
+    Given a signed-in user named "Deniz Kaya"
+    When the user changes the password to "deniz kaya"
+    Then the change is refused

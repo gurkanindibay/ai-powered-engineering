@@ -259,7 +259,7 @@ pub async fn settle_capital_advances(
 pub fn append_capital_offset_message(message: &mut String, amount: Decimal, warning: Option<&str>) {
     if amount > Decimal::ZERO {
         message.push_str(&format!(
-            " {} tutarındaki avans açık borçlara otomatik mahsup edildi.",
+            " ₺{} tutarındaki avans açık borçlara otomatik mahsup edildi.",
             crate::services::receipt_document::format_try(amount)
         ));
     }

@@ -359,8 +359,7 @@ class PaymentTrackingActions {
                       Text(
                         PeriodRefusalCatalogue.forCode(
                           PeriodRefusalCode.rc1,
-                          period:
-                              '${paymentDate.year}-${paymentDate.month.toString().padLeft(2, '0')}',
+                          period: closedPeriodName(paymentDate),
                           valueDate: formatDisplayDate(paymentDate),
                         ).messageTr,
                       ),

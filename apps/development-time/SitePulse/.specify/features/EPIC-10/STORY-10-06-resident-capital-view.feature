@@ -42,3 +42,9 @@ Feature: Resident view separates operational and capital dues
     When the payment is captured
     Then the project screen no longer offers the paid installment
     And the home screen still lists the project with its coming installments
+
+  @SC-10-06-07 @layer:flutter @linked @role_homeowner
+  Scenario: A paid installment keeps its amount
+    Given an owner paid a capital installment
+    When the owner opens the project
+    Then the installment shows the charged amount as paid

@@ -20,6 +20,10 @@ String? closedMonthNotice(
       '$day.$month.${bookedOn.year} tarihiyle $booked ayına kaydedilir.';
 }
 
+/// The dues period name (e.g. `Eylül 2026`) that [date] falls in.
+String closedPeriodName(DateTime date) =>
+    trMonthLabel('${date.year}-${date.month.toString().padLeft(2, '0')}');
+
 /// The notice for every closed month among [periodNames], or null.
 String? closedMonthsNotice(
   Iterable<DuesPeriodItem> periods,

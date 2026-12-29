@@ -335,15 +335,12 @@ const COMMON_PASSWORDS: &[&str] = &[
     "zxcvbnm123",
 ];
 
-/// Longest repeated unit still refused, e.g. `abc1abc1abc1`.
-const MAX_REPEATED_UNIT: usize = 4;
-
-/// True for one repeated character, a short unit repeated throughout, or one
+/// True for one repeated character, any unit repeated throughout, or one
 /// ascending or descending run such as `abcdefghijkl`. Digits wrap (`9`, `0`).
 fn is_predictable_pattern(password: &str) -> bool {
     let chars: Vec<char> = password.chars().collect();
-    let repeats = (1..=MAX_REPEATED_UNIT.min(chars.len() / 2))
-        .any(|unit| chars.iter().skip(unit).zip(&chars).all(|(a, b)| a == b));
+    let repeats =
+        (1..=chars.len() / 2).any(|unit| chars.iter().skip(unit).zip(&chars).all(|(a, b)| a == b));
     let run = |step: i64| {
         chars.windows(2).all(|pair| match pair {
             [a, b] if a.is_ascii_digit() && b.is_ascii_digit() => {

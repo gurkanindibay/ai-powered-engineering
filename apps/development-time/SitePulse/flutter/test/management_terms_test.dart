@@ -1,3 +1,4 @@
+import 'package:sitepulse/repository_registry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
@@ -303,6 +304,30 @@ void main() {
     expect(terms.completedHandover, isTrue);
     expect(find.byKey(const Key('complete_handover_button')), findsNothing);
   });
+
+  // covers: SC-07-26-91
+  testWidgets('re-electing the signed-in manager warns of no authority loss', (
+    tester,
+  ) async {
+    RepositoryRegistry.registerCurrentUserId(() => '9');
+    addTearDown(() => RepositoryRegistry.registerCurrentUserId(null));
+    final terms = _FakeTerms();
+    await _open(tester, terms, canManage: true);
+    await tester.tap(find.byKey(const Key('election_decision')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('election_decision_3')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('election_add_manager')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('election_candidate_9')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('election_save')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('confirm_self_revocation')), findsNothing);
+    expect(terms.managers, ['9']);
+  });
+
 }
 
 class _FakeSecurity extends Fake implements AuthSecurityRepository {

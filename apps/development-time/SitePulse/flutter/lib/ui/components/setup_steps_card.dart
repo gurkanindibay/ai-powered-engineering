@@ -14,5 +14,5 @@ bool hasNothingBilled(
     periodsKnown &&
     summary.totalExpected == Decimal.zero &&
     summary.totalAdvanceBalance == Decimal.zero &&
-    summary.olderDebtTotal == Decimal.zero &&
+    summary.totalOpenReceivable == Decimal.zero &&
     periods.every((p) => p.accruedUnitsCount == 0);

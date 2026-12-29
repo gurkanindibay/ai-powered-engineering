@@ -273,6 +273,9 @@ class ComplexCollectionSummary {
   final Decimal totalOverdueWithInterest;
   final Decimal totalAdvanceBalance;
   final Decimal olderDebtTotal;
+
+  /// Open debt outside the selected and earlier periods.
+  final Decimal otherDebtTotal;
   final int paidUnitsCount;
 
   /// Units past due, including debt carried from earlier periods.
@@ -289,6 +292,7 @@ class ComplexCollectionSummary {
     Decimal? totalOverdueWithInterest,
     Decimal? totalAdvanceBalance,
     Decimal? olderDebtTotal,
+    Decimal? otherDebtTotal,
     this.paidUnitsCount = 0,
     this.overdueUnitsCount = 0,
     this.unpaidUnitsCount = 0,
@@ -298,7 +302,8 @@ class ComplexCollectionSummary {
        totalCollected = totalCollected ?? Decimal.zero,
        totalOverdueWithInterest = totalOverdueWithInterest ?? Decimal.zero,
        totalAdvanceBalance = totalAdvanceBalance ?? Decimal.zero,
-       olderDebtTotal = olderDebtTotal ?? Decimal.zero;
+       olderDebtTotal = olderDebtTotal ?? Decimal.zero,
+       otherDebtTotal = otherDebtTotal ?? Decimal.zero;
 
   factory ComplexCollectionSummary.zero({int totalUnitsCount = 0}) =>
       ComplexCollectionSummary(
@@ -321,8 +326,10 @@ class ComplexCollectionSummary {
 
   int get collectionPercentage => collectionRatePercent;
   Decimal get totalOverdueAmount => totalOverdueWithInterest;
-  Decimal get totalOpenReceivable => totalOverdueWithInterest + olderDebtTotal;
+  Decimal get totalOpenReceivable =>
+      totalOverdueWithInterest + olderDebtTotal + otherDebtTotal;
   bool get hasOlderDebt => olderDebtTotal > Decimal.zero;
+  bool get hasOtherDebt => otherDebtTotal > Decimal.zero;
 
   ComplexCollectionSummary copyWith({
     Decimal? totalExpected,
@@ -330,6 +337,7 @@ class ComplexCollectionSummary {
     Decimal? totalOverdueWithInterest,
     Decimal? totalAdvanceBalance,
     Decimal? olderDebtTotal,
+    Decimal? otherDebtTotal,
     int? paidUnitsCount,
     int? overdueUnitsCount,
     int? unpaidUnitsCount,
@@ -343,6 +351,7 @@ class ComplexCollectionSummary {
           totalOverdueWithInterest ?? this.totalOverdueWithInterest,
       totalAdvanceBalance: totalAdvanceBalance ?? this.totalAdvanceBalance,
       olderDebtTotal: olderDebtTotal ?? this.olderDebtTotal,
+      otherDebtTotal: otherDebtTotal ?? this.otherDebtTotal,
       paidUnitsCount: paidUnitsCount ?? this.paidUnitsCount,
       overdueUnitsCount: overdueUnitsCount ?? this.overdueUnitsCount,
       unpaidUnitsCount: unpaidUnitsCount ?? this.unpaidUnitsCount,
@@ -439,6 +448,28 @@ class FlatPaymentStatus {
       openDebtorNames.isEmpty ? residentLabel : openDebtorNames.join(' · ');
 
   bool get hasOlderDebt => olderDebt > Decimal.zero;
+
+  /// Nothing is owed in any period. A charge outside the selected and earlier
+  /// periods (a capital instalment) is only visible in [openDebtsByRole].
+  bool get isDebtFree =>
+      isPaid && !hasOlderDebt && totalOpenDebt <= Decimal.zero;
+
+  bool get isOverdue =>
+      (!isPaid && daysOverdue > 0) ||
+      hasOlderDebt ||
+      overdueDebtorTypes.isNotEmpty;
+
+  /// Everything the unit still owes.
+  Decimal get openAmount => openDebtsByRole.isNotEmpty
+      ? totalOpenDebt
+      : (isPaid ? Decimal.zero : amountDue) + olderDebt;
+
+  /// Open debt that neither the selected period nor [olderDebt] accounts for.
+  Decimal get otherOpenDebt {
+    final other =
+        openAmount - (isPaid ? Decimal.zero : amountDue) - olderDebt;
+    return other > Decimal.zero ? other : Decimal.zero;
+  }
 
   bool get hasResident => residentName.trim().isNotEmpty;
 

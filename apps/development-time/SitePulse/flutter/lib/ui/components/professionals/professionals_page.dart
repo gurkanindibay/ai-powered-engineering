@@ -10,6 +10,7 @@ import 'package:sitepulse_domain/domain/repositories/auth_security_repository.da
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
 
+import '../site_today.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
@@ -309,7 +310,24 @@ class _InviteProfessionalPageState extends State<InviteProfessionalPage> {
   final _reference = TextEditingController();
   late PersonSummary? _person = widget.initialPerson;
   UserRole _role = UserRole.accountant;
-  DateTime _signedOn = DateTime.now();
+  DateTime _signedOn = DateUtils.dateOnly(DateTime.now());
+  DateTime? _siteToday;
+  bool _signedOnPicked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _applySiteToday();
+  }
+
+  Future<void> _applySiteToday() async {
+    final today = await loadSiteToday();
+    if (today == null || !mounted) return;
+    setState(() {
+      _siteToday = today;
+      if (!_signedOnPicked) _signedOn = today;
+    });
+  }
   bool _busy = false;
 
   @override
@@ -421,7 +439,11 @@ class _InviteProfessionalPageState extends State<InviteProfessionalPage> {
             SpEffectiveDateField(
               label: 'Sözleşme imza tarihi',
               value: _signedOn,
-              onChanged: (date) => setState(() => _signedOn = date),
+              lastDate: _siteToday,
+              onChanged: (date) => setState(() {
+                _signedOnPicked = true;
+                _signedOn = date;
+              }),
             ),
           ],
         ],
@@ -443,7 +465,24 @@ class DataAgreementPage extends StatefulWidget {
 class _DataAgreementPageState extends State<DataAgreementPage> {
   final _form = GlobalKey<FormState>();
   final _reference = TextEditingController();
-  DateTime _signedOn = DateTime.now();
+  DateTime _signedOn = DateUtils.dateOnly(DateTime.now());
+  DateTime? _siteToday;
+  bool _signedOnPicked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _applySiteToday();
+  }
+
+  Future<void> _applySiteToday() async {
+    final today = await loadSiteToday();
+    if (today == null || !mounted) return;
+    setState(() {
+      _siteToday = today;
+      if (!_signedOnPicked) _signedOn = today;
+    });
+  }
 
   @override
   void dispose() {
@@ -500,7 +539,11 @@ class _DataAgreementPageState extends State<DataAgreementPage> {
             SpEffectiveDateField(
               label: 'İmza tarihi',
               value: _signedOn,
-              onChanged: (date) => setState(() => _signedOn = date),
+              lastDate: _siteToday,
+              onChanged: (date) => setState(() {
+                _signedOnPicked = true;
+                _signedOn = date;
+              }),
             ),
           ],
         ),

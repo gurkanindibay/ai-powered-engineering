@@ -1,6 +1,7 @@
 @Tags(['finance', 'core'])
 library;
 
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/features/payments/closed_month_notice.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -31,5 +32,16 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  // covers: SC-09-04-92
+  test('the closed-month refusal names the month, not the period key', () {
+    final message = PeriodRefusalCatalogue.forCode(
+      PeriodRefusalCode.rc1,
+      period: closedPeriodName(DateTime(2026, 9, 30)),
+      valueDate: '30.09.2026',
+    ).messageTr;
+    expect(message, contains('Eylül 2026 kapalı'));
+    expect(message, isNot(contains('2026-09')));
   });
 }

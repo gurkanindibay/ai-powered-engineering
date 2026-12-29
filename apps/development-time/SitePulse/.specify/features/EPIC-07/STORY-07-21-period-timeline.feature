@@ -71,6 +71,12 @@ Feature: Period timeline
     Then the month is shown with the label KAPALI
     And a draft month or one with no record is shown without a label
 
+  @SC-07-21-91 @layer:flutter @linked @edge @role_manager
+  Scenario: The month strip reads in calendar order
+    Given a fiscal year of twelve months
+    When its header is shown
+    Then January comes first and December last
+
   @SC-07-21-92 @layer:flutter @linked @core
   Scenario: A width change keeps the accountant's open year page
     Given the accountant opened the year page of a site

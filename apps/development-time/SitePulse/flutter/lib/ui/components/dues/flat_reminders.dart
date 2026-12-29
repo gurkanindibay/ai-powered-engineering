@@ -111,8 +111,6 @@ Widget remindedTodayBadge(FlatPaymentStatus flat) => testId(
 
 /// The whole open debt of a unit: this period's open amount plus arrears.
 Decimal listedFlatAmount(FlatPaymentStatus flat) =>
-    flat.openDebtsByRole.isNotEmpty
-    ? flat.totalOpenDebt
-    : flat.hasOlderDebt
-    ? (flat.isPaid ? Decimal.zero : flat.amountDue) + flat.olderDebt
+    flat.openDebtsByRole.isNotEmpty || flat.hasOlderDebt
+    ? flat.openAmount
     : flat.amountDue;

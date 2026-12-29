@@ -53,8 +53,9 @@ pub enum HouseTypeDbError {
 
 pub fn duplicate_house_type_message(existing_name: &str, existing_amount: Decimal) -> String {
     format!(
-        "'{}' konut tipi zaten ₺{:.2} tutarıyla tanımlı.",
-        existing_name, existing_amount
+        "'{}' konut tipi zaten ₺{} tutarıyla tanımlı.",
+        existing_name,
+        crate::money_format::format_try(existing_amount)
     )
 }
 

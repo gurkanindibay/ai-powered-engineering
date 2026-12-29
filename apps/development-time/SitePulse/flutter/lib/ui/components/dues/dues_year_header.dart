@@ -134,7 +134,7 @@ class DuesYearHeader extends StatelessWidget {
               spacing: AppSpacing.xs,
               runSpacing: AppSpacing.xs,
               children: [
-                for (final month in year.months.reversed)
+                for (final month in year.months)
                   testId(
                     'fiscal_year_month_${month.periodKey}',
                     SpStatusBadge(

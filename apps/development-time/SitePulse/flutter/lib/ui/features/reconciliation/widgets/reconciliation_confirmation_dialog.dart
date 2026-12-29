@@ -591,25 +591,23 @@ class _BatchItemsSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      constraints: const BoxConstraints(maxHeight: 300),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: AppColors.surface(context),
         borderRadius: BorderRadius.circular(AppRadius.control),
         border: Border.all(color: AppColors.border(context)),
       ),
-      child: ListView.separated(
-        shrinkWrap: true,
-        itemCount: items.length,
-        separatorBuilder: (_, _) =>
-            Divider(color: AppColors.border(context), height: 12),
-        itemBuilder: (context, i) {
+      // Every match stays visible: the dialog body scrolls, not this list.
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: List.generate(items.length, (i) {
           final item = items[i];
           final names = reconciliationPayerNames(item);
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (i > 0) Divider(color: AppColors.border(context), height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -692,7 +690,7 @@ class _BatchItemsSummary extends StatelessWidget {
                 ),
             ],
           );
-        },
+        }),
       ),
     );
   }

@@ -33,10 +33,16 @@ fn overdue_days(due_date: chrono::NaiveDate, today: chrono::NaiveDate, is_paid: 
 /// Both sides use principal only: delay penalties are not part of the billed
 /// amount, so counting a paid penalty as collected would push the collection
 /// rate above 100%.
-/// A flat is overdue when it owes from an earlier period, or owes the selected
-/// period and is past the effective due date. Not-yet-due debt is only open.
-fn is_flat_overdue(is_paid: bool, days_overdue: i32, older_debt: Decimal) -> bool {
-    older_debt > Decimal::ZERO || (!is_paid && days_overdue > 0)
+/// A flat is overdue when it owes from an earlier period, owes the selected
+/// period and is past the effective due date, or has any other charge past due.
+/// Not-yet-due debt is only open.
+fn is_flat_overdue(
+    is_paid: bool,
+    days_overdue: i32,
+    older_debt: Decimal,
+    has_overdue_charge: bool,
+) -> bool {
+    older_debt > Decimal::ZERO || (!is_paid && days_overdue > 0) || has_overdue_charge
 }
 
 fn collection_amounts(principal: Decimal, paid_principal: Decimal) -> (Decimal, Decimal) {
@@ -887,9 +893,6 @@ pub async fn get_site_overview(
             .get(unit.id.as_str())
             .copied()
             .unwrap_or_default();
-        if is_flat_overdue(is_paid, days_overdue, older_debt) {
-            overdue_count += 1;
-        }
         if billed_amount > Decimal::ZERO {
             total_expected += billed_amount;
             total_collected += collected_amount;
@@ -920,6 +923,14 @@ pub async fn get_site_overview(
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect();
+        if is_flat_overdue(
+            is_paid,
+            days_overdue,
+            older_debt,
+            !overdue_debtor_types.is_empty(),
+        ) {
+            overdue_count += 1;
+        }
         let mut open_debts_by_role = std::collections::BTreeMap::new();
         let mut open_debtor_names = std::collections::BTreeSet::new();
         let mut open_debtors = std::collections::BTreeMap::new();
@@ -1118,10 +1129,17 @@ mod tests {
     #[test]
     fn only_past_due_or_older_debt_makes_a_flat_overdue() {
         let none = rust_decimal::Decimal::ZERO;
-        assert!(!is_flat_overdue(false, 0, none), "open but not yet due");
-        assert!(is_flat_overdue(false, 1, none));
-        assert!(!is_flat_overdue(true, 0, none));
-        assert!(is_flat_overdue(true, 0, rust_decimal::Decimal::ONE));
+        assert!(
+            !is_flat_overdue(false, 0, none, false),
+            "open but not yet due"
+        );
+        assert!(is_flat_overdue(false, 1, none, false));
+        assert!(!is_flat_overdue(true, 0, none, false));
+        assert!(is_flat_overdue(true, 0, rust_decimal::Decimal::ONE, false));
+        assert!(
+            is_flat_overdue(true, 0, none, true),
+            "past-due charge of another period"
+        );
     }
 
     #[test]

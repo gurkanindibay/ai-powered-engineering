@@ -160,3 +160,9 @@ Feature: Official digital payment receipt and voucher export
     Given the device date differs from the site's current date
     When the manager opens the manual collection form
     Then the collection date displays the site's current date
+
+  @SC-09-04-92 @layer:flutter @linked @edge @role_manager
+  Scenario: The closed-month refusal names the month
+    Given September 2026 is closed
+    When the manager dates a manual payment in it
+    Then the message says Eylül 2026 rather than the period key

@@ -45,6 +45,7 @@ class RepositoryRegistry {
   static AccrualSettingsRepository Function()? _accrualSettings;
   static AccrualCorrectionRepository Function()? _accrualCorrections;
   static Future<void> Function()? _sessionRefresh;
+  static String Function()? _currentUserId;
 
   static void register({
     required PersonRepository Function() person,
@@ -110,6 +111,7 @@ class RepositoryRegistry {
     _accrualSettings = null;
     _accrualCorrections = null;
     _sessionRefresh = null;
+    _currentUserId = null;
   }
 
   static void registerSessionRefresh(Future<void> Function()? refresh) {
@@ -117,6 +119,13 @@ class RepositoryRegistry {
   }
 
   static Future<void> Function()? sessionRefreshOrNull() => _sessionRefresh;
+
+  static void registerCurrentUserId(String Function()? userId) {
+    _currentUserId = userId;
+  }
+
+  /// The signed-in user's id, or null when no session is registered.
+  static String? currentUserIdOrNull() => _currentUserId?.call();
 
   static PersonRepository person() => _require(_person, 'PersonRepository')();
 
@@ -168,6 +177,9 @@ class RepositoryRegistry {
   /// Null when none is registered, so the surrounding screen hides the card.
   static StatementBalanceRepository? statementBalancesOrNull() =>
       _statementBalances?.call();
+
+  /// Changes when another management-terms repository is registered.
+  static Object? get managementTermsSource => _managementTerms;
 
   /// Null when none is registered, so the surrounding screen hides the card.
   static ManagementTermRepository? managementTermsOrNull() =>

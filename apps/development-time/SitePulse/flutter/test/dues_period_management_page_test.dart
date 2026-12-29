@@ -224,4 +224,38 @@ void main() {
       expect(find.text('Genel % tahsil (kayıtlı zam dahil)'), findsOneWidget);
     },
   );
+
+  // covers: SC-02-02-91
+  testWidgets('both collection percentages round the same way', (tester) async {
+    final controller = _PeriodsController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DuesPeriodOverview(
+              periods: [controller.duesPeriods.first],
+              selectedMonth: '2026-10',
+              loadCollection: (id) async => DuesPeriodCollection.fromJson({
+                'period_id': id,
+                'accrued': '6308.78',
+                'collected_by_close': '3770.26',
+                'collected_after_close': '0',
+                'late_fees_after_close': '0',
+                'corrections_after_close': '0',
+                'current_outstanding': '2538.52',
+                'units_owing': 2,
+                'collected_percent': '59.8',
+              }),
+              onSelectMonth: (_) {},
+              onManage: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('%59,8'), findsNWidgets(2));
+    expect(find.text('%59,7'), findsNothing);
+  });
 }

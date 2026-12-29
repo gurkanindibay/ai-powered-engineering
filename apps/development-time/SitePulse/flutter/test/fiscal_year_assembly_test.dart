@@ -1,3 +1,4 @@
+import 'package:sitepulse/repository_registry.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -277,6 +278,42 @@ void main() {
     expect(repo.attempts, 2);
     expect(repo.election!.managerUserIds, ['3']);
   });
+  // covers: SC-07-26-21
+  testWidgets('decision date is typed as dd.MM.yyyy and sent as ISO', (
+    tester,
+  ) async {
+    final repo = _FakeYears()
+      ..candidates = const [
+        ElectionCandidate(userId: '3', fullName: 'New Manager'),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: repo, periods: _FakePeriods()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Karar tarihi (GG.AA.YYYY)'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('assembly_decision_date')),
+      '17.12.2026',
+    );
+    final add = find.byKey(const Key('assembly_add_manager'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_election_candidate_3')));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('assembly_decision_submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_self_revocation')));
+    await tester.pumpAndSettle();
+
+    expect(repo.decision!.decidedOn, '2026-12-17');
+  });
+
   // covers: SC-07-26-16
   testWidgets(
     'shows recorded release names and falls back for missing people',
@@ -426,7 +463,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Geçerli bir karar tarihi girin (YYYY-AA-GG).'),
+      find.text('Geçerli bir karar tarihi girin (GG.AA.YYYY).'),
       findsOneWidget,
     );
     expect(repo.decision, isNull);
@@ -514,6 +551,38 @@ void main() {
       expect(refreshed, isFalse);
     },
   );
+
+  // covers: SC-07-26-92
+  testWidgets('a re-elected current manager records the decision directly', (
+    tester,
+  ) async {
+    RepositoryRegistry.registerCurrentUserId(() => '3');
+    addTearDown(() => RepositoryRegistry.registerCurrentUserId(null));
+    final repo = _FakeYears()
+      ..candidates = const [
+        ElectionCandidate(userId: '3', fullName: 'Current Manager'),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: repo, periods: _FakePeriods()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final add = find.byKey(const Key('assembly_add_manager'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_election_candidate_3')));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('assembly_decision_submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('confirm_self_revocation')), findsNothing);
+    expect(repo.election!.managerUserIds, ['3']);
+  });
+
 }
 
 class _ForbiddenYears extends _FakeYears {

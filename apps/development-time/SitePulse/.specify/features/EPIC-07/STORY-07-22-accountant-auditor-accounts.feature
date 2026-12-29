@@ -70,3 +70,9 @@ Feature: Accountant and auditor accounts
     When the manager enters an incorrect verification password
     Then the verification is rejected without ending the session
     And the manager can verify with the correct password
+
+  @SC-07-22-11 @layer:flutter @linked @edge @role_manager
+  Scenario: The agreement date starts from the site date
+    Given the device date is ahead of the site date
+    When the manager records a data processing agreement
+    Then the signing date defaults to the site date

@@ -19,4 +19,29 @@ void main() {
     expect(find.byKey(const Key('btn_virtual_iban_copy')), findsNothing);
     expect(find.textContaining('TR'), findsNothing);
   });
+
+  // covers: SC-07-01-91
+  testWidgets('the whole IBAN is readable at 375px', (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const iban = 'TR920020500300505777763500';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(body: VirtualIbanCard(iban: iban)),
+      ),
+    );
+
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    final box = editable.renderEditable;
+    final glyphs = box.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: iban.length),
+    );
+    expect(glyphs, isNotEmpty);
+    for (final glyph in glyphs) {
+      expect(glyph.right, lessThanOrEqualTo(box.size.width + 0.5));
+      expect(glyph.bottom, lessThanOrEqualTo(box.size.height + 0.5));
+    }
+  });
 }

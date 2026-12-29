@@ -18,6 +18,8 @@ FlatPaymentStatus _flat(
   bool isPaid = false,
   int daysOverdue = 0,
   String olderDebt = '0',
+  String? capitalDebt,
+  bool capitalOverdue = false,
 }) => FlatPaymentStatus(
   id: 'u$unitNo',
   block: 'A Blok',
@@ -29,6 +31,10 @@ FlatPaymentStatus _flat(
   olderDebt: Decimal.parse(olderDebt),
   isPaid: isPaid,
   daysOverdue: daysOverdue,
+  openDebtsByRole: capitalDebt == null
+      ? const {}
+      : {'OWNER': Decimal.parse(capitalDebt)},
+  overdueDebtorTypes: capitalOverdue ? const ['OWNER'] : const [],
 );
 
 /// A site that already has a period, so the list shows the filter's own result.
@@ -104,6 +110,40 @@ void main() {
     await pumpView(tester);
 
     expect(find.text('Filtreye Uygun Daire Bulunamadı'), findsOneWidget);
+  });
+
+  // covers: SC-02-02-16
+  testWidgets('when a paid flat has open debt outside the selected period then '
+      'the list shows it as owing and offers collection', (tester) async {
+    controller.setFlatsForTesting([
+      _flat(1, isPaid: true),
+      _flat(2, isPaid: true, capitalDebt: '6000.00'),
+      _flat(3, isPaid: true, capitalDebt: '5000.00', capitalOverdue: true),
+    ]);
+
+    await pumpView(tester);
+
+    // Only the debt-free unit 1.
+    expect(find.text('BORÇ YOK'), findsOneWidget);
+    expect(find.text('Açık Borç'), findsOneWidget);
+    expect(find.text('GECİKMİŞ BORÇ VAR'), findsOneWidget);
+    expect(find.text('Borcu Kalmayan (1)'), findsOneWidget);
+    expect(find.text('Geciken (1)'), findsOneWidget);
+    expect(find.byKey(const Key('dues_collect_u1')), findsNothing);
+    for (final unit in ['u2', 'u3']) {
+      expect(
+        find.byKey(Key('dues_collect_$unit')),
+        findsOneWidget,
+        reason: unit,
+      );
+    }
+    final total = find.byWidgetPredicate(
+      (widget) =>
+          widget is SpMetricValue &&
+          widget.label == 'Toplam Açık Alacak (Tüm Dönemler)' &&
+          widget.value == '₺11.000,00',
+    );
+    expect(total, findsOneWidget);
   });
 
   // covers: SC-02-02-09

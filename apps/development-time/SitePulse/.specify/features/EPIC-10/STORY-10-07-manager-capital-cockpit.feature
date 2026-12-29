@@ -44,3 +44,16 @@ Feature: Capital segment in the site manager cockpit
     When the manager exports the capital project audit report
     Then the seller's accrued and paid amounts appear on the previous-owner row
     And the buyer is not assigned the seller's accrued amount
+
+  @SC-10-07-07 @layer:flutter @linked @role_manager
+  Scenario: A cancelled project is marked and not budgeted
+    Given one capital project was cancelled
+    When the manager opens the capital segment
+    Then that project is marked as cancelled
+    And the total budget excludes it
+
+  @SC-10-07-08 @layer:flutter @linked @edge @role_manager
+  Scenario: An installment share matches its amount
+    Given a budget split into three equal installments
+    When the manager reads the installment plan
+    Then the percentage shown matches the amount shown

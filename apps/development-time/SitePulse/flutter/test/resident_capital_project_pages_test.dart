@@ -88,6 +88,53 @@ void main() {
   });
 
   // covers: SC-10-06-05, SC-10-06-06
+  // covers: SC-10-06-07
+  testWidgets('a paid installment keeps the amount that was charged', (
+    tester,
+  ) async {
+    final current = project();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ResidentCapitalProjectDetailsPage(
+          details: ResidentCapitalProjectDetails(
+            project: current,
+            installments: [
+              CapitalProjectInstallmentItem(
+                id: 'installment-1',
+                projectId: current.id,
+                installmentNumber: 1,
+                totalInstallments: 2,
+                dueDate: DateTime(2026, 11, 30),
+                installmentBudget: Decimal.parse('21000.00'),
+                percentage: Decimal.parse('50.00'),
+                isAccrued: true,
+              ),
+            ],
+          ),
+          outstandingBalance: Decimal.zero,
+          flatDues: [
+            DuesLiability(
+              id: 'due-1',
+              unitId: 'unit-1',
+              period: '${current.title}: Taksit 1/2',
+              principalAmount: Decimal.parse('5000.00'),
+              delayPenalty: Decimal.zero,
+              totalAmount: Decimal.zero,
+              dueDate: DateTime(2026, 11, 30),
+              status: DebtStatus.paid,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final tile = find.byKey(const Key('resident_capital_installment_1'));
+    expect(
+      find.descendant(of: tile, matching: find.textContaining('5.000,00')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'owner project detail shows contractor and installment schedule',
     (tester) async {
