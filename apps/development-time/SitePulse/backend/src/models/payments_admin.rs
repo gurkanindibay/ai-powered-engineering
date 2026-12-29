@@ -571,17 +571,6 @@ pub struct CapitalProject {
     pub cancel_reason: Option<String>,
 }
 
-impl CapitalProject {
-    /// The project without the contractor's tax number and IBAN, which residents
-    /// must not receive (#2152). Name, amounts and the collected total stay.
-    #[must_use]
-    pub fn without_contractor_identifiers(mut self) -> Self {
-        self.contractor_tax_no = None;
-        self.contractor_iban = None;
-        self
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CapitalProjectInstallment {
     pub id: String,
