@@ -248,6 +248,8 @@ pub async fn statement_unit(
         let client = crate::db::begin_tenant_read(&mut conn, site.0)
             .await
             .map_err(|_| SecurityError::Unavailable)?;
+        // `advance_exit_disbursements` is append-only and written only when a payout
+        // is approved, so each row is a paid refund (as `has_paid_history`).
         let row = client
             .query_opt(
                 "SELECT 1 FROM units u JOIN users actor ON actor.id=$3 \

@@ -2017,6 +2017,32 @@ async fn when_a_flat_has_no_owner_or_tenant_then_accrual_reports_it_and_charges_
     assert!(!inner.dues.is_empty(), "the other flats are still charged");
 }
 
+/// An exit refund of person 201 from unit d-14 in the given decision status.
+fn exit_refund(status: &str) -> sitepulse_backend::models::AdvanceExitSettlement {
+    sitepulse_backend::models::AdvanceExitSettlement {
+        id: 1,
+        site_id: SITE.to_string(),
+        unit_id: "d-14".to_string(),
+        unit_label: String::new(),
+        request_key: "refund-1".into(),
+        kind: "PAYOUT".into(),
+        source_debtor: "TENANT".into(),
+        target_debtor: None,
+        amount: d("377.50"),
+        beneficiary_name: "Dan".into(),
+        beneficiary_person_id: Some("201".into()),
+        note: None,
+        requested_by: "manager".into(),
+        status: status.into(),
+        decided_by: Some("accountant".into()),
+        decided_at: Some(chrono::DateTime::UNIX_EPOCH),
+        decision_note: None,
+        payment_reference: Some("bank-1".into()),
+        self_approved: false,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+    }
+}
+
 // covers: SC-08-04-09
 #[tokio::test]
 async fn a_moved_out_tenant_with_nothing_open_still_reads_only_their_own_receipts() {
@@ -2029,33 +2055,15 @@ async fn a_moved_out_tenant_with_nothing_open_still_reads_only_their_own_receipt
     let inner = state.inner.read().await;
     assert!(!inner.has_paid_history("d-14", 201));
     drop(inner);
+    for status in ["PENDING", "REJECTED"] {
+        let mut inner = state.inner.write().await;
+        inner.finance.exit_payouts.push(exit_refund(status));
+        assert!(!inner.has_paid_history("d-14", 201), "{status} payout");
+        inner.finance.exit_payouts.clear();
+    }
     {
         let mut inner = state.inner.write().await;
-        inner
-            .finance
-            .exit_payouts
-            .push(sitepulse_backend::models::AdvanceExitSettlement {
-                id: 1,
-                site_id: SITE.to_string(),
-                unit_id: "d-14".to_string(),
-                unit_label: String::new(),
-                request_key: "refund-1".into(),
-                kind: "PAYOUT".into(),
-                source_debtor: "TENANT".into(),
-                target_debtor: None,
-                amount: d("377.50"),
-                beneficiary_name: "Dan".into(),
-                beneficiary_person_id: Some("201".into()),
-                note: None,
-                requested_by: "manager".into(),
-                status: "APPROVED".into(),
-                decided_by: Some("accountant".into()),
-                decided_at: Some(chrono::DateTime::UNIX_EPOCH),
-                decision_note: None,
-                payment_reference: Some("bank-1".into()),
-                self_approved: false,
-                created_at: chrono::DateTime::UNIX_EPOCH,
-            });
+        inner.finance.exit_payouts.push(exit_refund("APPROVED"));
     }
 
     let inner = state.inner.read().await;

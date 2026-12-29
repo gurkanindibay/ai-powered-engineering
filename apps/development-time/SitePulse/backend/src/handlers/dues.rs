@@ -598,32 +598,32 @@ pub async fn accrue_monthly_dues(
             crate::auth::same_id(&p.site_id, &payload.site_id)
                 && BillingPeriod::parse(&p.period_name).ok() == Some(billing_period)
         });
-        if !records_period {
-        } else if !known {
-            let id = period_db_id.unwrap_or_else(|| {
-                (inner
-                    .dues_periods
-                    .iter()
-                    .filter_map(|p| crate::domain::parse_id_to_i64(&p.id))
-                    .max()
-                    .unwrap_or(0)
-                    + 1)
-                .to_string()
-            });
-            inner.dues_periods.push(DuesPeriod {
-                id,
-                site_id: payload.site_id.clone(),
-                period_name: period_label.clone(),
-                due_date: payload.due_date,
-                status: DuesPeriodStatus::Active,
-                review_status: Default::default(),
-                created_at: Some(chrono::Utc::now()),
-            });
-        } else if let Some(period) = inner.dues_periods.iter_mut().find(|period| {
-            crate::auth::same_id(&period.site_id, &payload.site_id)
-                && BillingPeriod::parse(&period.period_name).ok() == Some(billing_period)
-        }) {
-            if period.status == DuesPeriodStatus::Draft {
+        if records_period {
+            if !known {
+                let id = period_db_id.unwrap_or_else(|| {
+                    (inner
+                        .dues_periods
+                        .iter()
+                        .filter_map(|p| crate::domain::parse_id_to_i64(&p.id))
+                        .max()
+                        .unwrap_or(0)
+                        + 1)
+                    .to_string()
+                });
+                inner.dues_periods.push(DuesPeriod {
+                    id,
+                    site_id: payload.site_id.clone(),
+                    period_name: period_label.clone(),
+                    due_date: payload.due_date,
+                    status: DuesPeriodStatus::Active,
+                    review_status: Default::default(),
+                    created_at: Some(chrono::Utc::now()),
+                });
+            } else if let Some(period) = inner.dues_periods.iter_mut().find(|period| {
+                period.status == DuesPeriodStatus::Draft
+                    && crate::auth::same_id(&period.site_id, &payload.site_id)
+                    && BillingPeriod::parse(&period.period_name).ok() == Some(billing_period)
+            }) {
                 period.status = DuesPeriodStatus::Active;
             }
         }

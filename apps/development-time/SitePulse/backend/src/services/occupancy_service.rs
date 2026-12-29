@@ -36,7 +36,8 @@ fn is_period_closed(inner: &AppStateInner, site_id: &str, period: BillingPeriod)
     })
 }
 
-/// Reasons of the corrections an occupancy change requests on its own.
+/// Reasons of the corrections an occupancy change requests on its own. Display
+/// text only: `occupancy_origin` is what identifies them.
 const OPEN_PERIOD_REASON: &str = "Occupancy changed during open period";
 const CLOSED_PERIOD_REASON: &str = "Responsibility transfer for closed period";
 
@@ -420,7 +421,7 @@ impl OccupancyService {
             };
             self.withdraw_stale_corrections(service, caller, due, Some(&request))
                 .await?;
-            match service.request(caller, request).await {
+            match service.request_for_occupancy(caller, request).await {
                 Ok(correction) => results.push(correction),
                 Err(error) => {
                     let inner = self.state.inner.read().await;
@@ -447,6 +448,11 @@ impl OccupancyService {
     /// liability when a later change asks for something else: a move-out followed
     /// by a move-in must not leave the move-out's split waiting (#2114). Corrections
     /// a person requested are left alone.
+    ///
+    /// Callers reject before requesting the replacement, because a liability takes only
+    /// one pending correction. If that request then fails, its error reaches the caller
+    /// and nothing is lost for good: the correction is derived from the liability rows
+    /// and the occupancy history, so a later run requests it again.
     async fn withdraw_stale_corrections(
         &self,
         service: &CorrectionService,
@@ -464,8 +470,7 @@ impl OccupancyService {
                     c.status == crate::models::REQUEST_PENDING
                         && crate::auth::same_id(&c.site_id, &caller.site_id)
                         && crate::auth::same_id(&c.due_id, &due.id)
-                        && (c.reason.starts_with(OPEN_PERIOD_REASON)
-                            || c.reason.starts_with(CLOSED_PERIOD_REASON))
+                        && c.occupancy_origin
                         && !wanted.is_some_and(|request| asks_for_the_same(c, request))
                 })
                 .map(|c| c.id)
@@ -561,7 +566,7 @@ impl OccupancyService {
         };
         self.withdraw_stale_corrections(service, caller, due, Some(&request))
             .await?;
-        match service.request(caller, request).await {
+        match service.request_for_occupancy(caller, request).await {
             Ok(correction) => Ok(vec![correction]),
             Err(error) => {
                 let inner = self.state.inner.read().await;

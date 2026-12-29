@@ -55,7 +55,9 @@ pub async fn list_accrual_runs(
 }
 
 /// Skipped units that are not already counted as vacant without an accrual, so a
-/// period names each flat once. A skip line reads `<unit label>: <reason>`.
+/// period names each flat once. A skip line reads `<unit label>: <reason>`, as
+/// `accrue_monthly_dues` and the scheduler write it: this match depends on that
+/// `<label>:` prefix (pinned by `a_vacant_flat_that_was_skipped_is_not_counted_twice`).
 pub fn skipped_besides(skipped: &[String], vacant_labels: &[String]) -> usize {
     skipped
         .iter()
