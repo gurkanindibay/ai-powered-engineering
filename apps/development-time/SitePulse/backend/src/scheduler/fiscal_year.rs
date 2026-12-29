@@ -65,12 +65,28 @@ fn due_years(
     due
 }
 
+async fn scope_fiscal_year_scheduler<F, T>(job: F) -> T
+where
+    F: std::future::Future<Output = T>,
+{
+    // `dues-scheduler` is restricted by `sp_audit_domain_change()` to dues/advance tables,
+    // while fiscal-year start clears `sites.fiscal_year_start_effective_on` and records
+    // `FISCAL_YEAR_CLOSING_STARTED` under the `scheduler` service actor.
+    if crate::audit::current_context()
+        .is_some_and(|c| c.actor_kind == "SERVICE" && c.actor_id.as_deref() == Some("scheduler"))
+    {
+        return job.await;
+    }
+    crate::audit::CONTEXT
+        .scope(crate::audit::AuditContext::service("scheduler"), job)
+        .await
+}
+
 /// Starts Y1 for every ended fiscal year that is still `OPEN`, so a day on which
 /// the scheduler did not run is caught up later. A unique `(site_id, fiscal_year)`
 /// row makes the minute scheduler idempotent.
 pub async fn run_fiscal_year_start(state: &AppState, now: chrono::DateTime<Utc>) -> usize {
-    crate::audit::scope_service_if_needed("dues-scheduler", run_fiscal_year_start_inner(state, now))
-        .await
+    scope_fiscal_year_scheduler(run_fiscal_year_start_inner(state, now)).await
 }
 
 async fn run_fiscal_year_start_inner(state: &AppState, now: chrono::DateTime<Utc>) -> usize {
@@ -193,4 +209,25 @@ async fn run_fiscal_year_start_inner(state: &AppState, now: chrono::DateTime<Utc
         }
     }
     started
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scope_fiscal_year_scheduler;
+    use crate::audit::{current_context, AuditContext, CONTEXT};
+
+    #[tokio::test]
+    async fn fiscal_year_scheduler_overrides_dues_scheduler_context() {
+        let ctx = CONTEXT
+            .scope(
+                AuditContext::service("dues-scheduler"),
+                scope_fiscal_year_scheduler(async { current_context() }),
+            )
+            .await;
+        assert_eq!(ctx.as_ref().map(|c| c.actor_kind.as_str()), Some("SERVICE"));
+        assert_eq!(
+            ctx.as_ref().and_then(|c| c.actor_id.as_deref()),
+            Some("scheduler")
+        );
+    }
 }
