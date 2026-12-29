@@ -179,3 +179,16 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     When the manager enters a credit note of 1500.00
     Then the field says the amount must be lower
     And no effect preview is shown
+
+  @SC-07-11-98 @layer:backend @linked @core @role_manager
+  Scenario: An approved correction card keeps names and Turkish text
+    Given a title-transfer split correction with named parties
+    When a second manager approves it
+    Then the card names both parties and shows a Turkish reason
+    And it lists the new debts by debtor and amount
+
+  @SC-07-11-99 @layer:flutter @linked @core @role_manager
+  Scenario: An approved correction card never shows debt ids
+    Given an approved correction with replacement debts
+    When the manager views the corrections list
+    Then each new debt is shown by debtor and amount without database ids

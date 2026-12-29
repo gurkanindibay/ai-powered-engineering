@@ -80,19 +80,25 @@ pub async fn list_dues_periods(
             let accrued_units_count = billing_period
                 .and_then(|key| accrued_by_period.get(&key))
                 .map_or(0, std::collections::HashSet::len);
-            let skipped_units_count = period_key
-                .as_ref()
-                .and_then(|key| skipped_units_by_period.get(key))
-                .copied()
-                .unwrap_or_default();
-            let vacant_unaccrued_units_count = billing_period.map_or(0, |month| {
-                crate::services::billing_period_service::vacant_unaccrued_count(
+            let vacant_unaccrued = billing_period.map_or_else(Vec::new, |month| {
+                crate::services::billing_period_service::vacant_unaccrued_units(
                     &inner,
                     &site_units,
                     accrued_by_period.get(&month),
                     month,
                 )
             });
+            let vacant_unaccrued_units_count = vacant_unaccrued.len();
+            let skipped_units_count = period_key
+                .as_ref()
+                .and_then(|key| skipped_units_by_period.get(key))
+                .map_or(0, |skipped| {
+                    crate::services::dues_accrual_service::skipped_besides_vacant(
+                        &inner,
+                        skipped,
+                        &vacant_unaccrued,
+                    )
+                });
             DuesPeriodListItem {
                 vacant_unaccrued_units_count,
                 period: period.clone(),
@@ -547,7 +553,9 @@ pub async fn accrue_monthly_dues(
     //    Memory follows from the committed result only.
     let mut period_db_id: Option<String> = None;
     let mut joint_owners = std::collections::HashMap::new();
-    let mut period_opened = state.pool.is_none() && !period_was_open;
+    // A run that accrues nothing opens no period, so it can be repeated after a fix.
+    let has_dues = !accrued.is_empty();
+    let mut period_opened = has_dues && state.pool.is_none() && !period_was_open;
     if let Some(ref pool) = state.pool {
         if !accrued.is_empty() || !skipped.is_empty() || !units_without_owner.is_empty() {
             let committed = crate::services::dues_accrual_service::commit_accrual_batch(
@@ -591,7 +599,8 @@ pub async fn accrue_monthly_dues(
             crate::auth::same_id(&p.site_id, &payload.site_id)
                 && BillingPeriod::parse(&p.period_name).ok() == Some(billing_period)
         });
-        if !known {
+        if !has_dues {
+        } else if !known {
             let id = period_db_id.unwrap_or_else(|| {
                 (inner
                     .dues_periods
@@ -655,6 +664,7 @@ pub async fn accrue_monthly_dues(
     });
 
     if newly_accrued_units_count == 0 {
+        let already_accrued = period_already_exists && !existing_units.is_empty();
         return Ok((
             StatusCode::OK,
             Json(AccrueDuesPeriodResponse {
@@ -666,8 +676,8 @@ pub async fn accrue_monthly_dues(
                 auto_settled_units_count: 0,
                 total_amount_accrued: Decimal::ZERO,
                 total_amount_offset_from_advance: Decimal::ZERO,
-                already_accrued: period_already_exists,
-                message: if period_already_exists {
+                already_accrued,
+                message: if already_accrued {
                     format!("'{}' dönemi için aidat tahakkuku bu sitede daha önce yapılmış. Mükerrer tahakkuk engellendi.", period_label)
                 } else if !units_without_owner.is_empty() {
                     format!(

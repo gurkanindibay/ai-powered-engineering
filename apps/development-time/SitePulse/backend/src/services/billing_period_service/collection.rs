@@ -210,19 +210,20 @@ pub(crate) fn uncharged_unit_labels<'a>(
 
 /// Units nobody occupies in `month` and that have no accrual: the close check
 /// does not ask for them.
-pub(crate) fn vacant_unaccrued_count(
+pub(crate) fn vacant_unaccrued_units<'a>(
     inner: &AppStateInner,
-    site_units: &HashSet<&str>,
+    site_units: &HashSet<&'a str>,
     accrued: Option<&HashSet<&str>>,
     month: BillingPeriod,
-) -> usize {
+) -> Vec<&'a str> {
     site_units
         .iter()
         .filter(|id| !accrued.is_some_and(|units| units.contains(*id)))
         .filter(|id| {
             !close_evaluation::has_occupancy_between(inner, id, month.first_day(), month.last_day())
         })
-        .count()
+        .copied()
+        .collect()
 }
 
 /// The site's units that already have an operational dues accrual, per month.

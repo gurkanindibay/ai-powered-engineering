@@ -91,13 +91,13 @@ void main() {
           key.toString().contains('dues_flat_resident_module_');
     });
 
-    for (final (filter, count) in [('PAID', 2), ('OVERDUE', 2), ('ALL', 6)]) {
+    for (final (filter, count) in [('PAID', 3), ('OVERDUE', 2), ('ALL', 6)]) {
       controller.setFlatFilter(filter);
       await tester.pumpAndSettle();
 
       expect(rows, findsNWidgets(count), reason: filter);
       expect(find.text('Tümü (6)'), findsOneWidget, reason: filter);
-      expect(find.text('Borcu Kalmayan (2)'), findsOneWidget, reason: filter);
+      expect(find.text('Borcu Kalmayan (3)'), findsOneWidget, reason: filter);
       expect(find.text('Geciken (2)'), findsOneWidget, reason: filter);
     }
   });
@@ -176,7 +176,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Borcu Kalmayan (2)'), findsOneWidget);
+      expect(find.text('Borcu Kalmayan (3)'), findsOneWidget);
       expect(find.text('Bu Dönemi Ödemeyen'), findsOneWidget);
     },
   );

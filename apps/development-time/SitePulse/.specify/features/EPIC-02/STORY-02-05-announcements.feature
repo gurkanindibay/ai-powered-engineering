@@ -44,3 +44,9 @@ Feature: Site-wide announcement broadcasting
     Given a published announcement
     When the manager saves it with the same title and text
     Then readers receive no edit time
+
+  @SC-02-05-08 @layer:flutter @linked @core @role_manager
+  Scenario: The edit date of an announcement is shown in full
+    Given an edited announcement on a 375 pixel wide screen
+    When the resident opens the announcements
+    Then the edit date is not truncated

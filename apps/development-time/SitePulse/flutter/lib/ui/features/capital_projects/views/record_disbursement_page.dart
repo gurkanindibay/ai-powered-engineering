@@ -15,6 +15,8 @@ import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 
 import '../../../../l10n/app_strings.dart';
+import '../../../components/site_today.dart';
+import '../../../components/sp_effective_date_field.dart';
 
 typedef RecordCapitalDisbursementCallback =
     Future<CapitalContractorDisbursementItem?> Function(
@@ -55,10 +57,24 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
   final _ibanController = TextEditingController();
   final _invoiceController = TextEditingController();
   bool _isSubmitting = false;
+  DateTime _paidOn =
+      cachedSiteToday() ?? DateUtils.dateOnly(DateTime.now());
+  DateTime? _siteToday = cachedSiteToday();
+  bool _paidOnPicked = false;
+
+  Future<void> _loadSiteToday() async {
+    final today = await loadSiteToday();
+    if (!mounted || today == null) return;
+    setState(() {
+      _siteToday = today;
+      if (!_paidOnPicked) _paidOn = today;
+    });
+  }
 
   @override
   void initState() {
     super.initState();
+    _loadSiteToday();
     final p = widget.activeProject;
     final contractorName = p?.contractorName;
     if (contractorName != null) _recipientController.text = contractorName;
@@ -93,6 +109,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
         widget.projectId,
         milestoneName: _milestoneController.text.trim(),
         amount: amt,
+        disbursementDate: _paidOn,
         recipientName: _recipientController.text.trim(),
         recipientIban: _ibanController.text.trim(),
         invoiceNumber: _invoiceController.text.trim().isNotEmpty
@@ -203,6 +220,20 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                       borderSide: BorderSide.none,
                     ),
                   ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              testId(
+                'input_disbursement_date',
+                SpEffectiveDateField(
+                  key: const Key('input_disbursement_date'),
+                  label: 'Ödeme Tarihi',
+                  value: _paidOn,
+                  lastDate: _siteToday,
+                  onChanged: (date) => setState(() {
+                    _paidOnPicked = true;
+                    _paidOn = date;
+                  }),
                 ),
               ),
               const SizedBox(height: 10),

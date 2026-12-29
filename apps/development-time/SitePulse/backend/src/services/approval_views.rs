@@ -142,37 +142,91 @@ pub async fn correction_views(
     let inner = state.inner.read().await;
     corrections
         .into_iter()
-        .map(|mut correction| {
-            let caller_can_approve = may_approve(&inner, caller, &correction.requested_by);
-            correction.requested_by = actor_display_name(&inner, &correction.requested_by);
-            correction.decided_by = correction
-                .decided_by
-                .as_deref()
-                .map(|actor| actor_display_name(&inner, actor));
-            correction.reason = localized_reason(&correction.reason);
-            let share_names = correction
-                .replacement_shares
-                .iter()
-                .map(|share| {
-                    share
-                        .liable_person_id
-                        .and_then(|person| person_name(&inner, person))
-                        .unwrap_or_default()
-                })
-                .collect();
-            AccrualCorrectionView {
-                share_names,
-                unit_label: flat_of(&inner, &correction.unit_id),
-                debtor_name: debtor_of(
-                    &inner,
-                    &correction.unit_id,
-                    stored_due(&inner, &correction.due_id),
-                ),
-                caller_can_approve,
-                correction,
-            }
-        })
+        .map(|correction| card_of(&inner, caller, correction))
         .collect()
+}
+
+/// The card of one request, so a create or decide response shows what the list shows.
+pub async fn correction_view(
+    state: &AppState,
+    caller: &Caller,
+    correction: AccrualCorrection,
+) -> AccrualCorrectionView {
+    let inner = state.inner.read().await;
+    card_of(&inner, caller, correction)
+}
+
+fn card_of(
+    inner: &AppStateInner,
+    caller: &Caller,
+    mut correction: AccrualCorrection,
+) -> AccrualCorrectionView {
+    let caller_can_approve = may_approve(inner, caller, &correction.requested_by);
+    correction.requested_by = actor_display_name(inner, &correction.requested_by);
+    correction.decided_by = correction
+        .decided_by
+        .as_deref()
+        .map(|actor| actor_display_name(inner, actor));
+    correction.reason = localized_reason(&correction.reason);
+    let new_debts: Vec<CorrectionNewDebt> = correction
+        .replacement_due_ids
+        .iter()
+        .filter_map(|id| stored_due(inner, id))
+        .map(|due| CorrectionNewDebt {
+            debtor_type: due.debtor_type,
+            debtor_name: due
+                .liable_person_id
+                .and_then(|person| person_name(inner, person))
+                .unwrap_or_default(),
+            amount: due.principal_amount,
+        })
+        .collect();
+    let original = stored_due(inner, &correction.due_id);
+    let share_names = correction
+        .replacement_shares
+        .iter()
+        .enumerate()
+        .map(|(index, share)| {
+            share
+                .liable_person_id
+                .and_then(|person| person_name(inner, person))
+                .or_else(|| new_debts.get(index).map(|debt| debt.debtor_name.clone()))
+                .unwrap_or_else(|| {
+                    expected_name(inner, &correction.unit_id, original, share.debtor_type)
+                })
+        })
+        .collect();
+    AccrualCorrectionView {
+        share_names,
+        unit_label: flat_of(inner, &correction.unit_id),
+        debtor_name: debtor_of(inner, &correction.unit_id, original),
+        new_debts,
+        caller_can_approve,
+        correction,
+    }
+}
+
+/// Who a share without a named person will be billed to on approval: the flat's owner, or
+/// for a tenant share the tenant of the original debt, else the current tenant.
+fn expected_name(
+    inner: &AppStateInner,
+    unit_id: &str,
+    original: Option<&DuesLiability>,
+    debtor: DebtorType,
+) -> String {
+    let billed_tenant = original
+        .filter(|due| due.debtor_type == DebtorType::Tenant)
+        .and_then(|due| due.liable_person_id);
+    if let (DebtorType::Tenant, Some(person)) = (debtor, billed_tenant) {
+        return person_name(inner, person).unwrap_or_default();
+    }
+    inner
+        .units
+        .iter()
+        .find(|u| crate::auth::same_id(&u.id, unit_id))
+        .and_then(|unit| debtor_user(inner, unit, debtor.as_str()))
+        .map(|user| user.full_name.clone())
+        .unwrap_or_default()
 }
 
 /// A not-yet-accrued installment with every flat's share, in `units` order.

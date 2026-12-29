@@ -760,8 +760,25 @@ impl OccupancyService {
             None => None,
         };
         tx.commit().await?;
+        // The unit's people, so a person created by this move is named right away.
+        // The move is committed: a failed read is logged, not returned.
+        let persons = crate::db::unit_mirror::load_unit_mirror(pool, site, unit)
+            .await
+            .inspect_err(
+                |error| tracing::error!(%error, unit_id = unit, "Unit people re-read failed"),
+            )
+            .ok()
+            .flatten()
+            .map(|mirror| mirror.persons)
+            .unwrap_or_default();
         {
             let mut inner = self.state.inner.write().await;
+            for person in persons {
+                match inner.users.iter().position(|u| u.id == person.id) {
+                    Some(pos) => inner.users[pos] = person,
+                    None => inner.users.push(person),
+                }
+            }
             if let Some(leaver) = closed
                 .as_ref()
                 .filter(|item| item.role == DebtorType::Tenant)

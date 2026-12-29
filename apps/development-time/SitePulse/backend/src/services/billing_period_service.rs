@@ -6,7 +6,7 @@ mod closing_pack;
 mod collection;
 use collection::collection_for;
 pub(crate) use collection::{
-    accrued_units_by_period, uncharged_unit_labels, vacant_unaccrued_count,
+    accrued_units_by_period, uncharged_unit_labels, vacant_unaccrued_units,
 };
 mod history;
 mod ledger_tieout;

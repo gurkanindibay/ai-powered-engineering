@@ -108,6 +108,28 @@ class _TwoRows extends _Collections {
   });
 }
 
+class _Reminded extends _Collections {
+  @override
+  Future<CollectionsWorkspaceData> collectionsWorkspace({
+    String? period,
+    String? blockId,
+    String? bucket,
+  }) async => CollectionsWorkspaceData.fromJson({
+    'as_of_date': '2026-12-29',
+    'total_outstanding': '500.00',
+    'rows': [
+      {
+        'unit_id': '2',
+        'unit_label': 'A-2',
+        'overdue_outstanding': '500.00',
+        'total_outstanding': '500.00',
+        'oldest_days_overdue': 9,
+        'last_reminder_on': '2026-12-29',
+      },
+    ],
+  });
+}
+
 void main() {
   Future<void> pump(
     WidgetTester tester, {
@@ -159,6 +181,15 @@ void main() {
     expect(find.text('Geciken daireler (1)'), findsOneWidget);
     expect(
       find.textContaining('9 gün gecikme · hatırlatma yok'),
+      findsOneWidget,
+    );
+  });
+
+  // covers: SC-11-07-13
+  testWidgets('shows the last reminder day as dd.MM.yyyy', (tester) async {
+    await pump(tester, collections: _Reminded());
+    expect(
+      find.textContaining('son hatırlatma 29.12.2026'),
       findsOneWidget,
     );
   });

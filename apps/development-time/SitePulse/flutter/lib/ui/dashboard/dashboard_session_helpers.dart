@@ -14,13 +14,8 @@ List<FlatPaymentStatus> filterFlats(
   String filter,
 ) => switch (filter) {
   'OVERDUE' => list.where((f) => f.isOverdue).toList(),
-  // A unit that was billed nothing has not paid anything.
-  'PAID' =>
-    list
-        .where(
-          (f) => f.isDebtFree && f.billedAmount > Decimal.zero,
-        )
-        .toList(),
+  // Every row marked "BORÇ YOK", a vacant or unbilled flat included.
+  'PAID' => list.where((f) => f.isDebtFree).toList(),
   _ => list,
 };
 

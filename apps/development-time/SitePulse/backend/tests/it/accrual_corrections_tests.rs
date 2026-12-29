@@ -1516,3 +1516,94 @@ async fn a_same_day_move_in_replaces_the_move_outs_pending_split_with_the_new_te
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].id, after_move_in[0].id);
 }
+
+fn person(id: i64, name: &str) -> User {
+    User {
+        id: format!("person-{id}"),
+        site_id: SITE.to_string(),
+        full_name: name.to_string(),
+        email: format!("person-{id}@example.com"),
+        phone: String::new(),
+        password_hash: None,
+        role: Role::HomeResident,
+        must_change_password: false,
+        auth_provider: AuthProvider::Local,
+        google_sub: None,
+        avatar_url: None,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+        person_id: Some(id),
+    }
+}
+
+// An approved card keeps the names, the Turkish reason and shows debts, not ids (#2115).
+// covers: SC-07-11-98
+#[tokio::test]
+async fn an_approved_split_card_names_the_people_and_its_new_debts() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(person(501, "Eski Malik"));
+        inner.users.push(person(502, "Yeni Kiraci"));
+        let unit = inner.units.iter_mut().find(|u| u.id == UNIT).unwrap();
+        unit.tenant_user_id = Some("person-502".to_string());
+    }
+    push_due(&state, liability("card-1", "1000.00", today())).await;
+    let mut split = request(
+        "card-1",
+        CORRECTION_SPLIT_REISSUE,
+        None,
+        "Title transfer effective 2026-11-19 splits period 2026-11",
+    );
+    split.replacement_shares = vec![
+        CorrectionReplacementShare {
+            debtor_type: DebtorType::Owner,
+            amount: d("400.00"),
+            liable_person_id: Some(501),
+            due_date: None,
+        },
+        CorrectionReplacementShare {
+            debtor_type: DebtorType::Tenant,
+            amount: d("600.00"),
+            liable_person_id: None,
+            due_date: None,
+        },
+    ];
+    let service = CorrectionService::new(&state);
+    let requested = service.request(&first_manager(), split).await.unwrap();
+    let pending = sitepulse_backend::services::approval_views::correction_view(
+        &state,
+        &first_manager(),
+        requested.clone(),
+    )
+    .await;
+    assert_eq!(pending.share_names, ["Eski Malik", "Yeni Kiraci"]);
+
+    let approved = service
+        .decide(&second_manager(), requested.id, approve())
+        .await
+        .unwrap();
+    let card = sitepulse_backend::services::approval_views::correction_view(
+        &state,
+        &second_manager(),
+        approved,
+    )
+    .await;
+
+    assert!(card.correction.reason.starts_with("Tapu devri"));
+    assert!(card.correction.reason.contains("19.11.2026"));
+    assert_ne!(card.correction.requested_by, first_manager().actor());
+    assert_eq!(card.share_names[0], "Eski Malik");
+    let debts: Vec<(DebtorType, Decimal)> = card
+        .new_debts
+        .iter()
+        .map(|debt| (debt.debtor_type, debt.amount))
+        .collect();
+    assert_eq!(
+        debts,
+        [
+            (DebtorType::Owner, d("400.00")),
+            (DebtorType::Tenant, d("600.00"))
+        ]
+    );
+    assert_eq!(card.new_debts[0].debtor_name, "Eski Malik");
+}

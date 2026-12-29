@@ -539,3 +539,20 @@ async fn an_owner_of_two_flats_is_imported_as_one_person() {
         1
     );
 }
+
+// covers: SC-12-09-12
+#[test]
+fn a_row_amount_differing_from_the_type_is_named_as_the_flats_own() {
+    use sitepulse_backend::services::person_import_service::new_flat_dues_note;
+    let tariff = rust_decimal::Decimal::new(175_075, 2);
+    let own = new_flat_dues_note(Some(rust_decimal::Decimal::new(125_050, 2)), Some(tariff));
+    assert!(
+        own.starts_with("daireye özel aylık aidat ₺1.250,50"),
+        "{own}"
+    );
+    assert!(own.contains("tip aidatı ₺1.750,75"), "{own}");
+    assert_eq!(
+        new_flat_dues_note(None, Some(tariff)),
+        "aylık aidat ₺1.750,75"
+    );
+}
