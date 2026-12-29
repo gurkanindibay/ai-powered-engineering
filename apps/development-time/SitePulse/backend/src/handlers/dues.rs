@@ -538,9 +538,9 @@ pub async fn accrue_monthly_dues(
     //    together or not at all. Memory follows from the committed result only.
     let mut period_db_id: Option<String> = None;
     let mut joint_owners = std::collections::HashMap::new();
-    // Nothing billed only because of fixable skips: no period is recorded.
-    let records_period =
-        !accrued.is_empty() || skipped.is_empty() || !units_without_owner.is_empty();
+    // Nothing billed: no period is opened/recorded so the month remains accruable
+    // once owners and tariffs exist.
+    let records_period = !accrued.is_empty();
     let mut period_opened = records_period && state.pool.is_none() && !period_was_open;
     if let Some(ref pool) = state.pool {
         if !accrued.is_empty() || !skipped.is_empty() || !units_without_owner.is_empty() {
@@ -651,7 +651,8 @@ pub async fn accrue_monthly_dues(
     });
 
     if newly_accrued_units_count == 0 {
-        let already_accrued = period_already_exists;
+        let already_accrued =
+            period_already_exists && (!existing_units.is_empty() || skipped.is_empty());
         return Ok((
             StatusCode::OK,
             Json(AccrueDuesPeriodResponse {

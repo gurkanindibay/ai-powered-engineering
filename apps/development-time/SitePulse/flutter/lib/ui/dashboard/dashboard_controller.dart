@@ -1798,21 +1798,15 @@ class DashboardController extends ChangeNotifier {
 
       if (response.statusCode == 200) {
         final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-
-        // Refresh resident dashboard state
-        if (_activeUnit.id.isNotEmpty) {
-          await fetchResidentDashboard(_activeUnit.id);
-        }
-        await fetchSiteManagerOverview(siteId: effectiveSiteId, period: period);
+        final recordedPeriod = didAccrualRecordPeriod(data);
+        final overviewPeriod = recordedPeriod ? period : (_selectedDuesMonth.isEmpty ? null : _selectedDuesMonth);
+        if (_activeUnit.id.isNotEmpty) await fetchResidentDashboard(_activeUnit.id);
+        await fetchSiteManagerOverview(siteId: effectiveSiteId, period: overviewPeriod);
         await paymentsController.refreshAfterAccrual(effectiveSiteId);
-
-        if (!_availableDuesMonths.contains(period)) {
-          _availableDuesMonths.insert(0, period);
+        if (recordedPeriod) {
+          if (!_availableDuesMonths.contains(period)) _availableDuesMonths.insert(0, period);
+          _selectedDuesMonth = period;
         }
-        _selectedDuesMonth = period;
-        // The flats and the summary of the period come from the overview just
-        // fetched: each unit shows the amount the server actually charged it.
-
         notifyListeners();
         return data;
       } else {

@@ -373,7 +373,7 @@ pub async fn load_home_owners_in_db(
                 u.monthly_tariff_override,
                 (SELECT ht.dues_amount FROM house_types ht WHERE ht.site_id = u.site_id AND LOWER(ht.type_name) = LOWER(u.house_type) LIMIT 1),
                 (SELECT principal_amount FROM dues_liabilities WHERE unit_id = u.id ORDER BY id DESC LIMIT 1),
-                1400.00
+                0.00
             ) as monthly_dues,
             COALESCE(usr.must_change_password, false) as must_change_password,
             COALESCE(usr.created_at, NOW()) as created_at,

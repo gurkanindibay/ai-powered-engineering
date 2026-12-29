@@ -38,7 +38,7 @@ void main() {
       expect(period.accrualProgressLabel, contains('1 daire atlandı'));
     });
 
-    test('period with no chargeable units cannot be retried as a no-op', () {
+    test('period with 0 billed units stays accruable even after prior skipped attempt', () {
       final period = DuesPeriodItem.fromJson({
         'id': '46',
         'site_id': 'site-1',
@@ -51,7 +51,8 @@ void main() {
       });
 
       expect(period.hasNoChargeableUnits, isTrue);
-      expect(period.canAccrue, isFalse);
+      expect(period.canAccrue, isTrue);
+      expect(period.accrualActionLabel, 'Tahakkuk et');
       expect(period.accrualProgressLabel, contains('12 daire atlandı'));
     });
 

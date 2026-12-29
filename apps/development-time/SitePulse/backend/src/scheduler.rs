@@ -446,7 +446,7 @@ async fn run_accrual_with_report_inner(
     let mut committed_batches: Vec<CommittedSiteBatch> = Vec::new();
     for mut batch in batches {
         let mut period_db_id = None;
-        let mut period_opened = {
+        let mut period_opened = !batch.dues.is_empty() && {
             let inner = state.inner.read().await;
             !inner.dues_periods.iter().any(|period| {
                 crate::auth::same_id(&period.site_id, &batch.site_id)
