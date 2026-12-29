@@ -161,15 +161,24 @@ pub(super) async fn liable_person(
         return Ok(person);
     }
     // Name the flat as the manager knows it, not by its row id.
-    let label: String = tx
-        .query_one(
-            "SELECT CONCAT_WS(' ', b.block_name, 'D:' || u.unit_number)
+    let Some(row) = tx
+        .query_opt(
+            "SELECT b.block_name, u.unit_number::text
                FROM units u LEFT JOIN blocks b ON b.id = u.block_id WHERE u.id=$1",
             &[&unit],
         )
         .await
         .map_err(storage)?
-        .get(0);
+    else {
+        return Err(FinanceError::Invalid(
+            "The flat of this line no longer exists".to_string(),
+        ));
+    };
+    let number: String = row.get(1);
+    let label = match row.get::<_, Option<String>>(0) {
+        Some(block) => format!("{} D:{number}", crate::domain::block_title(&block)),
+        None => format!("D:{number}"),
+    };
     Err(FinanceError::Invalid(format!(
         "Flat {label} has no matching {} on record",
         debtor.as_str().to_ascii_lowercase()

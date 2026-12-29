@@ -61,6 +61,9 @@ class _PaymentReassignmentRequestPageState
 
   /// Open debt of the target flat by debtor; null while unknown (#2080).
   Map<String, Decimal>? _openDebt;
+
+  /// Counts target picks, so a slow debt read cannot overwrite a newer one.
+  int _targetPick = 0;
   bool _busy = false;
   String? _error;
 
@@ -150,8 +153,9 @@ class _PaymentReassignmentRequestPageState
       searchable: true,
     );
     if (!mounted || selected == null) return;
+    final pick = ++_targetPick;
     final openDebt = await _openDebtOf(selected);
-    if (!mounted) return;
+    if (!mounted || pick != _targetPick) return;
     setState(() {
       _openDebt = openDebt;
       _target = selected;
