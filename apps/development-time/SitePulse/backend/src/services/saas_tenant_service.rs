@@ -538,7 +538,7 @@ impl SaasTenantService {
         }
         let _update_guard = self.state.saas_update_lock.lock().await;
         // Stage changes privately. Publish them only after the database commits.
-        let mut inner = self.state.inner.read().await.clone();
+        let inner = self.state.inner.read().await;
         let site_idx = inner
             .sites
             .iter()
@@ -549,7 +549,8 @@ impl SaasTenantService {
             .ok_or_else(|| {
                 SaasTenantError::NotFound(format!("Site with id '{}' not found", site_id))
             })?;
-        let actual_site_id = inner.sites[site_idx].id.clone();
+        let mut updated_site = inner.sites[site_idx].clone();
+        let actual_site_id = updated_site.id.clone();
         let original_admin = inner
             .users
             .iter()
@@ -635,37 +636,35 @@ impl SaasTenantService {
         }
 
         if let Some(ref name) = req.site_name {
-            inner.sites[site_idx].name = name.trim().to_string();
-            inner.sites[site_idx].slug = to_slug(name);
+            updated_site.name = name.trim().to_string();
+            updated_site.slug = to_slug(name);
         }
         if let Some(ref city) = req.city {
-            inner.sites[site_idx].city = city.trim().to_string();
+            updated_site.city = city.trim().to_string();
         }
         if let Some(ref addr) = req.address {
-            inner.sites[site_idx].address = addr.trim().to_string();
-            if req.city.is_none() && inner.sites[site_idx].city.is_empty() && addr.contains(',') {
-                inner.sites[site_idx].city = crate::domain::site_city_or_fallback("", addr);
+            updated_site.address = addr.trim().to_string();
+            if req.city.is_none() && updated_site.city.is_empty() && addr.contains(',') {
+                updated_site.city = crate::domain::site_city_or_fallback("", addr);
             }
         }
         if let Some(ref status) = req.status {
-            inner.sites[site_idx].status = SiteStatus::from_str_loose(status);
+            updated_site.status = SiteStatus::from_str_loose(status);
         }
         if let Some(ref plan) = req.plan_type {
-            inner.sites[site_idx].plan_type = PlanType::from_str_loose(plan);
+            updated_site.plan_type = PlanType::from_str_loose(plan);
         }
         if let Some(tax_id) = tax_id.clone() {
-            inner.sites[site_idx].tax_id = tax_id;
+            updated_site.tax_id = tax_id;
         }
         if let Some(ref office) = req.tax_office {
             let office = office.trim();
-            inner.sites[site_idx].tax_office = if office.is_empty() {
+            updated_site.tax_office = if office.is_empty() {
                 None
             } else {
                 Some(office.to_string())
             };
         }
-
-        let updated_site = inner.sites[site_idx].clone();
 
         // Update site admin user if details are provided
         let mut admin_user_to_save: Option<User> = None;
@@ -674,13 +673,7 @@ impl SaasTenantService {
             || req.site_admin_email.is_some()
             || req.site_admin_phone.is_some()
         {
-            if let Some(user) = inner.users.iter_mut().find(|u| {
-                (u.site_id == actual_site_id
-                    || crate::db::parse_id_to_i64(&u.site_id)
-                        == crate::db::parse_id_to_i64(&actual_site_id))
-                    && u.role == Role::SiteManager
-                    && is_login_account(u)
-            }) {
+            if let Some(mut user) = original_admin.clone() {
                 if let Some(ref fname) = req.site_admin_full_name {
                     if !fname.trim().is_empty() {
                         user.full_name = fname.trim().to_string();
@@ -696,56 +689,29 @@ impl SaasTenantService {
                 if let Some(ref phone) = req.site_admin_phone {
                     user.phone = phone.trim().to_string();
                 }
-                admin_user_to_save = Some(user.clone());
+                admin_user_to_save = Some(user);
             }
         }
 
-        if let Some(ref user_id) = recovery_identity_changed {
-            if let Some(admin) = admin_user_to_save.as_ref() {
-                for card in inner.users.iter_mut().filter(|u| {
-                    u.is_person_card()
-                        && admin.person_id.is_some()
-                        && u.person_id == admin.person_id
-                }) {
-                    card.email = admin.email.clone();
-                    card.full_name = admin.full_name.clone();
-                    card.phone = admin.phone.clone();
-                }
-            }
-            for entry in inner.account_activations.values_mut() {
-                if entry.user_id == *user_id && entry.purpose == crate::services::account_activation_service::ActivationPurpose::PasswordReset {
-                    entry.used = true;
-                }
-            }
-        }
-
-        // Update blocks if provided
+        // Stage only this site's blocks, while allocating IDs against all blocks.
+        let mut site_blocks: Vec<_> = inner
+            .blocks
+            .iter()
+            .filter(|block| crate::auth::same_id(&block.site_id, &actual_site_id))
+            .cloned()
+            .collect();
         if let Some(ref wanted) = requested_blocks {
-            inner.blocks.retain(|b| {
-                let same_site = b.site_id == actual_site_id
-                    || crate::db::parse_id_to_i64(&b.site_id)
-                        == crate::db::parse_id_to_i64(&actual_site_id);
-                !same_site || wanted.contains(&b.block_name)
-            });
+            site_blocks.retain(|block| wanted.contains(&block.block_name));
             let mut max_block = inner
                 .blocks
                 .iter()
-                .filter_map(|b| crate::db::parse_id_to_i64(&b.id))
+                .filter_map(|block| crate::db::parse_id_to_i64(&block.id))
                 .max()
                 .unwrap_or(0);
             for name in wanted {
-                let exists = inner
-                    .blocks
-                    .iter()
-                    .filter(|b| {
-                        b.site_id == actual_site_id
-                            || crate::db::parse_id_to_i64(&b.site_id)
-                                == crate::db::parse_id_to_i64(&actual_site_id)
-                    })
-                    .any(|b| &b.block_name == name);
-                if !exists {
+                if !site_blocks.iter().any(|block| &block.block_name == name) {
                     max_block += 1;
-                    inner.blocks.push(crate::models::BlockDto {
+                    site_blocks.push(crate::models::BlockDto {
                         id: max_block.to_string(),
                         site_id: actual_site_id.clone(),
                         block_name: name.clone(),
@@ -754,28 +720,13 @@ impl SaasTenantService {
                 }
             }
         }
-        let updated_blocks: Vec<String> = match requested_blocks {
-            Some(wanted) => wanted,
-            None => inner
-                .blocks
+        let updated_blocks: Vec<String> = requested_blocks.clone().unwrap_or_else(|| {
+            site_blocks
                 .iter()
-                .filter(|b| {
-                    b.site_id == actual_site_id
-                        || crate::db::parse_id_to_i64(&b.site_id)
-                            == crate::db::parse_id_to_i64(&actual_site_id)
-                })
-                .map(|b| b.block_name.clone())
-                .collect(),
-        };
-
-        // Find current admin info for summary
-        let admin_info = inner.users.iter().find(|u| {
-            (u.site_id == actual_site_id
-                || crate::db::parse_id_to_i64(&u.site_id)
-                    == crate::db::parse_id_to_i64(&actual_site_id))
-                && u.role == Role::SiteManager
-                && is_login_account(u)
+                .map(|block| block.block_name.clone())
+                .collect()
         });
+        let admin_info = admin_user_to_save.as_ref().or(original_admin.as_ref());
 
         let primary_name = admin_info.map(|u| u.full_name.clone()).unwrap_or_default();
         let primary_email = admin_info.map(|u| u.email.clone()).unwrap_or_default();
@@ -819,6 +770,7 @@ impl SaasTenantService {
             |_| today,
         );
 
+        drop(inner);
         let primary_expires_at = match pending_manager_id {
             Some(id) => crate::security::temporary_password_expires_at(&self.state, &id)
                 .await
@@ -869,13 +821,7 @@ impl SaasTenantService {
             if req.blocks.is_some() {
                 live.blocks
                     .retain(|b| !crate::auth::same_id(&b.site_id, &actual_site_id));
-                live.blocks.extend(
-                    inner
-                        .blocks
-                        .iter()
-                        .filter(|b| crate::auth::same_id(&b.site_id, &actual_site_id))
-                        .cloned(),
-                );
+                live.blocks.extend(site_blocks);
             }
         }
 
