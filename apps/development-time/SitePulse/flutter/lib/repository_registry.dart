@@ -178,6 +178,9 @@ class RepositoryRegistry {
   static StatementBalanceRepository? statementBalancesOrNull() =>
       _statementBalances?.call();
 
+  /// Changes when another management-terms repository is registered.
+  static Object? get managementTermsSource => _managementTerms;
+
   /// Null when none is registered, so the surrounding screen hides the card.
   static ManagementTermRepository? managementTermsOrNull() =>
       _managementTerms?.call();

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse/ui/components/site_today.dart';
 import 'package:sitepulse/ui/components/dues/dues_accrual_dialog.dart';
 import 'package:sitepulse/ui/components/professionals/professionals_page.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
@@ -93,6 +94,14 @@ void main() {
     await _pump(tester, const DataAgreementPage(accountant: 'Ada Er'));
 
     expect(find.text('05.03.2024'), findsOneWidget);
+  });
+
+  test('the site date is read once while it is fresh', () async {
+    _serveSiteDate();
+    final first = await loadSiteToday();
+
+    expect(first, isNotNull);
+    expect(cachedSiteToday(), first);
   });
 
   // covers: SC-07-07-09

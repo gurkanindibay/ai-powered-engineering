@@ -146,8 +146,11 @@ Future<void> showAccrueDuesDialog(
   BuildContext context,
   DashboardController controller,
 ) async {
-  final today = await loadSiteToday() ?? DateTime.now();
-  if (!context.mounted) return;
+  // The dialog opens at once and moves to the site date when it arrives.
+  var today = cachedSiteToday() ?? DateTime.now();
+  final siteToday = loadSiteToday();
+  var awaitingSiteToday = true;
+  var picked = false;
   String selectedMonth = controller.selectedDuesMonth;
   if (selectedMonth.isEmpty) selectedMonth = _formatTurkishMonth(today);
   final initialPeriod = _parseTurkishMonth(selectedMonth);
@@ -170,6 +173,23 @@ Future<void> showAccrueDuesDialog(
 
       return StatefulBuilder(
         builder: (dialogCtx, setDialogState) {
+          if (awaitingSiteToday) {
+            awaitingSiteToday = false;
+            siteToday.then((date) {
+              if (date == null || !dialogCtx.mounted) return;
+              setDialogState(() {
+                today = date;
+                if (picked) return;
+                if (controller.selectedDuesMonth.isEmpty) {
+                  selectedMonth = _formatTurkishMonth(date);
+                }
+                selectedDueDate = defaultAccrualDueDate(
+                  _parseTurkishMonth(selectedMonth),
+                  date,
+                );
+              });
+            });
+          }
           return SpAlertPage(
             backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
             shape: RoundedRectangleBorder(
@@ -260,6 +280,7 @@ Future<void> showAccrueDuesDialog(
                                           );
                                       if (choice != null) {
                                         setDialogState(() {
+                                          picked = true;
                                           selectedMonth = _formatTurkishMonth(
                                             choice,
                                           );
@@ -338,9 +359,10 @@ Future<void> showAccrueDuesDialog(
                                         helpText: 'Son ödeme tarihini seçin',
                                       );
                                       if (choice != null)
-                                        setDialogState(
-                                          () => selectedDueDate = choice,
-                                        );
+                                        setDialogState(() {
+                                          picked = true;
+                                          selectedDueDate = choice;
+                                        });
                                     },
                               icon: const Icon(Icons.event_outlined, size: 18),
                               label: Text(
