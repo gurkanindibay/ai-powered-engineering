@@ -64,6 +64,9 @@ class _PaymentReassignmentRequestPageState
 
   /// Counts target picks, so a slow debt read cannot overwrite a newer one.
   int _targetPick = 0;
+
+  /// Submitting waits for the debt, which can change the default debtor.
+  bool _debtLoading = false;
   bool _busy = false;
   String? _error;
 
@@ -154,15 +157,26 @@ class _PaymentReassignmentRequestPageState
     );
     if (!mounted || selected == null) return;
     final pick = ++_targetPick;
-    final openDebt = await _openDebtOf(selected);
-    if (!mounted || pick != _targetPick) return;
     setState(() {
-      _openDebt = openDebt;
+      _openDebt = null;
+      _debtLoading = true;
       _target = selected;
       if (_roleChosen && !_hasRole(selected, _role)) _roleChosen = false;
       if (!_roleChosen) _role = _defaultRole(selected);
       _setName();
       _error = null;
+    });
+    final openDebt = await _openDebtOf(selected);
+    if (!mounted || pick != _targetPick) return;
+    setState(() {
+      _openDebt = openDebt;
+      _debtLoading = false;
+      final role = _roleChosen ? _role : _defaultRole(selected);
+      // A typed payer name survives unless the debtor changes.
+      if (role != _role) {
+        _role = role;
+        _setName();
+      }
     });
   }
 
@@ -228,7 +242,7 @@ class _PaymentReassignmentRequestPageState
           'reassignment_request_submit',
           ElevatedButton(
             key: const Key('reassignment_request_submit'),
-            onPressed: _busy ? null : _submit,
+            onPressed: _busy || _debtLoading ? null : _submit,
             child: const Text('Onaya gönder'),
           ),
         ),
@@ -307,6 +321,7 @@ class _PaymentReassignmentRequestPageState
               ),
             ),
             const SizedBox(height: 12),
+            if (_debtLoading) const LinearProgressIndicator(),
             if (_openDebt != null && _role != null)
               testId(
                 'reassignment_target_debt',
