@@ -1053,7 +1053,7 @@
       "path": "/api/v1/capital-projects/{id}/unit-shares",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter id.",
-      "evidence": "backend/src/app.rs: handlers::get_unit_capital_shares (Require(UnitRead))",
+      "evidence": "backend/src/app.rs: handlers::get_unit_capital_shares (Require(UnitRead)); backend/src/handlers/capital.rs: require(SiteManage)",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
       ]
