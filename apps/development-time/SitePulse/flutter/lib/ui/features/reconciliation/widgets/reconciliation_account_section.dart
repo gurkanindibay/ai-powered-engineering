@@ -513,7 +513,9 @@ void _showChangeBankAccountDialog(
                               if (newBank != null) {
                                 setDialogState(() {
                                   selectedBank = newBank;
+                                  dialogError = null;
                                 });
+                                controller.clearBankStatementError();
                               }
                             },
                           ),
@@ -560,6 +562,14 @@ void _showChangeBankAccountDialog(
                         textInputAction: TextInputAction.next,
                         controller: ibanController,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
+                        onChanged: (_) {
+                          if (dialogError != null) {
+                            setDialogState(() => dialogError = null);
+                          }
+                          if (controller.bankStatementError != null) {
+                            controller.clearBankStatementError();
+                          }
+                        },
                         validator: (value) => validateBankIban(
                           value,
                           eftCode: selectedBank.eftCode,
@@ -601,6 +611,14 @@ void _showChangeBankAccountDialog(
                         onFieldSubmitted: (_) => unawaited(saveBankAccount()),
                         controller: holderController,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
+                        onChanged: (_) {
+                          if (dialogError != null) {
+                            setDialogState(() => dialogError = null);
+                          }
+                          if (controller.bankStatementError != null) {
+                            controller.clearBankStatementError();
+                          }
+                        },
                         validator: (value) => (value ?? '').trim().isEmpty
                             ? 'Hesap sahibi gerekli.'
                             : null,
@@ -677,7 +695,14 @@ void _showChangeBankAccountDialog(
                           runSpacing: 8,
                           children: [
                             TextButton(
-                              onPressed: () => Navigator.of(dialogCtx).pop(),
+                              onPressed: () {
+                                if (dialogError != null &&
+                                    controller.bankStatementError ==
+                                        dialogError) {
+                                  controller.clearBankStatementError();
+                                }
+                                Navigator.of(dialogCtx).pop();
+                              },
                               child: Text(
                                 AppStrings.cancel,
                                 style: TextStyle(

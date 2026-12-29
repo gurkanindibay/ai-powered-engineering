@@ -149,7 +149,7 @@ class _AdvanceExitSettlementQueuePageState
           return const SpGuidanceCard(
             icon: Icons.check_circle_outline,
             title: 'Bekleyen çıkış avans talebi yok',
-            message: 'Yeni payout ve borçlu aktarım talepleri burada görünür.',
+            message: 'Yeni ödeme iadesi ve borçlu aktarım talepleri burada görünür.',
             tone: SpTone.neutral,
           );
         }

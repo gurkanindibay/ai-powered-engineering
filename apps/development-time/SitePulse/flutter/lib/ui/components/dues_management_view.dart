@@ -7,6 +7,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../testing/test_id.dart';
 import '../dashboard/dashboard_controller.dart';
+import '../design_system/sp_feedback.dart';
 import '../features/capital_projects/views/capital_projects_view.dart';
 import '../features/dues_governance/widgets/dues_governance_entry.dart';
 import '../features/payments/views/payment_tracking_page.dart';
@@ -55,6 +56,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
     widget.controller.fetchReconciliationQueue();
     widget.controller.fetchBankAccount();
     widget.controller.fetchDuesPeriods();
+    if (_activeSegment == 2) {
+      widget.controller.fetchDebtAgingReport();
+    }
   }
 
   @override
@@ -74,6 +78,8 @@ class _DuesManagementViewState extends State<DuesManagementView> {
       _refreshSegment(index);
       return;
     }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger != null) dismissStaleToast(messenger);
     setState(() => _activeSegment = index);
     if (index == 2 || index == 4) _refreshSegment(index);
   }
@@ -113,7 +119,12 @@ class _DuesManagementViewState extends State<DuesManagementView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) => _buildBody(context),
+  );
+
+  Widget _buildBody(BuildContext context) {
     final isDark = AppColors.isDark(context);
     final summary = widget.controller.currentMonthSummary;
     final selectedMonth = widget.controller.selectedDuesMonth;
@@ -250,7 +261,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
             // testid-lint: ignore
             key: ValueKey('collections_workspace_$_workspacePeriod'),
             initialPeriod: _workspacePeriod,
-            revision: _reminderRevision,
+            revision:
+                _reminderRevision +
+                widget.controller.paymentsController.ledgerRevision,
             onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
               context: context,
               builder: (ctx) => FinanceHubPage(

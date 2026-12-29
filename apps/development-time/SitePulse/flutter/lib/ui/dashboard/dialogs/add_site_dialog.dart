@@ -271,6 +271,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
             testId(
               'add_site_city_field',
               TextFormField(
+                key: const Key('add_site_city_field'),
                 textInputAction: TextInputAction.next,
                 controller: cityCtrl,
                 style: TextStyle(
@@ -279,8 +280,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                 ),
                 decoration: InputDecoration(
                   labelText: 'Şehir',
-                  hintText: 'İstanbul',
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  hintText: 'ör. İstanbul',
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
                   ),

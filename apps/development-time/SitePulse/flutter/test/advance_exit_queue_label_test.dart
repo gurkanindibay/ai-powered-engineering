@@ -26,6 +26,12 @@ class _Queue extends Fake implements PaymentsPhase3Repository {
   ];
 }
 
+class _EmptyQueue extends Fake implements PaymentsPhase3Repository {
+  @override
+  Future<List<AdvanceExitSettlement>> advanceExitSettlements() async =>
+      const [];
+}
+
 void main() {
   // covers: SC-09-07-02
   testWidgets('the exit advance queue names the flat by block and door', (
@@ -38,5 +44,22 @@ void main() {
 
     expect(find.textContaining('A Blok D:6 ·'), findsOneWidget);
     expect(find.textContaining('Daire 6'), findsNothing);
+  });
+
+  testWidgets('the empty exit advance queue uses Turkish copy without payout', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdvanceExitSettlementQueuePage(repository: _EmptyQueue()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Yeni ödeme iadesi ve borçlu aktarım talepleri burada görünür.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining(RegExp('payout', caseSensitive: false)), findsNothing);
   });
 }

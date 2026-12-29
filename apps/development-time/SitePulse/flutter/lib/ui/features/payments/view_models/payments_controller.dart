@@ -56,6 +56,8 @@ class PaymentsController extends ChangeNotifier {
   bool _isPaymentStreamLoading = false;
   bool get isPaymentStreamLoading => _isPaymentStreamLoading;
   int _paymentStreamRequestSeq = 0;
+  int _ledgerRevision = 0;
+  int get ledgerRevision => _ledgerRevision;
 
   void clear({bool notify = true}) {
     manualPaymentError = null;
@@ -68,7 +70,33 @@ class PaymentsController extends ChangeNotifier {
     selectedReceipt = null;
     _isPaymentStreamLoading = false;
     _paymentStreamRequestSeq++;
+    _ledgerRevision = 0;
     if (notify) notifyListeners();
+  }
+
+  /// Clears cached aging data and prefetches the updated report after an accrual.
+  Future<void> refreshAfterAccrual(String siteId) async {
+    _debtAgingReport = null;
+    _debtAgingError = null;
+    _ledgerRevision++;
+    notifyListeners();
+    if (isTestMode) {
+      await fetchDebtAgingReport(siteId: siteId);
+      return;
+    }
+    try {
+      final result = await _repository.debtAgingReport(siteId);
+      if (result != null) {
+        _debtAgingReport = result;
+        notifyListeners();
+      }
+    } catch (e) {
+      AppLogger.warn(
+        'refreshAfterAccrual debtAgingReport failed',
+        tag: 'PaymentsController',
+        error: e,
+      );
+    }
   }
 
   Future<String?> requestAdvanceExitSettlement({

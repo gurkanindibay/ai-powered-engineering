@@ -214,4 +214,55 @@ void main() {
     expect(find.textContaining('Akbank'), findsWidgets);
     expect(find.textContaining('Format Reddedildi'), findsNothing);
   });
+
+  testWidgets('editing IBAN or changing bank clears the bank-code error banner', (
+    tester,
+  ) async {
+    final controller = DashboardController(
+      startAuthenticated: true,
+      reconciliationRepository: _Repo([]),
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ReconciliationAccountSection(controller: controller),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('reconciliation_add_bank_account_btn')),
+    );
+    await tester.pumpAndSettle();
+
+    // Valid Akbank IBAN while Kuveyt Türk is selected triggers bank-code error.
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'TR960004600009863791600001',
+    );
+    await tester.enterText(
+      find.byType(TextFormField).last,
+      'Begonya Sitesi Yönetimi',
+    );
+    await tester.ensureVisible(find.text('Kaydet & Formatı Uygula'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kaydet & Formatı Uygula'));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.textContaining('hesabına ait değil'), findsWidgets);
+
+    // Editing the IBAN immediately clears the stale dialog error banner.
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'TR620020500009863791600001',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+    expect(find.textContaining('hesabına ait değil'), findsNothing);
+  });
 }

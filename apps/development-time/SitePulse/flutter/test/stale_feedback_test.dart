@@ -113,4 +113,74 @@ void main() {
       isEmpty,
     );
   });
+
+  testWidgets('a success toast clears when opening another route', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [StaleFeedbackObserver()],
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Column(
+              children: [
+                TextButton(
+                  onPressed: () =>
+                      SpToast.success(context, 'Aidat tahakkuku tamamlandı.'),
+                  child: const Text('accrue'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const Scaffold(body: Text('next page')),
+                    ),
+                  ),
+                  child: const Text('open'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('accrue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aidat tahakkuku tamamlandı.'), findsOneWidget);
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aidat tahakkuku tamamlandı.'), findsNothing);
+  });
+
+  testWidgets('a success toast clears when switching tabs on DashboardScreen', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.reset);
+    final controller = DashboardController(startAuthenticated: true)
+      ..loadTestFixtures()
+      ..switchSessionRole(UserRole.siteManager);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: DashboardScreen(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Aidat Yönetimi'));
+    await tester.pumpAndSettle();
+
+    final duesContext = tester.element(find.text('Aidat ve Tahsilat Yönetimi'));
+    SpToast.success(duesContext, 'Kasım 2026 tahakkuk ettirildi.');
+    await tester.pump();
+    expect(find.text('Kasım 2026 tahakkuk ettirildi.'), findsOneWidget);
+
+    await tester.tap(find.text('Ana Sayfa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aidat Yönetimi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kasım 2026 tahakkuk ettirildi.'), findsNothing);
+  });
 }

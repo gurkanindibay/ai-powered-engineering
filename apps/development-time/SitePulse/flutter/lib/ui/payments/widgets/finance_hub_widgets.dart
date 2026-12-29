@@ -95,3 +95,83 @@ class FinanceHubRow extends StatelessWidget {
     return testId(id, onTap == null ? card : InkWell(key: Key(id), onTap: onTap, child: card));
   }
 }
+
+/// One row (or header) of the trial balance table; money never wraps.
+class TrialBalanceLine extends StatelessWidget {
+  const TrialBalanceLine({
+    super.key,
+    required this.code,
+    required this.name,
+    required this.figures,
+  });
+
+  static const columns = ['Borç', 'Alacak', 'Bakiye'];
+
+  final String code;
+  final String name;
+  final List<String> figures;
+
+  @override
+  Widget build(BuildContext context) {
+    final codeStyle = TextStyle(
+      color: AppColors.textSecondary(context),
+      fontSize: SpFontSize.caption,
+    );
+    final nameStyle = TextStyle(
+      color: AppColors.textPrimary(context),
+      fontSize: SpFontSize.body,
+    );
+    final figureStyle = TextStyle(
+      color: AppColors.textPrimary(context),
+      fontSize: SpFontSize.caption,
+      fontWeight: FontWeight.w600,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= AppBreakpoints.compactList) {
+            return Row(
+              children: [
+                SizedBox(width: 40, child: Text(code, style: codeStyle)),
+                Expanded(flex: 2, child: Text(name, style: nameStyle)),
+                for (final figure in figures)
+                  Expanded(
+                    child: Text(
+                      figure,
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: figureStyle,
+                    ),
+                  ),
+              ],
+            );
+          }
+          // The column header row has no code and is not needed here.
+          if (code.isEmpty) return const SizedBox.shrink();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('$code  $name', style: nameStyle),
+              for (var i = 0; i < figures.length; i++)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(columns[i], style: codeStyle),
+                    Text(
+                      figures[i],
+                      maxLines: 1,
+                      softWrap: false,
+                      style: figureStyle,
+                    ),
+                  ],
+                ),
+              const Divider(height: AppSpacing.md),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

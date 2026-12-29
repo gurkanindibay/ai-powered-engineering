@@ -1768,6 +1768,7 @@ class DashboardController extends ChangeNotifier {
         _flatsList = List<FlatPaymentStatus>.from(_monthlyFlats[period]!);
       }
       _syncCollectionSummaryForMonth(period);
+      await paymentsController.refreshAfterAccrual(effectiveSiteId);
       notifyListeners();
       return {
         'site_id': effectiveSiteId,
@@ -1803,6 +1804,7 @@ class DashboardController extends ChangeNotifier {
           await fetchResidentDashboard(_activeUnit.id);
         }
         await fetchSiteManagerOverview(siteId: effectiveSiteId, period: period);
+        await paymentsController.refreshAfterAccrual(effectiveSiteId);
 
         if (!_availableDuesMonths.contains(period)) {
           _availableDuesMonths.insert(0, period);
