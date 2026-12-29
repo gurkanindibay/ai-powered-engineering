@@ -130,6 +130,7 @@ async fn y3_single_auditor_signs_audit_report_and_moves_year_to_audited() {
     for label in ["Toplam gelir", "Toplam gider", "Yedek akçe bakiyesi"] {
         assert!(rows.iter().any(|(key, _)| key == label), "{label}");
     }
+    assert!(rows.iter().any(|(key, _)| key == "Daire borçları"));
     assert!(rows
         .iter()
         .any(|(key, value)| key == "Durum" && value == "İmzalandı"));
