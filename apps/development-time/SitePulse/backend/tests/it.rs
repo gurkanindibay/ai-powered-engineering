@@ -135,6 +135,9 @@ mod db_capital_project_tests;
 #[path = "it/db_period_snapshot_tests.rs"]
 mod db_period_snapshot_tests;
 
+#[path = "it/db_scheduler_advance_offset_tests.rs"]
+mod db_scheduler_advance_offset_tests;
+
 #[path = "it/db_scheduler_owner_tests.rs"]
 mod db_scheduler_owner_tests;
 
