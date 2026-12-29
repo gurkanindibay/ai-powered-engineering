@@ -84,17 +84,6 @@ impl DuesBasisError {
     }
 }
 
-impl From<DuesBasisError> for BudgetError {
-    fn from(err: DuesBasisError) -> Self {
-        match err {
-            DuesBasisError::MissingBudgetShare { .. } | DuesBasisError::NoBudgetInForce { .. } => {
-                Self::Conflict(err.to_string())
-            }
-            DuesBasisError::NoTariff => Self::Invalid(err.to_string()),
-        }
-    }
-}
-
 /// The operational dues of `unit` due on `due_date`: the unit's monthly share of the
 /// budget in force, or (only where the site does not require a budget) its
 /// per-unit override, else its house-type tariff. `Err` explains why nothing may be accrued.

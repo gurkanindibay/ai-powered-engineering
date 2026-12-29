@@ -75,3 +75,16 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     Given flats that are vacant and also skipped by the accrual
     When the period card is built
     Then each flat is counted only as vacant
+
+  @SC-07-07-12 @layer:flutter @linked @core @role_manager
+  Scenario: Zero-accrual bulk attempt shows a warning instead of success
+    Given a bulk accrual attempt accrues zero units
+    When the manager submits the accrual dialog
+    Then the result snackbar uses the warning style rather than green success
+
+  @SC-07-07-13 @layer:backend @linked @core @role_manager
+  Scenario: Ownerless flats are checked before tariffs and open an empty period
+    Given a site has ownerless flats that also lack a tariff
+    When the manager runs the monthly accrual for the period
+    Then the ownerless flats are reported as lacking an owner instead of a missing tariff
+    And when all flats are ownerless an empty period is recorded so a rerun reports already accrued
