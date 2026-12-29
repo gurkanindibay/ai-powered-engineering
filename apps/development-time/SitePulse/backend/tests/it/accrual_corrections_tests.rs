@@ -1432,16 +1432,8 @@ async fn when_sole_manager_also_has_a_person_card_then_correction_self_approves_
     assert!(approved.self_approved);
 }
 
-// covers: SC-07-09-12
-#[tokio::test]
-async fn a_same_day_move_in_replaces_the_move_outs_pending_split_with_the_new_tenants_share() {
-    let state = fixture().await;
-    let mut due = liability("nov", "1500.00", today());
-    due.period = "2026-11".to_string();
-    due.debtor_type = DebtorType::Tenant;
-    due.liable_person_id = Some(12);
-    let moved_on = NaiveDate::from_ymd_opt(2026, 11, 19).expect("fixture date");
-    let tenant = |id, person_id, start: &str, end: Option<&str>| OccupancyHistoryItem {
+fn tenant_span(id: i64, person_id: i64, start: &str, end: Option<&str>) -> OccupancyHistoryItem {
+    OccupancyHistoryItem {
         id,
         unit_id: 14,
         person_id,
@@ -1455,7 +1447,17 @@ async fn a_same_day_move_in_replaces_the_move_outs_pending_split_with_the_new_te
         exit_balance: Decimal::ZERO,
         notes: None,
         created_at: chrono::DateTime::UNIX_EPOCH,
-    };
+    }
+}
+
+/// November billed to tenant 12, who has moved out on the returned day.
+async fn moved_out_tenant() -> (AppState, NaiveDate) {
+    let state = fixture().await;
+    let mut due = liability("nov", "1500.00", today());
+    due.period = "2026-11".to_string();
+    due.debtor_type = DebtorType::Tenant;
+    due.liable_person_id = Some(12);
+    let moved_on = NaiveDate::from_ymd_opt(2026, 11, 19).expect("fixture date");
     {
         let mut inner = state.inner.write().await;
         inner.dues.push(due);
@@ -1476,9 +1478,16 @@ async fn a_same_day_move_in_replaces_the_move_outs_pending_split_with_the_new_te
         });
         inner.unit_occupancies.insert(
             UNIT.to_string(),
-            vec![tenant(1, 12, "2026-01-01", Some("2026-11-19"))],
+            vec![tenant_span(1, 12, "2026-01-01", Some("2026-11-19"))],
         );
     }
+    (state, moved_on)
+}
+
+// covers: SC-07-09-12
+#[tokio::test]
+async fn a_same_day_move_in_replaces_the_move_outs_pending_split_with_the_new_tenants_share() {
+    let (state, moved_on) = moved_out_tenant().await;
     let occupancy = OccupancyService::new(state.clone());
     let after_move_out = occupancy
         .request_occupancy_corrections(&first_manager(), UNIT, moved_on)
@@ -1493,7 +1502,7 @@ async fn a_same_day_move_in_replaces_the_move_outs_pending_split_with_the_new_te
         .unit_occupancies
         .get_mut(UNIT)
         .expect("history")
-        .push(tenant(2, 33, "2026-11-19", None));
+        .push(tenant_span(2, 33, "2026-11-19", None));
     let after_move_in = occupancy
         .request_occupancy_corrections(&first_manager(), UNIT, moved_on)
         .await
@@ -1515,6 +1524,36 @@ async fn a_same_day_move_in_replaces_the_move_outs_pending_split_with_the_new_te
     let pending: Vec<_> = listed.iter().filter(|c| c.status == "PENDING").collect();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].id, after_move_in[0].id);
+    assert!(listed.iter().all(|c| c.occupancy_origin));
+}
+
+// covers: SC-07-09-12
+#[tokio::test]
+async fn a_persons_correction_worded_like_an_occupancy_one_is_not_withdrawn() {
+    let (state, moved_on) = moved_out_tenant().await;
+    let service = CorrectionService::new(&state);
+    let by_hand = service
+        .request(
+            &first_manager(),
+            request(
+                "nov",
+                "CANCEL",
+                None,
+                "Occupancy changed during open period 2026-11",
+            ),
+        )
+        .await
+        .unwrap();
+    assert!(!by_hand.occupancy_origin);
+
+    OccupancyService::new(state.clone())
+        .request_occupancy_corrections(&first_manager(), UNIT, moved_on)
+        .await
+        .unwrap();
+
+    let listed = service.list(SITE).await;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].status, "PENDING");
 }
 
 fn person(id: i64, name: &str) -> User {

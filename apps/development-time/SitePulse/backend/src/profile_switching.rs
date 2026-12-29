@@ -121,7 +121,8 @@ pub async fn switch_site(
     }))
 }
 
-/// Every (site, role) the signed-in account can act as.
+/// Units of the active site where a resident account keeps a paid history but
+/// may no longer live; empty for every other role.
 pub async fn list_past_units(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -139,6 +140,7 @@ pub async fn list_past_units(
     })))
 }
 
+/// Every (site, role) the signed-in account can act as.
 pub async fn list_profiles(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,

@@ -741,15 +741,18 @@ impl AppStateInner {
             .unwrap_or(Decimal::ZERO)
     }
 
-    /// Whether `person_id` paid on the unit, was paid for, or got a refund from
-    /// it: the history a former resident keeps reading (#2114).
+    /// Whether `person_id` paid on the unit, was paid for, or was paid a refund
+    /// from it: the history a former resident keeps reading (#2114). A pending or
+    /// rejected payout gives no access.
     pub fn has_paid_history(&self, unit_id: &str, person_id: i64) -> bool {
         self.payment_receipts.iter().any(|receipt| {
             crate::auth::same_id(&receipt.unit_id, unit_id)
                 && (receipt.payer_person_id == Some(person_id)
                     || receipt.on_behalf_of_person_id == Some(person_id))
         }) || self.finance.exit_payouts.iter().any(|payout| {
-            crate::auth::same_id(&payout.unit_id, unit_id)
+            payout.kind == "PAYOUT"
+                && payout.status == crate::models::REQUEST_APPROVED
+                && crate::auth::same_id(&payout.unit_id, unit_id)
                 && payout.beneficiary_person_id.as_deref() == Some(person_id.to_string().as_str())
         })
     }

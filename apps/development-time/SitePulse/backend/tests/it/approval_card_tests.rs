@@ -189,6 +189,7 @@ async fn when_a_correction_is_listed_then_only_another_manager_may_approve_it() 
         replacement_shares: Vec::new(),
         replacement_due_ids: Vec::new(),
         self_approved: false,
+        occupancy_origin: false,
     };
     let own = approval_views::correction_views(
         &state,
