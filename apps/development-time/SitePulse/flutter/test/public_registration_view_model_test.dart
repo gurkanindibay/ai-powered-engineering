@@ -301,12 +301,77 @@ void main() {
       },
     );
 
-    test('unit duplicate email conflict remains inline', () async {
+    test(
+      'an unknown unit conflict does not claim the email has an account',
+      () async {
+        final repo = _FakePublicRegistrationRepository()
+          ..unitError = const ApiException(
+            statusCode: 409,
+            code: 'CONFLICT',
+            message: 'Duplicate email',
+          );
+        final vm = PublicRegistrationViewModel(
+          target: const PublicRegistrationRouteTarget(
+            siteSlug: 'site',
+            unitId: 'unit',
+            token: 'token',
+            isUnitPath: true,
+          ),
+          repository: repo,
+        );
+        addTearDown(vm.dispose);
+        expect(
+          await vm.submitUnitRegistration(
+            token: 'token',
+            fullName: 'Name',
+            email: 'a@example.com',
+          ),
+          isFalse,
+        );
+        expect(vm.stage, PublicRegistrationStage.form);
+        expect(vm.errorMessage, isNot(contains('zaten kayıtlı')));
+      },
+    );
+
+    test(
+      'an empty household explains why the unit invite cannot be used',
+      () async {
+        final repo = _FakePublicRegistrationRepository()
+          ..unitError = const ApiException(
+            statusCode: 409,
+            code: 'NO_ACTIVE_HOUSEHOLD',
+            message: 'The unit has no active household',
+          );
+        final vm = PublicRegistrationViewModel(
+          target: const PublicRegistrationRouteTarget(
+            siteSlug: 'site',
+            unitId: 'unit',
+            token: 'token',
+            isUnitPath: true,
+          ),
+          repository: repo,
+        );
+        addTearDown(vm.dispose);
+        expect(
+          await vm.submitUnitRegistration(
+            token: 'token',
+            fullName: 'Name',
+            email: 'a@example.com',
+          ),
+          isFalse,
+        );
+        expect(vm.stage, PublicRegistrationStage.form);
+        expect(vm.errorMessage, contains('Site yöneticinizle'));
+        expect(vm.errorMessage, isNot(contains('zaten kayıtlı')));
+      },
+    );
+
+    test('a coded account conflict still explains sign-in', () async {
       final repo = _FakePublicRegistrationRepository()
         ..unitError = const ApiException(
           statusCode: 409,
-          code: 'CONFLICT',
-          message: 'Duplicate email',
+          code: 'ACCOUNT_EXISTS',
+          message: 'Account exists',
         );
       final vm = PublicRegistrationViewModel(
         target: const PublicRegistrationRouteTarget(
@@ -326,7 +391,6 @@ void main() {
         ),
         isFalse,
       );
-      expect(vm.stage, PublicRegistrationStage.form);
       expect(vm.errorMessage, contains('zaten kayıtlı'));
     });
 
@@ -336,7 +400,8 @@ void main() {
         ..siteError = const ApiException(
           statusCode: 409,
           code: 'REGISTRATION_PENDING',
-          message: 'A pending registration for this email and flat already exists.',
+          message:
+              'A pending registration for this email and flat already exists.',
         );
       final vm = PublicRegistrationViewModel(
         target: const PublicRegistrationRouteTarget(

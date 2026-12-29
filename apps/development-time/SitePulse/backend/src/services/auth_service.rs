@@ -33,6 +33,10 @@ pub enum IdentityError {
     NotFound(String),
     #[error("{0}")]
     Conflict(String),
+    #[error("The unit has no active household; contact your site manager")]
+    NoActiveHousehold,
+    #[error("An account with this email address already exists")]
+    AccountExists,
     #[error("{0}")]
     Forbidden(String),
     #[error("{0}")]
@@ -735,6 +739,12 @@ impl AuthService {
                 .map_err(|err| match err {
                     crate::db::auth_repository::AuthInviteDbError::Invalid(msg) => {
                         IdentityError::InvalidInvitation(msg)
+                    }
+                    crate::db::auth_repository::AuthInviteDbError::AccountExists => {
+                        IdentityError::AccountExists
+                    }
+                    crate::db::auth_repository::AuthInviteDbError::NoActiveHousehold => {
+                        IdentityError::NoActiveHousehold
                     }
                     crate::db::auth_repository::AuthInviteDbError::Conflict(msg) => {
                         IdentityError::Conflict(msg)

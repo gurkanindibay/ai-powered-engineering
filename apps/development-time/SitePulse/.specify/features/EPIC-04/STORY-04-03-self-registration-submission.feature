@@ -95,3 +95,17 @@ Feature: Resident public self-registration submission API
     When the applicant submits the same application again
     Then the form explains that the application is waiting for approval
     And it does not instruct the applicant to sign in
+
+  @SC-04-03-15 @layer:backend @linked @edge
+  Scenario: A recorded person without a login can submit an application
+    Given a manager has recorded a person for the site without opening a login
+    When that person submits a valid site application with the same name and email
+    Then the application is accepted for review
+    And approval links the login to the existing person card
+
+  @SC-04-03-16 @layer:backend @linked @edge
+  Scenario: An existing tenant activates their own account
+    Given a tenant without a login has an active occupancy for the flat
+    When their valid application is approved
+    Then the login is linked to the tenant's existing person card
+    And the active occupancy remains unchanged

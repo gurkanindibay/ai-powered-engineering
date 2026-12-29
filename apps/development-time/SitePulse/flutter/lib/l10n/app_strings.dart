@@ -67,6 +67,8 @@ class AppStrings {
       'Bu daire için başvurunuz zaten onay bekliyor.';
   static const registrationConflict =
       'Bu e-posta adresi ile zaten kayıtlı bir hesap bulunuyor. Giriş ekranından oturum açabilirsiniz.';
+  static const registrationNoActiveHousehold =
+      'Bu dairede aktif bir hane bulunmuyor. Site yöneticinizle iletişime geçin.';
   static const registrationFailure =
       'Kayıt gönderilemedi. Bilgilerinizi kontrol edip tekrar deneyin.';
   static const reminderAlreadySentToday =

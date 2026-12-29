@@ -352,7 +352,31 @@ pub async fn approve_registration_in_db(
     } else {
         crate::models::Role::HomeOwner
     };
-    let person = if let Some(chosen) = person_id {
+    // A manager may have already recorded the applicant as a person without
+    // creating a login. Reuse that card only when both email and name match.
+    let matching_card = if person_id.is_none() {
+        tx.query_opt(
+            "SELECT id, full_name FROM persons WHERE site_id=$1 AND lower(trim(email))=lower(trim($2)) AND deleted_at IS NULL AND merged_into_person_id IS NULL FOR UPDATE",
+            &[&site, &email],
+        )
+        .await
+        .map_err(|_| RegistrationDbError::Unavailable)?
+    } else {
+        None
+    };
+    let matched_id = match matching_card {
+        Some(card) => {
+            let existing_name: String = card.get(1);
+            if crate::domain::fold_turkish(existing_name.trim())
+                != crate::domain::fold_turkish(name.trim())
+            {
+                return Err(RegistrationDbError::Conflict);
+            }
+            Some(card.get::<_, i64>(0))
+        }
+        None => None,
+    };
+    let person = if let Some(chosen) = person_id.or(matched_id) {
         let card = tx
             .query_opt(
                 "SELECT id FROM persons WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL AND merged_into_person_id IS NULL FOR UPDATE",
@@ -363,7 +387,7 @@ pub async fn approve_registration_in_db(
             .ok_or(RegistrationDbError::NotFound)?;
         let has_login = tx
             .query_opt(
-                // person-scope: person — the person id is the registration's person, resolved within the site
+                // person-scope: person — the person id was resolved within the site
                 "SELECT 1 FROM users WHERE person_id=$1 AND is_active",
                 &[&chosen],
             )
@@ -460,6 +484,13 @@ async fn approve_registration_occupancy(
         let snapshot = repo::lock_unit_snapshot(tx, site, unit, today)
             .await
             .map_err(refuse)?;
+        if snapshot.state.occupancy == unit_state::Occupancy::TenantOccupied
+            && snapshot.session.as_ref().is_some_and(|session| {
+                session.role == unit_state::SessionRole::Tenant && session.person_id == person
+            })
+        {
+            return Ok(());
+        }
         let command = unit_state::tenant_entry_command(snapshot.state);
         repo::apply_occupancy_command(tx, site, unit, command, &input)
             .await

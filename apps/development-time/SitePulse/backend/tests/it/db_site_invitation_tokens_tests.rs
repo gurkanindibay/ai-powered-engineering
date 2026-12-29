@@ -24,9 +24,20 @@ async fn submit_address(
     block: &str,
     unit_no: i32,
 ) -> (StatusCode, String) {
+    submit_address_as(app, email, token, block, unit_no, false).await
+}
+
+async fn submit_address_as(
+    app: &Router,
+    email: &str,
+    token: &str,
+    block: &str,
+    unit_no: i32,
+    is_resident: bool,
+) -> (StatusCode, String) {
     let body = serde_json::json!({
         "block": block, "unit_no": unit_no, "floor": 4, "full_name": "Kerem Yilmaz",
-        "email": email, "phone": "05321112233", "is_resident": false, "token": token,
+        "email": email, "phone": "05321112233", "is_resident": is_resident, "token": token,
     });
     let resp = app
         .clone()
@@ -405,6 +416,217 @@ async fn checking_an_invitation_neither_counts_a_use_nor_consumes_it() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert!(body.contains("INVALID_INVITATION"), "{body}");
+    drop(client);
+    db.drop_db().await;
+}
+
+// covers: SC-04-03-15
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn a_person_card_without_a_login_can_apply_and_be_approved() {
+    let db = crate::test_db::create("person_card_apply").await;
+    let client = db.owner.get().await.expect("connection");
+    let site: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug='begonya-sitesi'", &[])
+        .await
+        .expect("site")
+        .get(0);
+    let block: i64 = client
+        .query_one(
+            "SELECT id FROM blocks WHERE site_id=$1 AND block_name='A Blok' LIMIT 1",
+            &[&site],
+        )
+        .await
+        .expect("block")
+        .get(0);
+    let unit: i64 = client.query_one(
+        "INSERT INTO units(block_id,site_id,unit_number,floor,occupancy_status) VALUES ($1,$2,9999,1,'VACANT') RETURNING id",
+        &[&block, &site],
+    ).await.expect("vacant unit").get(0);
+    let person: i64 = client.query_one(
+        "INSERT INTO persons(site_id,full_name,email,person_type) VALUES ($1,'Kerem Yilmaz','card-applicant@example.com','HOME_OWNER') RETURNING id",
+        &[&site],
+    ).await.expect("person without login").get(0);
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let service = RegistrationApprovalService::new(state.clone());
+    let invite = service
+        .generate_invitation_link(&site.to_string())
+        .await
+        .expect("invite");
+    let (status, body) = submit_address(
+        &build_router(state.clone()),
+        "card-applicant@example.com",
+        &invite.token,
+        "A",
+        9999,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let request: serde_json::Value = serde_json::from_str(&body).expect("response");
+    let request_id = request["request_id"].as_str().expect("request id");
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 29).expect("date");
+    let approval = sitepulse_backend::db::registration_repository::approve_registration_in_db(
+        Some(&db.pool),
+        site,
+        request_id,
+        None,
+        "test-password-hash",
+        sitepulse_backend::db::registration_repository::ApprovalDates {
+            effective_date: today,
+            today,
+        },
+        None,
+    )
+    .await;
+    assert!(approval.is_ok());
+    assert!(approval.ok().flatten().is_some());
+    let row = client.query_one(
+        "SELECT u.person_id, (SELECT count(*) FROM persons WHERE site_id=$1 AND email='card-applicant@example.com') FROM users u WHERE u.email='card-applicant@example.com'",
+        &[&site],
+    ).await.expect("approved login");
+    assert_eq!(row.get::<_, i64>(0), person);
+    assert_eq!(row.get::<_, i64>(1), 1);
+    assert_eq!(
+        client
+            .query_one("SELECT owner_person_id FROM units WHERE id=$1", &[&unit])
+            .await
+            .expect("unit")
+            .get::<_, i64>(0),
+        person
+    );
+    state.reload_from_db().await.expect("reload approved login");
+    let (status, body) = submit_address(
+        &build_router(state),
+        "card-applicant@example.com",
+        &invite.token,
+        "A",
+        9999,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let error: serde_json::Value = serde_json::from_str(&body).expect("error response");
+    assert_eq!(error["error"]["code"], "ACCOUNT_EXISTS");
+    drop(client);
+    db.drop_db().await;
+}
+
+// covers: SC-04-03-16
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn current_tenant_can_activate_without_changing_occupancy() {
+    let db = crate::test_db::create("active_tenant_apply").await;
+    let client = db.owner.get().await.expect("connection");
+    let row = client.query_one(
+        "SELECT b.site_id, b.id, u.owner_person_id FROM blocks b JOIN sites s ON s.id=b.site_id JOIN units u ON u.block_id=b.id WHERE s.slug='begonya-sitesi' AND b.block_name='A Blok' AND u.owner_person_id IS NOT NULL LIMIT 1",
+        &[],
+    ).await.expect("site and owner");
+    let site: i64 = row.get(0);
+    let block: i64 = row.get(1);
+    let owner: i64 = row.get(2);
+    let tenant: i64 = client.query_one(
+        "INSERT INTO persons(site_id,full_name,email,person_type) VALUES ($1,'Kerem Yilmaz','tenant-card@example.com','HOME_RESIDENT') RETURNING id",
+        &[&site],
+    ).await.expect("tenant card").get(0);
+    let unit: i64 = client.query_one(
+        "INSERT INTO units(block_id,site_id,unit_number,floor,owner_person_id,tenant_person_id,occupancy_status) VALUES ($1,$2,9998,1,$3,$4,'TENANT_OCCUPIED') RETURNING id",
+        &[&block, &site, &owner, &tenant],
+    ).await.expect("occupied unit").get(0);
+    let occupancy: i64 = client.query_one(
+        "INSERT INTO unit_occupancies(unit_id,person_id,occupancy_type,start_date,is_active) VALUES ($1,$2,'TENANT',DATE '2026-01-01',TRUE) RETURNING id",
+        &[&unit, &tenant],
+    ).await.expect("active tenancy").get(0);
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let invite = RegistrationApprovalService::new(state.clone())
+        .generate_invitation_link(&site.to_string())
+        .await
+        .expect("invite");
+    let (status, body) = submit_address_as(
+        &build_router(state),
+        "tenant-card@example.com",
+        &invite.token,
+        "A",
+        9998,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let request: serde_json::Value = serde_json::from_str(&body).expect("response");
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 29).expect("date");
+    let result = sitepulse_backend::db::registration_repository::approve_registration_in_db(
+        Some(&db.pool),
+        site,
+        request["request_id"].as_str().expect("request id"),
+        None,
+        "test-password-hash",
+        sitepulse_backend::db::registration_repository::ApprovalDates {
+            effective_date: today,
+            today,
+        },
+        None,
+    )
+    .await;
+    assert!(result.is_ok());
+    assert!(result.ok().flatten().is_some());
+    let row = client.query_one(
+        "SELECT u.person_id, oc.id, oc.person_id, oc.start_date, oc.is_active, (SELECT count(*) FROM unit_occupancies WHERE unit_id=$1) FROM users u JOIN unit_occupancies oc ON oc.unit_id=$1 WHERE u.email='tenant-card@example.com'",
+        &[&unit],
+    ).await.expect("login and occupancy");
+    assert_eq!(row.get::<_, i64>(0), tenant);
+    assert_eq!(row.get::<_, i64>(1), occupancy);
+    assert_eq!(row.get::<_, i64>(2), tenant);
+    assert_eq!(
+        row.get::<_, chrono::NaiveDate>(3),
+        chrono::NaiveDate::from_ymd_opt(2026, 1, 1).expect("start")
+    );
+    assert!(row.get::<_, bool>(4));
+    assert_eq!(row.get::<_, i64>(5), 1);
+    drop(client);
+    db.drop_db().await;
+}
+
+// covers: SC-04-07-05
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn an_empty_unit_invite_reports_no_active_household_and_remains_usable() {
+    let db = crate::test_db::create("empty_household").await;
+    let client = db.owner.get().await.expect("connection");
+    let row = client.query_one(
+        "SELECT b.site_id,b.id FROM blocks b JOIN sites s ON s.id=b.site_id WHERE s.slug='begonya-sitesi' AND b.block_name='A Blok' LIMIT 1",
+        &[],
+    ).await.expect("block");
+    let (site, block): (i64, i64) = (row.get(0), row.get(1));
+    let unit: i64 = client.query_one(
+        "INSERT INTO units(block_id,site_id,unit_number,floor,occupancy_status) VALUES ($1,$2,9998,1,'VACANT') RETURNING id",
+        &[&block, &site],
+    ).await.expect("vacant unit").get(0);
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let invite = sitepulse_backend::services::HomeResidentInvitationService::new(state.clone())
+        .generate_unit_invite_link(&unit.to_string(), None)
+        .await
+        .expect("invite");
+    let response = build_router(state).oneshot(
+        Request::builder().method("POST").uri("/api/v1/home-residents/register")
+            .header("content-type", "application/json")
+            .body(Body::from(serde_json::json!({
+                "token": invite.token, "full_name": "New Resident", "email": "new-resident@example.com"
+            }).to_string())).expect("request"),
+    ).await.expect("response");
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    let body = to_bytes(response.into_body(), 1 << 20).await.expect("body");
+    let json: serde_json::Value = serde_json::from_slice(&body).expect("error response");
+    assert_eq!(json["error"]["code"], "NO_ACTIVE_HOUSEHOLD");
+    let count: i64 = client
+        .query_one(
+            "SELECT count(*) FROM invitation_tokens WHERE token=$1",
+            &[&auth::token_digest(&invite.token)],
+        )
+        .await
+        .expect("unconsumed invite")
+        .get(0);
+    assert_eq!(count, 1);
     drop(client);
     db.drop_db().await;
 }

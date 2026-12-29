@@ -19,6 +19,10 @@ pub enum InvitationError {
     InvalidInvitation(String),
     #[error("{0}")]
     Conflict(String),
+    #[error("The unit has no active household; contact your site manager")]
+    NoActiveHousehold,
+    #[error("An account with this email address already exists")]
+    AccountExists,
     #[error("{0}")]
     Unavailable(String),
 }
@@ -166,6 +170,8 @@ impl HomeResidentInvitationService {
                         IdentityError::InvalidInvitation(msg) => {
                             InvitationError::InvalidInvitation(msg)
                         }
+                        IdentityError::AccountExists => InvitationError::AccountExists,
+                        IdentityError::NoActiveHousehold => InvitationError::NoActiveHousehold,
                         IdentityError::Conflict(msg) => InvitationError::Conflict(msg),
                         IdentityError::Invalid(msg) => InvitationError::Invalid(msg),
                         _ => {
@@ -191,12 +197,9 @@ impl HomeResidentInvitationService {
         if inner
             .users
             .iter()
-            .any(|u| crate::domain::email::same_email(&u.email, &email_norm))
+            .any(|u| !u.is_person_card() && crate::domain::email::same_email(&u.email, &email_norm))
         {
-            return Err(InvitationError::Conflict(format!(
-                "An account with this email address already exists (zaten mevcut): {}",
-                request.email
-            )));
+            return Err(InvitationError::AccountExists);
         }
 
         let digest = crate::auth::token_digest(request.token.trim());
@@ -224,6 +227,13 @@ impl HomeResidentInvitationService {
             .ok_or_else(|| {
                 InvitationError::NotFound("The invited unit no longer exists.".to_string())
             })?;
+        let has_household = inner.unit_occupancies.get(&unit_id).is_some_and(|rows| {
+            rows.iter()
+                .any(|row| row.is_active && row.end_date.is_none())
+        });
+        if !has_household {
+            return Err(InvitationError::NoActiveHousehold);
+        }
         inner.unit_invite_tokens.remove(&digest);
         let relationship = selected
             .or_else(|| HouseholdRelationship::from_input(&token_info.relationship))

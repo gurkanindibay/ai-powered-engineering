@@ -248,7 +248,7 @@ class PublicRegistrationViewModel extends ChangeNotifier {
         _errorMessage = switch (error.code) {
           'REGISTRATION_PENDING' => AppStrings.registrationPending,
           'ACCOUNT_EXISTS' => AppStrings.registrationConflict,
-          _ when target.isUnitInvite => AppStrings.registrationConflict,
+          'NO_ACTIVE_HOUSEHOLD' => AppStrings.registrationNoActiveHousehold,
           _ => AppStrings.localizedErrorMessage(error.code, fallback: fallback),
         };
         _notifyIfActive();
