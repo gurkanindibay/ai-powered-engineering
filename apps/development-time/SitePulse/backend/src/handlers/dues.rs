@@ -247,8 +247,16 @@ pub async fn accrue_monthly_dues(
         .get(&payload.site_id)
         .map_or(0, |s| s.grace_days);
 
-    // 1. Decide every unit's amount and basis under a read lock.
-    let (units_in_site, planned, mut skipped, budget_id, proration_enabled, accrued_on) = {
+    // 1. Validate period/site rules and snapshot site units under a read lock.
+    let (
+        units_in_site,
+        budget_id,
+        proration_enabled,
+        accrued_on,
+        period_already_exists,
+        period_was_open,
+        existing_units,
+    ) = {
         let inner = state.inner.read().await;
         crate::services::billing_period_service::ensure_open_for_accrual(
             &inner,
@@ -305,56 +313,34 @@ pub async fn accrue_monthly_dues(
             .find(|site| crate::auth::same_id(&site.id, &payload.site_id))
             .is_some_and(|site| site.proration_enabled);
         let accrued_on = crate::services::finance_common::site_today(&inner, &payload.site_id);
-        let mut planned: Vec<(
-            IndependentUnit,
-            Decimal,
-            Option<String>,
-            Vec<OccupancyHistoryItem>,
-        )> = Vec::new();
-        let mut skipped: Vec<String> = Vec::new();
-        for unit in &units_in_site {
-            let basis = if let Some(typed_amount) = payload.amount {
-                Ok(budgets::DuesBasis {
-                    amount: typed_amount,
-                    operating_budget_id: None,
-                })
-            } else {
-                // Budget share, else house-type tariff. A unit with neither is
-                // skipped and reported, never charged an invented amount.
-                budgets::operational_dues_basis_with_house_types(
-                    &inner,
-                    unit,
-                    payload.due_date,
-                    &house_types,
-                )
-            };
-            match basis {
-                Ok(b) if b.amount > Decimal::ZERO => {
-                    let history = inner
-                        .unit_occupancies
-                        .get(&unit.id)
-                        .cloned()
-                        .unwrap_or_default();
-                    planned.push((unit.clone(), b.amount, b.operating_budget_id, history))
-                }
-                Ok(_) => skipped.push(format!(
-                    "{}: zero share",
-                    inner.unit_label(&unit.block_id, unit.unit_number)
-                )),
-                Err(reason) => skipped.push(format!(
-                    "{}: {}",
-                    inner.unit_label(&unit.block_id, unit.unit_number),
-                    reason
-                )),
-            }
-        }
+        let existing_period = inner.dues_periods.iter().find(|p| {
+            crate::auth::same_id(&p.site_id, &payload.site_id)
+                && BillingPeriod::parse(&p.period_name).ok() == Some(billing_period)
+        });
+        let period_already_exists = existing_period.is_some_and(|period| {
+            period.status == DuesPeriodStatus::Active
+                || period.status == DuesPeriodStatus::Reopened
+                || period.status == DuesPeriodStatus::Closed
+        });
+        let period_was_open = existing_period.is_some_and(|period| period.status.is_open());
+        let existing_units: std::collections::HashSet<String> = inner
+            .dues
+            .iter()
+            .filter(|due| {
+                crate::services::supplementary_charge_service::billed_period(&inner, due)
+                    == Some(billing_period)
+                    && due.expense_type == ExpenseType::OperationalDues
+            })
+            .map(|due| due.unit_id.clone())
+            .collect();
         (
             units_in_site,
-            planned,
-            skipped,
             in_force.map(|(id, _)| id),
             proration_enabled,
             accrued_on,
+            period_already_exists,
+            period_was_open,
+            existing_units,
         )
     };
     let total_units_in_site = units_in_site.len();
@@ -400,151 +386,153 @@ pub async fn accrue_monthly_dues(
             crate::error::sanitized("Database unavailable", &e),
         )
     })?;
-    let (planned, dropped_from_canonical): (Vec<_>, Vec<_>) = planned
-        .into_iter()
-        .partition(|(unit, ..)| canonical.as_ref().is_none_or(|ids| ids.contains(&unit.id)));
 
-    for (unit, ..) in dropped_from_canonical {
-        tracing::warn!(
-            site_id = %payload.site_id,
-            unit_id = %unit.id,
-            "Unit is outside the canonical database inventory; skipping from accrual"
-        );
-        skipped.push(format!("{}: outside canonical inventory", unit.id));
-    }
-
-    let (period_already_exists, period_was_open) = {
+    // 2. Build every liability; nothing is written yet. Debtor eligibility precedes
+    //    tariff checks so ownerless flats match the preview and never show tariff errors.
+    let (mut accrued, skipped, units_without_owner) = {
         let inner = state.inner.read().await;
-        let existing = inner.dues_periods.iter().find(|p| {
-            crate::auth::same_id(&p.site_id, &payload.site_id)
-                && BillingPeriod::parse(&p.period_name).ok() == Some(billing_period)
-        });
-        (
-            existing.is_some_and(|period| {
-                period.status == DuesPeriodStatus::Active
-                    || period.status == DuesPeriodStatus::Reopened
-                    || period.status == DuesPeriodStatus::Closed
-            }),
-            existing.is_some_and(|period| period.status.is_open()),
-        )
-    };
-
-    let existing_units: std::collections::HashSet<String> = {
-        let inner = state.inner.read().await;
-        let mut units = std::collections::HashSet::new();
-        for due in &inner.dues {
-            if crate::services::supplementary_charge_service::billed_period(&inner, due)
-                == Some(billing_period)
-                && due.expense_type == ExpenseType::OperationalDues
-            {
-                units.insert(due.unit_id.clone());
+        let mut accrued: Vec<(DuesLiability, Option<String>)> = Vec::new();
+        let mut skipped: Vec<String> = Vec::new();
+        let mut units_without_owner: Vec<String> = Vec::new();
+        for unit in &units_in_site {
+            let unit_label = inner.unit_label(&unit.block_id, unit.unit_number);
+            if !canonical.as_ref().is_none_or(|ids| ids.contains(&unit.id)) {
+                tracing::warn!(
+                    site_id = %payload.site_id,
+                    unit_id = %unit.id,
+                    "Unit is outside the canonical database inventory; skipping from accrual"
+                );
+                skipped.push(format!(
+                    "{unit_label}: geçerli daire envanterinde yer almıyor"
+                ));
+                continue;
+            }
+            if existing_units.contains(&unit.id) {
+                continue;
+            }
+            let is_owned = owned
+                .as_ref()
+                .map(|o| o.contains(&unit.id))
+                .unwrap_or(unit.owner_user_id.is_some());
+            let is_tenant = tenanted
+                .as_ref()
+                .map(|t| t.contains(&unit.id))
+                .unwrap_or(unit.tenant_user_id.is_some());
+            // Proration charges the uncovered days to the owner, so it needs a title.
+            let debtor = crate::services::dues_accrual_service::primary_debtor(is_owned, is_tenant)
+                .filter(|_| is_owned || !proration_enabled);
+            let Some(debtor) = debtor else {
+                units_without_owner.push(unit_label);
+                continue;
+            };
+            let basis = if let Some(typed_amount) = payload.amount {
+                Ok(budgets::DuesBasis {
+                    amount: typed_amount,
+                    operating_budget_id: None,
+                })
+            } else {
+                // Budget share, else house-type tariff. A unit with neither is
+                // skipped and reported, never charged an invented amount.
+                budgets::operational_dues_basis_with_house_types(
+                    &inner,
+                    unit,
+                    payload.due_date,
+                    &house_types,
+                )
+            };
+            let basis = match basis {
+                Ok(b) if b.amount > Decimal::ZERO => b,
+                Ok(_) => {
+                    skipped.push(format!("{unit_label}: aidat payı sıfır"));
+                    continue;
+                }
+                Err(err) => {
+                    skipped.push(format!("{unit_label}: {}", err.to_turkish_reason()));
+                    continue;
+                }
+            };
+            let mut history = inner
+                .unit_occupancies
+                .get(&unit.id)
+                .cloned()
+                .unwrap_or_default();
+            if proration_enabled && history.is_empty() && is_tenant {
+                history.push(OccupancyHistoryItem {
+                    id: 0,
+                    unit_id: crate::domain::parse_id_to_i64(&unit.id).unwrap_or_default(),
+                    person_id: 0,
+                    person_name: String::new(),
+                    person_phone: None,
+                    person_email: None,
+                    role: DebtorType::Tenant,
+                    start_date: billing_period.first_day().to_string(),
+                    end_date: None,
+                    is_active: true,
+                    exit_balance: Decimal::ZERO,
+                    notes: None,
+                    created_at: chrono::Utc::now(),
+                });
+            }
+            let shares = if proration_enabled {
+                crate::services::occupancy_service::accrual_shares(
+                    basis.amount,
+                    billing_period,
+                    unit.created_on,
+                    &history,
+                    true,
+                    accrued_on,
+                )
+            } else {
+                vec![(debtor, basis.amount, None)]
+            };
+            for (debtor_type, share_amount, share_person) in shares {
+                let history_pid = if debtor_type == DebtorType::Tenant {
+                    history
+                        .iter()
+                        .filter(|h| h.role == DebtorType::Tenant && h.is_active && h.person_id > 0)
+                        .map(|h| h.person_id)
+                        .next_back()
+                } else {
+                    None
+                };
+                // Days no session covers are the titled owner's; the insert names the same
+                // person, so this only matters for the in-memory path.
+                let owner_pid = if debtor_type == DebtorType::Owner {
+                    unit.owner_user_id
+                        .as_deref()
+                        .and_then(|id| id.strip_prefix("person-").unwrap_or(id).parse::<i64>().ok())
+                } else {
+                    None
+                };
+                let liable_person_id = share_person.or(history_pid).or(owner_pid);
+                accrued.push((
+                    DuesLiability {
+                        id: String::new(),
+                        unit_id: unit.id.clone(),
+                        period: period_label.clone(),
+                        principal_amount: share_amount,
+                        delay_penalty: Decimal::ZERO,
+                        total_amount: share_amount,
+                        due_date: payload.due_date,
+                        status: DebtStatus::Pending,
+                        paid_principal: Decimal::ZERO,
+                        paid_penalty: Decimal::ZERO,
+                        debtor_type,
+                        expense_type: ExpenseType::OperationalDues,
+                        penalty_accrued_through: None,
+                        grace_days: site_grace_days,
+                        effective_due_date: Some(DuesLiability::effective_due_date_for(
+                            payload.due_date,
+                            accrued_on,
+                        )),
+                        liable_person_id,
+                    },
+                    basis.operating_budget_id.clone(),
+                ));
             }
         }
-        units
+        (accrued, skipped, units_without_owner)
     };
-
-    // 2. Build every liability; nothing is written yet.
-    let mut accrued: Vec<(DuesLiability, Option<String>)> = Vec::new();
-    let mut units_without_owner: Vec<String> = Vec::new();
-    for (unit, amount, basis, mut history) in planned {
-        let is_owned = owned
-            .as_ref()
-            .map(|o| o.contains(&unit.id))
-            .unwrap_or(unit.owner_user_id.is_some());
-        let is_tenant = tenanted
-            .as_ref()
-            .map(|t| t.contains(&unit.id))
-            .unwrap_or(unit.tenant_user_id.is_some());
-        // Proration charges the uncovered days to the owner, so it needs a title.
-        let debtor = crate::services::dues_accrual_service::primary_debtor(is_owned, is_tenant)
-            .filter(|_| is_owned || !proration_enabled);
-        let Some(debtor) = debtor else {
-            let unit_code = state
-                .inner
-                .read()
-                .await
-                .unit_label(&unit.block_id, unit.unit_number);
-            units_without_owner.push(unit_code);
-            continue;
-        };
-        if proration_enabled && history.is_empty() && is_tenant {
-            history.push(OccupancyHistoryItem {
-                id: 0,
-                unit_id: crate::domain::parse_id_to_i64(&unit.id).unwrap_or_default(),
-                person_id: 0,
-                person_name: String::new(),
-                person_phone: None,
-                person_email: None,
-                role: DebtorType::Tenant,
-                start_date: billing_period.first_day().to_string(),
-                end_date: None,
-                is_active: true,
-                exit_balance: Decimal::ZERO,
-                notes: None,
-                created_at: chrono::Utc::now(),
-            });
-        }
-        let shares = if proration_enabled {
-            crate::services::occupancy_service::accrual_shares(
-                amount,
-                billing_period,
-                unit.created_on,
-                &history,
-                true,
-                accrued_on,
-            )
-        } else {
-            vec![(debtor, amount, None)]
-        };
-        if existing_units.contains(&unit.id) {
-            continue;
-        }
-        for (debtor_type, share_amount, share_person) in shares {
-            let history_pid = if debtor_type == DebtorType::Tenant {
-                history
-                    .iter()
-                    .filter(|h| h.role == DebtorType::Tenant && h.is_active && h.person_id > 0)
-                    .map(|h| h.person_id)
-                    .next_back()
-            } else {
-                None
-            };
-            // Days no session covers are the titled owner's; the insert names the same
-            // person, so this only matters for the in-memory path.
-            let owner_pid = if debtor_type == DebtorType::Owner {
-                unit.owner_user_id
-                    .as_deref()
-                    .and_then(|id| id.strip_prefix("person-").unwrap_or(id).parse::<i64>().ok())
-            } else {
-                None
-            };
-            let liable_person_id = share_person.or(history_pid).or(owner_pid);
-            accrued.push((
-                DuesLiability {
-                    id: String::new(),
-                    unit_id: unit.id.clone(),
-                    period: period_label.clone(),
-                    principal_amount: share_amount,
-                    delay_penalty: Decimal::ZERO,
-                    total_amount: share_amount,
-                    due_date: payload.due_date,
-                    status: DebtStatus::Pending,
-                    paid_principal: Decimal::ZERO,
-                    paid_penalty: Decimal::ZERO,
-                    debtor_type,
-                    expense_type: ExpenseType::OperationalDues,
-                    penalty_accrued_through: None,
-                    grace_days: site_grace_days,
-                    effective_due_date: Some(DuesLiability::effective_due_date_for(
-                        payload.due_date,
-                        accrued_on,
-                    )),
-                    liable_person_id,
-                },
-                basis.clone(),
-            ));
-        }
-    }
 
     // 3. One transaction per site batch: period row, liabilities and run report commit
     //    together or not at all. Memory follows from the committed result only.
@@ -676,21 +664,15 @@ pub async fn accrue_monthly_dues(
                 total_amount_accrued: Decimal::ZERO,
                 total_amount_offset_from_advance: Decimal::ZERO,
                 already_accrued,
-                message: if already_accrued {
-                    format!("'{}' dönemi için aidat tahakkuku bu sitede daha önce yapılmış. Mükerrer tahakkuk engellendi.", period_label)
-                } else if !units_without_owner.is_empty() {
-                    format!(
-                        "'{}' dönemi için aidat tahakkuku tamamlandı. {} dairede kat maliki bulunmadığından tahakkuk yapılmadı.",
-                        period_label,
-                        units_without_owner.len()
-                    )
-                } else {
-                    format!(
-                        "'{}' dönemi için tahakkuk yapılamadı: {}",
-                        period_label,
-                        skipped.join("; ")
-                    )
-                },
+                message: crate::services::dues_accrual_service::format_accrual_result_message(
+                    &period_label,
+                    already_accrued,
+                    0,
+                    0,
+                    proration_enabled,
+                    &units_without_owner,
+                    &skipped,
+                ),
                 operating_budget_id: budget_id,
                 legal_basis_warning: None,
                 skipped_units: skipped,
@@ -723,26 +705,15 @@ pub async fn accrue_monthly_dues(
             total_amount_accrued,
             total_amount_offset_from_advance: total_offset,
             already_accrued: false,
-            message: {
-                let mut message = format!(
-                    "'{}' dönemi için {} daireye başarıyla aidat tahakkuk ettirildi. {} daire avanstan otomatik kapatıldı.",
-                    period_label, newly_accrued_units_count, auto_settled_count
-                );
-                if !units_without_owner.is_empty() {
-                    message.push_str(&format!(
-                        " Kat maliki bulunmayan daireler: {}",
-                        units_without_owner.join(", ")
-                    ));
-                }
-                if !skipped.is_empty() {
-                    message.push_str(&format!(
-                        " {} daire atlandı: {}",
-                        skipped.len(),
-                        skipped.join("; ")
-                    ));
-                }
-                message
-            },
+            message: crate::services::dues_accrual_service::format_accrual_result_message(
+                &period_label,
+                false,
+                newly_accrued_units_count,
+                auto_settled_count,
+                proration_enabled,
+                &units_without_owner,
+                &skipped,
+            ),
             operating_budget_id: budget_id,
             legal_basis_warning,
             skipped_units: skipped,

@@ -52,6 +52,49 @@ pub struct DuesBasis {
     pub operating_budget_id: Option<String>,
 }
 
+/// Why operational dues cannot be computed for a unit.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DuesBasisError {
+    #[error(
+        "No share in operating budget ({fiscal_year}); revise the budget to include this unit"
+    )]
+    MissingBudgetShare { fiscal_year: i32 },
+    #[error(
+        "No operating budget (işletme projesi) is in force on {due_date}; issue an interim budget or record the assembly's approval first"
+    )]
+    NoBudgetInForce { due_date: NaiveDate },
+    #[error("No per-unit tariff and no house-type tariff")]
+    NoTariff,
+}
+
+impl DuesBasisError {
+    /// Turkish manager-facing explanation without internal database identifiers.
+    pub fn to_turkish_reason(&self) -> String {
+        match self {
+            Self::MissingBudgetShare { fiscal_year } => format!(
+                "{fiscal_year} yılı işletme projesinde payı tanımlı değil; bütçeyi güncelleyin"
+            ),
+            Self::NoBudgetInForce { .. } => {
+                "Yürürlükte işletme projesi bulunmuyor; geçici proje oluşturun veya genel kurul onayını kaydedin".to_string()
+            }
+            Self::NoTariff => {
+                "Daireye özel aidat tutarı veya daire tipi tarifesi tanımlı değil".to_string()
+            }
+        }
+    }
+}
+
+impl From<DuesBasisError> for BudgetError {
+    fn from(err: DuesBasisError) -> Self {
+        match err {
+            DuesBasisError::MissingBudgetShare { .. } | DuesBasisError::NoBudgetInForce { .. } => {
+                Self::Conflict(err.to_string())
+            }
+            DuesBasisError::NoTariff => Self::Invalid(err.to_string()),
+        }
+    }
+}
+
 /// The operational dues of `unit` due on `due_date`: the unit's monthly share of the
 /// budget in force, or (only where the site does not require a budget) its
 /// per-unit override, else its house-type tariff. `Err` explains why nothing may be accrued.
@@ -61,7 +104,7 @@ pub fn operational_dues_basis_memory_fallback(
     inner: &AppStateInner,
     unit: &IndependentUnit,
     due_date: NaiveDate,
-) -> BudgetResult<DuesBasis> {
+) -> Result<DuesBasis, DuesBasisError> {
     operational_dues_basis_for_tariff(
         inner,
         unit,
@@ -77,7 +120,7 @@ pub fn operational_dues_basis_with_house_types(
     unit: &IndependentUnit,
     due_date: NaiveDate,
     house_types: &[crate::models::HouseTypeTariff],
-) -> BudgetResult<DuesBasis> {
+) -> Result<DuesBasis, DuesBasisError> {
     let tariff = crate::scheduler::tariff_for_with_house_types(unit, house_types);
     operational_dues_basis_for_tariff(inner, unit, due_date, tariff)
 }
@@ -87,38 +130,29 @@ fn operational_dues_basis_for_tariff(
     unit: &IndependentUnit,
     due_date: NaiveDate,
     tariff: Option<Decimal>,
-) -> BudgetResult<DuesBasis> {
+) -> Result<DuesBasis, DuesBasisError> {
     if let Some(budget) = budget_in_force(inner, &unit.site_id, due_date) {
         return match budget.share_of(&unit.id) {
             Some(share) => Ok(DuesBasis {
                 amount: share.monthly_amount,
                 operating_budget_id: Some(budget.id.clone()),
             }),
-            None => Err(BudgetError::Conflict(format!(
-                "Unit {} has no share in operating budget {} ({}); revise the budget to include it",
-                unit.id, budget.id, budget.fiscal_year
-            ))),
+            None => Err(DuesBasisError::MissingBudgetShare {
+                fiscal_year: budget.fiscal_year,
+            }),
         };
     }
     if site_requires_budget(inner, &unit.site_id)
         && !in_budget_transition(inner, &unit.site_id, due_date)
     {
-        return Err(BudgetError::Conflict(format!(
-            "No operating budget (işletme projesi) is in force on {} for this site; issue an interim budget or record the assembly's approval first",
-            due_date
-        )));
+        return Err(DuesBasisError::NoBudgetInForce { due_date });
     }
     tariff
         .map(|amount| DuesBasis {
             amount,
             operating_budget_id: None,
         })
-        .ok_or_else(|| {
-            BudgetError::Invalid(format!(
-                "Unit {} has no per-unit tariff and no house-type tariff",
-                unit.id
-            ))
-        })
+        .ok_or(DuesBasisError::NoTariff)
 }
 
 pub fn budget_in_force<'a>(

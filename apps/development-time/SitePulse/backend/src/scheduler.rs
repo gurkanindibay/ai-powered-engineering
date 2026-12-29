@@ -334,9 +334,9 @@ async fn run_accrual_with_report_inner(
                     .filter(|_| is_owned || !proration_enabled);
                     let Some(debtor) = debtor else {
                         let reason = if proration_enabled {
-                            "no titled owner"
+                            "kayıtlı kat maliki yok"
                         } else {
-                            "no owner or tenant"
+                            "kayıtlı malik veya sakin yok"
                         };
                         batch.has_unowned_units = true;
                         batch.skipped.push(format!(
@@ -353,17 +353,17 @@ async fn run_accrual_with_report_inner(
                     );
                     let basis = match basis_result {
                         Ok(b) => b,
-                        Err(reason) => {
+                        Err(err) => {
                             tracing::warn!(
                                 "[Scheduler] Unit {} in site {}: dues not accrued: {}",
                                 unit.id,
                                 site_id,
-                                reason
+                                err
                             );
                             batch.skipped.push(format!(
                                 "{}: {}",
                                 inner.unit_label(&unit.block_id, unit.unit_number),
-                                reason
+                                err.to_turkish_reason()
                             ));
                             continue;
                         }

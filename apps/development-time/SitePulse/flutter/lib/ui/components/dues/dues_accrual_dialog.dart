@@ -163,6 +163,23 @@ Future<DateTime?> _firstBillable(OpeningBalanceRepository? openings) async {
   }
 }
 
+/// Selects the snackbar kind for a bulk accrual response.
+///
+/// A failed request uses [ToastKind.error], a duplicate period uses
+/// [ToastKind.info], and an attempt that accrued zero flats (for instance when
+/// every flat was skipped or had no owner) uses [ToastKind.warning] so it never
+/// shows a green success check.
+ToastKind accrualResultToastKind(Map<String, dynamic> result) {
+  if (result['success'] == false) return ToastKind.error;
+  if (result['already_accrued'] == true) return ToastKind.info;
+  final rawCount = result['newly_accrued_units_count'];
+  final newlyAccruedCount = rawCount is int
+      ? rawCount
+      : int.tryParse(rawCount?.toString() ?? '');
+  if (newlyAccruedCount == 0) return ToastKind.warning;
+  return ToastKind.success;
+}
+
 Future<void> showAccrueDuesDialog(
   BuildContext context,
   DashboardController controller, {
@@ -545,19 +562,12 @@ Future<void> showAccrueDuesDialog(
                           await controller.fetchDuesPeriods();
                           if (context.mounted) {
                             Navigator.pop(dialogCtx);
-                            final alreadyAccrued =
-                                result['already_accrued'] == true;
-                            final failed = result['success'] == false;
                             final msg = result['message'] as String? ?? '';
                             ScaffoldMessenger.of(context)
                               ..removeCurrentSnackBar()
                               ..showSnackBar(
                                 spSnackBar(
-                                  kind: failed
-                                      ? ToastKind.error
-                                      : alreadyAccrued
-                                      ? ToastKind.info
-                                      : ToastKind.success,
+                                  kind: accrualResultToastKind(result),
                                   content: testId(
                                     'snackbar_accrual_result',
                                     Text(msg),
