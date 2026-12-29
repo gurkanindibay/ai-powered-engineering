@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
+import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Match analysis of the loaded statement, with the filter for the queue below.
@@ -277,43 +277,26 @@ class ReconciliationReportSection extends StatelessWidget {
                 ],
                 const SizedBox(height: 12),
                 // Filter Chips
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _buildFilterTab(context, 'Tümü (${queue.length})', 'ALL'),
-                      const SizedBox(width: 8),
-                      _buildFilterTab(
-                        context,
-                        'Eşleşenler ($matchedCount)',
-                        'MATCHED',
-                      ),
-                      const SizedBox(width: 8),
-                      _buildFilterTab(
-                        context,
-                        'Zaten Yüklenenler ($alreadyUploadedCount)',
-                        'ALREADY_UPLOADED',
-                      ),
-                      const SizedBox(width: 8),
-                      _buildFilterTab(
-                        context,
-                        'Eşleşmeyenler ($unmatchedCount)',
-                        'UNMATCHED',
-                      ),
-                      const SizedBox(width: 8),
-                      _buildFilterTab(
-                        context,
-                        'Giderler ($expenseCount)',
-                        'GIDER',
-                      ),
-                      const SizedBox(width: 8),
-                      _buildFilterTab(
-                        context,
-                        'Reddedilenler ($rejectedCount)',
-                        'REJECTED',
-                      ),
-                    ],
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _buildFilterTab('Tümü (${queue.length})', 'ALL'),
+                    _buildFilterTab('Eşleşenler ($matchedCount)', 'MATCHED'),
+                    _buildFilterTab(
+                      'Zaten Yüklenenler ($alreadyUploadedCount)',
+                      'ALREADY_UPLOADED',
+                    ),
+                    _buildFilterTab(
+                      'Eşleşmeyenler ($unmatchedCount)',
+                      'UNMATCHED',
+                    ),
+                    _buildFilterTab('Giderler ($expenseCount)', 'GIDER'),
+                    _buildFilterTab(
+                      'Reddedilenler ($rejectedCount)',
+                      'REJECTED',
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -385,41 +368,11 @@ class ReconciliationReportSection extends StatelessWidget {
     );
   }
 
-  Widget _buildFilterTab(BuildContext context, String label, String filterKey) {
-    final isSelected = filterStatus == filterKey;
-    return selectableSemantics(
-      selected: isSelected,
-      child: InkWell(
-        onTap: () {
-          onFilterChanged(filterKey);
-        },
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: 7,
-          ),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.accentCyan
-                : AppColors.surface(context),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isSelected
-                  ? AppColors.accentCyan
-                  : AppColors.border(context),
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: isSelected ? Colors.white : AppColors.textPrimary(context),
-              fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            ),
-          ),
-        ),
-      ),
+  Widget _buildFilterTab(String label, String filterKey) {
+    return SpFilterChip(
+      label: label,
+      selected: filterStatus == filterKey,
+      onSelected: () => onFilterChanged(filterKey),
     );
   }
 }

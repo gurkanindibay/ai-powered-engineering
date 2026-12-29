@@ -47,6 +47,10 @@ class BankParseReport {
 
 class BankFileParser {
   static final _ibanColumn = RegExp(r'^TR(?:[\s-]*[0-9]){24}$', caseSensitive: false);
+  static final _leadingIban = RegExp(
+    r'^TR(?:[\s-]*[0-9]){24}(?:\s+|$)',
+    caseSensitive: false,
+  );
   static const _badAmount = 'Tutar okunamadı';
   static const _badDate = 'Tarih okunamadı veya takvimde yok';
   /// Parses raw bytes of .xlsx, .xls, or text/csv bank statements.
@@ -523,7 +527,7 @@ class BankFileParser {
           (col.length > 10 && RegExp(r'^\d+$').hasMatch(col) ||
               _referenceColumn.hasMatch(col) && !_ibanColumn.hasMatch(col))) {
         ref = col;
-      } else if (col.length > desc.length && !col.startsWith('TR')) {
+      } else if (!_ibanColumn.hasMatch(col) && col.length > desc.length) {
         desc = col;
       }
     }
@@ -541,7 +545,7 @@ class BankFileParser {
       date: date ?? DateTime.now(),
       amount: amount.abs(),
       description: description,
-      senderName: senderOf(desc),
+      senderName: senderOf(desc.replaceFirst(_leadingIban, '')),
       isIncoming: amount > Decimal.zero,
     );
   }

@@ -159,3 +159,21 @@ Feature: Zero-approval bank statement parser
     When the manager opens manual assignment
     Then the flat name and both parties are shown
     And the flat is suggested for its matching payer name
+
+  @SC-07-02-16 @layer:flutter @linked @edge @role_manager
+  Scenario: A pasted description beginning with an IBAN identifies the unit
+    Given a transfer description contains a virtual IBAN followed by the sender name
+    When the manager pastes the statement
+    Then the description and sender are retained and the virtual unit is matched
+
+  @SC-07-02-17 @layer:flutter @linked @edge @role_manager
+  Scenario: Re-uploaded approved transfers appear only once
+    Given a statement contains approved transfers
+    When the manager uploads the same statement again
+    Then each stored transfer is represented once as already uploaded
+
+  @SC-07-02-18 @layer:flutter @linked @edge @role_manager
+  Scenario: Reconciliation filters wrap within the report
+    Given the report has a rejected transfer and a narrow card
+    When the manager views the filters
+    Then the rejected filter is visible and can be selected

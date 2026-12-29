@@ -2,6 +2,7 @@
 library;
 
 import 'package:decimal/decimal.dart';
+import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_controller.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -85,6 +86,73 @@ ReconciliationQueueItem _item(String id, String status, String amount) =>
     );
 
 void main() {
+  // covers: SC-07-02-16
+  test('an IBAN-prefixed pasted description identifies the virtual unit', () {
+    final rows = BankFileParser.parseText(
+      '19.11.2026;T1-101;TR650020500305777635000003 AYŞE KAYA AİDAT;1.500,00',
+    );
+    final row = rows.single;
+    expect(row.description, 'TR650020500305777635000003 AYŞE KAYA AİDAT');
+    expect(row.senderName, 'AYŞE KAYA');
+    final flat = FlatPaymentStatus(
+      id: 'unit-3',
+      block: 'D Blok',
+      unitNo: 3,
+      residentName: 'Ayşe Kaya',
+      amountDue: Decimal.parse('1500'),
+      billedAmount: Decimal.parse('1500'),
+      collectedAmount: Decimal.zero,
+      daysOverdue: 1,
+      isPaid: false,
+      virtualIban: 'TR650020500305777635000003',
+    );
+    final match = ReconciliationController.matchTransactionToRoster(
+      description: row.description,
+      amount: row.amount,
+      date: row.date,
+      rawId: row.rawId,
+      explicitSender: row.senderName,
+      flatsList: [flat],
+      processedTransactionIds: {},
+    );
+    expect(match.matchedUnitId, 'unit-3');
+    expect(match.isApprovable, isTrue);
+  });
+
+  // covers: SC-07-02-17
+  test('re-upload replaces stored approvals once per matching transaction', () {
+    final approved = _item('approved', 'ONAYLANDI', '1500');
+    final duplicate = ReconciliationQueueItem(
+      matchId: 'new-import-id',
+      transaction: approved.transaction,
+      confidenceScore: 100,
+      amountMatchesBalance: true,
+      status: 'ZATEN_YUKLENDI',
+    );
+    final different = ReconciliationQueueItem(
+      matchId: 'different-import',
+      transaction: BankStatementParsedItem(
+        transactionId: approved.transaction.transactionId,
+        date: DateTime(2026, 11, 20),
+        amount: approved.transaction.amount,
+        currency: 'TRY',
+        description: 'Different transfer',
+      ),
+      confidenceScore: 0,
+      amountMatchesBalance: false,
+      status: 'ZATEN_YUKLENDI',
+    );
+    final merged = ReconciliationController.mergeQueue(
+      liveItems: [approved],
+      localItems: [duplicate, different],
+    );
+    expect(merged.map((item) => item.matchId), [
+      'new-import-id',
+      'different-import',
+    ]);
+    expect(merged.every((item) => item.isAlreadyUploaded), isTrue);
+  });
+
   test('confirmation sends the manager selected flat alongside the automatic match', () {
     final item = _item(
       'p1',
