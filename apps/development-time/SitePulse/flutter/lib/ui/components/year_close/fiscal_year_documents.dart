@@ -360,7 +360,7 @@ class _AuditFigures extends StatelessWidget {
           ('Toplam gider', formatTry(figures.totalExpense)),
           ('Net fark', formatTry(figures.netResult)),
           ('Yedek akçe bakiyesi', formatTry(figures.reserveBalance)),
-          ('Daire alacakları', formatTry(figures.receivables)),
+          ('Daire borçları', formatTry(figures.receivables)),
           ('Borçlu daire sayısı', '${figures.debtorCount}'),
         ])
           ListTile(dense: true, title: Text(label), trailing: Text(value)),

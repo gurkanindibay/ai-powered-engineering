@@ -234,7 +234,7 @@ void main() {
     expect(selected, {'m-2'});
   });
 
-  // covers: SC-09-10-04
+  // covers: SC-09-10-04, SC-09-10-99
   testWidgets('the manager rejects an unmatched line with a reason', (tester) async {
     final controller = DashboardController(startAuthenticated: true)
       ..loadTestFixtures()
@@ -262,5 +262,14 @@ void main() {
     expect(find.text('REDDEDİLDİ'), findsOneWidget);
     expect(find.text('Ret gerekçesi: Not a site transfer'), findsOneWidget);
     expect(find.text('Daire Seç & Eşle'), findsNothing);
+
+    // #2145: the rejected line has a chip of its own, so the chips add up.
+    expect(find.text('Tümü (1)'), findsOneWidget);
+    expect(find.text('Eşleşmeyenler (0)'), findsOneWidget);
+    await tester.ensureVisible(find.text('Reddedilenler (1)'));
+    await tester.tap(find.text('Reddedilenler (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reddedilen İşlemler'), findsOneWidget);
+    expect(find.text('REDDEDİLDİ'), findsOneWidget);
   });
 }

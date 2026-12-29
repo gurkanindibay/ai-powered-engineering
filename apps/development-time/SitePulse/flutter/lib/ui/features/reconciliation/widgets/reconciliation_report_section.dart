@@ -30,6 +30,8 @@ class ReconciliationReportSection extends StatelessWidget {
         .where((q) => q.isAlreadyUploaded)
         .toList();
 
+    final rejectedCount = queue.where((q) => q.isRejected).length;
+
     final matchedCount = matchedItems.length + approvedItems.length;
     final unmatchedCount = unmatchedItems.length;
     final expenseCount = expenseItems.length;
@@ -303,6 +305,12 @@ class ReconciliationReportSection extends StatelessWidget {
                         context,
                         'Giderler ($expenseCount)',
                         'GIDER',
+                      ),
+                      const SizedBox(width: 8),
+                      _buildFilterTab(
+                        context,
+                        'Reddedilenler ($rejectedCount)',
+                        'REJECTED',
                       ),
                     ],
                   ),

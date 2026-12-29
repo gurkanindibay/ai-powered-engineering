@@ -75,7 +75,7 @@ class OpeningSummary extends StatelessWidget {
             metric('opening_total_debts', 'Daire borçları', draft.totalDebts),
             metric(
               'opening_total_credits',
-              'Daire alacakları',
+              'Daire alacakları (avans)',
               draft.totalCredits,
             ),
           ],

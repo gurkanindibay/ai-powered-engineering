@@ -58,6 +58,7 @@ pub fn statements(
                     opening_balance: row.opening_balance,
                     charges: row.charges,
                     late_fees: row.late_fees,
+                    adjustments: row.adjustments,
                     paid: row.paid,
                     closing_balance: row.closing_balance,
                     advance_balance: row.advance_balance,
@@ -79,6 +80,9 @@ pub fn document(rows: &[ResidentYearStatement], issuer: String) -> Option<TextDo
                 ("Ödenen", row.paid),
                 ("Yıl sonu bakiyesi", row.closing_balance),
             ];
+            if !row.adjustments.is_zero() {
+                summary_rows.insert(3, ("Düzeltme", row.adjustments));
+            }
             if !row.advance_balance.is_zero() {
                 summary_rows.push(("Avans bakiyesi", row.advance_balance));
             }

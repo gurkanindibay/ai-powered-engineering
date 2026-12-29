@@ -108,6 +108,7 @@ class _ResidentYearStatementsState extends State<ResidentYearStatements> {
       ('Devreden bakiye', formatTry(s.openingBalance)),
       ('Tahakkuk', formatTry(s.charges)),
       ('Gecikme tazminatı', formatTry(s.lateFees)),
+      if (s.adjustments != Decimal.zero) ('Düzeltme', formatTry(s.adjustments)),
       ('Ödenen', formatTry(s.paid)),
       ('Yıl sonu bakiyesi', formatTry(s.closingBalance)),
       if (s.advanceBalance > Decimal.zero)

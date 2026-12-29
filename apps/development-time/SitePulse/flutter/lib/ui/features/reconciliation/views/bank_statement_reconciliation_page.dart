@@ -176,6 +176,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
       displayedQueue = unmatchedItems;
     } else if (_filterStatus == 'GIDER') {
       displayedQueue = expenseItems;
+    } else if (_filterStatus == 'REJECTED') {
+      displayedQueue = queue.where((q) => q.isRejected).toList();
     }
 
     return AppFullscreenPage(
@@ -256,7 +258,11 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                             ? 'Daha Önce Yüklenen / Ödenen İşlemler'
                             : (_filterStatus == 'UNMATCHED'
                                 ? 'Eşleşmeyen İşlemler'
-                                : (_filterStatus == 'GIDER' ? 'Gider / Masraf İşlemleri' : 'Tüm Hareketler'))),
+                                : (_filterStatus == 'GIDER'
+                                    ? 'Gider / Masraf İşlemleri'
+                                    : (_filterStatus == 'REJECTED'
+                                        ? 'Reddedilen İşlemler'
+                                        : 'Tüm Hareketler')))),
                     style: TextStyle(
                       color: AppColors.textPrimary(context),
                       fontSize: 15,

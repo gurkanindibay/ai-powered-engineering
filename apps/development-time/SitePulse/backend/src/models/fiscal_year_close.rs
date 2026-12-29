@@ -291,6 +291,9 @@ pub struct FiscalYearPersonBalance {
     pub opening_balance: Decimal,
     pub charges: Decimal,
     pub late_fees: Decimal,
+    /// Waivers, write-offs and corrections; negative when they reduce the debt.
+    #[serde(default)]
+    pub adjustments: Decimal,
     pub paid: Decimal,
     pub closing_balance: Decimal,
     #[serde(default)]
@@ -310,6 +313,7 @@ pub struct ResidentYearStatement {
     pub opening_balance: Decimal,
     pub charges: Decimal,
     pub late_fees: Decimal,
+    pub adjustments: Decimal,
     pub paid: Decimal,
     pub closing_balance: Decimal,
     #[serde(default)]

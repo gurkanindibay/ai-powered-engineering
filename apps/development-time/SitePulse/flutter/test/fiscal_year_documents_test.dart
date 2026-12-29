@@ -218,6 +218,7 @@ void main() {
     },
   );
 
+  // covers: SC-07-20-19
   testWidgets('audit report shows the figures the auditor signs', (
     tester,
   ) async {
@@ -249,7 +250,7 @@ void main() {
       'Toplam gider',
       'Net fark',
       'Yedek akçe bakiyesi',
-      'Daire alacakları',
+      'Daire borçları',
       'Borçlu daire sayısı',
       'Gelecek yılın işletme projesi hazır olmalı.',
       'Ayşe Yılmaz',

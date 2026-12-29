@@ -121,3 +121,9 @@ Feature: Collections workspace for late payers
     When the manager opens collection from the unit or dues row
     Then the selected debtor's full open balance is offered
     And changing the displayed dues month does not hide the unit actions
+
+  @SC-11-15-17 @layer:flutter @linked
+  Scenario: The dues screen re-reads its figures after a covering page
+    Given the manager has the debt aging tab open
+    When a page that covered it closes
+    Then the flat figures and the collections workspace are requested again

@@ -16,6 +16,7 @@ import '../payments/finance_hub_page.dart';
 import 'app_fullscreen_page.dart';
 import 'dues/dues_accrual_dialog.dart';
 import 'dues/dues_flats_section.dart';
+import 'reload_on_return.dart';
 import 'dues/dues_month_summary_card.dart';
 import 'dues/dues_period_management_page.dart';
 import 'dues/dues_period_matrix.dart';
@@ -46,7 +47,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
 
   /// Period the collections workspace opens filtered to (set by the period table link).
   String? _workspacePeriod;
-  int _reminderRevision = 0;
+  /// Bumped when the collections workspace must re-read its rows.
+  int _workspaceRevision = 0;
+  bool _opened = false;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -65,6 +68,29 @@ class _DuesManagementViewState extends State<DuesManagementView> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  /// Re-reads the figures on screen: the view was just opened, or the page
+  /// that covered it (finance desk, flat workspace) may have moved money.
+  void _reloadFigures() {
+    final returned = _opened;
+    _opened = true;
+    // The overview fetch notifies at once, so it must not start during a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final controller = widget.controller;
+      controller.fetchSiteManagerOverview(
+        siteId: controller.currentManagedSite?.id,
+        period: controller.selectedDuesMonth.isEmpty
+            ? null
+            : controller.selectedDuesMonth,
+        includeAncillaryData: false,
+      );
+      if (!returned) return;
+      controller.fetchDuesPeriods();
+      if (_activeSegment == 2) controller.fetchDebtAgingReport();
+      setState(() => _workspaceRevision++);
+    });
   }
 
   /// Opens [index], or reloads it when it is already active.
@@ -248,7 +274,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           DebtAgingWidget(
             controller: widget.controller,
             isEmbedded: true,
-            onRemindersSent: () => setState(() => _reminderRevision++),
+            onRemindersSent: () => setState(() => _workspaceRevision++),
           ),
           const SizedBox(height: 16),
           ListenableBuilder(
@@ -259,7 +285,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               key: ValueKey('collections_workspace_$_workspacePeriod'),
               initialPeriod: _workspacePeriod,
               revision:
-                  _reminderRevision +
+                  _workspaceRevision +
                   widget.controller.paymentsController.ledgerRevision,
               onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
                 context: context,
@@ -311,7 +337,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
       ),
     ];
 
-    return Column(
+    return ReloadOnReturn(
+      onReload: _reloadFigures,
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (findDuesPeriod(
@@ -641,6 +669,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           ...summaries,
         ],
       ],
+    ),
     );
   }
 
