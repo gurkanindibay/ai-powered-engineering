@@ -113,17 +113,6 @@ pub fn format_accrual_result_message(
                 "'{period_label}' dönemi için aidat tahakkuku bu sitede daha önce yapılmış. Mükerrer tahakkuk engellendi."
             );
         }
-        if skipped.is_empty() && !units_without_owner.is_empty() {
-            let missing = if proration_enabled {
-                "kat maliki"
-            } else {
-                "malik veya sakin"
-            };
-            return format!(
-                "'{period_label}' dönemi açıldı; borçlandırılacak {missing} bulunamadı: {}",
-                units_without_owner.join(", ")
-            );
-        }
         let mut reasons = Vec::new();
         if !skipped.is_empty() {
             reasons.push(skipped.join("; "));

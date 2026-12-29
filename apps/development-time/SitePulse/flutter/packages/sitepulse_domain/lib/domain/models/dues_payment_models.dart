@@ -42,12 +42,13 @@ class DuesPeriodItem {
       accruedUnitsCount > 0 &&
       accruedUnitsCount + skippedUnitsCount >= totalUnitsCount;
   bool get hasNoChargeableUnits =>
-      totalUnitsCount > 0 && skippedUnitsCount >= totalUnitsCount;
+      totalUnitsCount > 0 &&
+      accruedUnitsCount == 0 &&
+      skippedUnitsCount >= totalUnitsCount;
   bool get isPartiallyAccrued => accruedUnitsCount > 0 && !isFullyAccrued;
   bool get canAccrue =>
       (periodStatus == DuesPeriodStatus.draft || isActive) &&
-      !isFullyAccrued &&
-      !hasNoChargeableUnits;
+      !isFullyAccrued;
   String get accrualActionLabel {
     if (periodStatus == DuesPeriodStatus.closed ||
         periodStatus == DuesPeriodStatus.locked) {
@@ -55,7 +56,6 @@ class DuesPeriodItem {
     }
     if (periodStatus == DuesPeriodStatus.unknown) return 'Durum bilinmiyor';
     if (isFullyAccrued) return 'Tüm daireler tahakkuk edildi';
-    if (hasNoChargeableUnits) return 'Tahakkuk yapılamadı';
     if (onlyVacantUnaccrued) return 'Boş daireleri tahakkuk et';
     if (isPartiallyAccrued) return 'Eksik tahakkuku tamamla';
     return 'Tahakkuk et';

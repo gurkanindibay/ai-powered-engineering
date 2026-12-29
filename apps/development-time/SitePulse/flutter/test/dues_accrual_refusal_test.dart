@@ -137,4 +137,73 @@ void main() {
     expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
     expect(find.text(serverMessage), findsOneWidget);
   });
+
+  test('when accrual bills zero units then controller does not add an unrecorded month', () async {
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/dues/accrue-period') {
+        return http.Response(
+          json.encode({
+            'site_id': '1',
+            'period': 'Kasım 2026',
+            'period_key': '2026-11',
+            'total_units_accrued': 8,
+            'newly_accrued_units_count': 0,
+            'auto_settled_units_count': 0,
+            'total_amount_accrued': '0',
+            'total_amount_offset_from_advance': '0',
+            'already_accrued': false,
+            'message': "'Kasım 2026' dönemi için tahakkuk yapılamadı",
+            'skipped_units': const [],
+            'units_without_owner': const ['A Blok D:1'],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      if (request.url.path == '/api/v1/dashboard/site-manager') {
+        return http.Response(
+          json.encode({
+            'site_id': '1',
+            'site_name': 'Test',
+            'city': 'Istanbul',
+            'address': 'Addr',
+            'manager_name': 'Mgr',
+            'manager_email': 'm@test.com',
+            'selected_period': '',
+            'available_periods': const <String>[],
+            'available_sites': const [],
+            'summary': {
+              'total_expected': '0',
+              'total_collected': '0',
+              'total_overdue_with_interest': '0',
+              'total_advance_balance': '0',
+              'paid_units_count': 0,
+              'overdue_units_count': 0,
+              'total_units_count': 8,
+              'collection_percentage': 100,
+            },
+            'flats': const [],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      return http.Response('{}', 200);
+    });
+
+    final controller = DashboardController(startAuthenticated: true)
+      ..loadZeroDataFixtures(role: UserRole.siteManager);
+    controller.isTestMode = false;
+    addTearDown(controller.dispose);
+
+    final result = await controller.accrueMonthlyDues(
+      period: 'Kasım 2026',
+      siteId: '1',
+    );
+
+    expect(result['already_accrued'], isFalse);
+    expect(controller.availableDuesMonths, isEmpty);
+    expect(controller.selectedDuesMonth, isEmpty);
+    expect(controller.canAccrueSelectedDuesPeriod, isTrue);
+  });
 }

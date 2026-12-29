@@ -751,4 +751,62 @@ void _tariffSummaryTest() {
     expect(summary, contains('Tahmini toplam: ₺2.800,00'));
     expect(summary, contains('2 dairede tipe göre özel aidat tutarı tanımlı.'));
   });
+
+  test('tariff summary reports untariffed flats as skipped without estimating 1400', () {
+    final untariffed = [
+      for (final no in [1, 2, 3])
+        HomeOwnerItem(
+          unitId: 'u$no',
+          siteId: 's1',
+          block: 'A',
+          unitNo: no,
+          floor: 1,
+          ownerFullName: 'Malik $no',
+          email: '',
+          phone: '',
+          landShare: '10',
+          monthlyDues: Decimal.zero,
+          houseType: null,
+          isResident: true,
+          mustChangePassword: false,
+          createdAt: DateTime(2026),
+        ),
+    ];
+
+    final summary = accrualTariffSummary(untariffed, const [], null);
+    expect(summary, contains('3 dairede tarife tanımlı değil; tahakkukta atlanacak.'));
+    expect(summary, isNot(contains('1.400')));
+    expect(summary, isNot(contains('Tahmini toplam')));
+
+    final mixed = [
+      ...untariffed,
+      HomeOwnerItem(
+        unitId: 'u4',
+        siteId: 's1',
+        block: 'A',
+        unitNo: 4,
+        floor: 1,
+        ownerFullName: 'Malik 4',
+        email: '',
+        phone: '',
+        landShare: '10',
+        monthlyDues: Decimal.parse('1500.00'),
+        houseType: '2+1',
+        isResident: true,
+        mustChangePassword: false,
+        createdAt: DateTime(2026),
+      ),
+    ];
+    final mixedSummary = accrualTariffSummary(mixed, [
+      HouseTypeTariff(
+        id: 't1',
+        siteId: 's1',
+        typeName: '2+1',
+        duesAmount: Decimal.parse('1500.00'),
+      ),
+    ], null);
+    expect(mixedSummary, contains('2+1: ₺1.500,00 × 1 daire'));
+    expect(mixedSummary, contains('Tahmini toplam: ₺1.500,00'));
+    expect(mixedSummary, contains('3 dairede tarife tanımlı değil; tahakkukta atlanacak.'));
+  });
 }

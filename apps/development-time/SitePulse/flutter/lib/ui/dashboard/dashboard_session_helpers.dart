@@ -16,12 +16,9 @@ List<FlatPaymentStatus> filterFlats(
   String filter,
 ) => switch (filter) {
   'OVERDUE' => list.where((f) => f.isOverdue).toList(),
-  // Every row marked "BORÇ YOK", a vacant or unbilled flat included. Before
-  // anything is billed nobody has settled a charge, so the list is empty.
-  'PAID' =>
-    list.any((f) => f.billedAmount > Decimal.zero)
-        ? list.where((f) => f.isDebtFree).toList()
-        : const [],
+  // Every row marked "BORÇ YOK" (or settled) counts under Borcu Kalmayan,
+  // before or after the first accrual.
+  'PAID' => list.where((f) => f.isDebtFree).toList(),
   _ => list,
 };
 
@@ -158,4 +155,11 @@ String extractErrorMessageFromBody(
     return AppStrings.localizeBackendMessage(trimmed);
   }
   return fallback ?? 'İşlem başarısız oldu (HTTP $statusCode)';
+}
+
+/// Whether a bulk-accrual response recorded or confirmed a billing period.
+bool didAccrualRecordPeriod(Map<String, dynamic> data) {
+  final raw = data['newly_accrued_units_count'];
+  final count = raw is int ? raw : int.tryParse(raw?.toString() ?? '') ?? 0;
+  return count > 0 || data['already_accrued'] == true;
 }

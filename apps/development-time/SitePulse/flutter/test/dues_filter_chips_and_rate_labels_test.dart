@@ -84,13 +84,52 @@ void main() {
   }
 
   // covers: SC-02-02-08
-  test('when nothing has been billed then no flat counts as settled', () {
+  test('when nothing has been billed then every debt-free flat counts in Borcu Kalmayan', () {
     final flats = [
       _flat(1, billed: '0', isPaid: true),
       _flat(2, billed: '0', isPaid: true),
+      _flat(3, billed: '0', isPaid: true),
     ];
 
-    expect(filterFlats(flats, 'PAID'), isEmpty);
+    expect(filterFlats(flats, 'PAID'), hasLength(3));
+  });
+
+  testWidgets('before the first accrual Borcu Kalmayan chip count equals BORÇ YOK rows', (
+    tester,
+  ) async {
+    final preAccrualController = DashboardController(startAuthenticated: true)
+      ..loadZeroDataFixtures(role: UserRole.siteManager)
+      ..setFlatsForTesting([
+        _flat(1, billed: '0', isPaid: true),
+        _flat(2, billed: '0', isPaid: true),
+        _flat(3, billed: '0', isPaid: true),
+      ]);
+    addTearDown(preAccrualController.dispose);
+
+    await tester.binding.setSurfaceSize(const Size(1200, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: preAccrualController,
+              builder: (_, _) => DuesManagementView(controller: preAccrualController),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tümü (3)'), findsOneWidget);
+    expect(find.text('Borcu Kalmayan (3)'), findsOneWidget);
+    expect(find.text('Geciken (0)'), findsOneWidget);
+    expect(find.text('BORÇ YOK'), findsNWidgets(3));
+
+    preAccrualController.setFlatFilter('PAID');
+    await tester.pumpAndSettle();
+    expect(find.text('BORÇ YOK'), findsNWidgets(3));
   });
 
   testWidgets('when the status filter changes then every chip keeps the count '
