@@ -98,8 +98,7 @@ fn view_of(inner: &AppStateInner, report: FiscalYearAuditReport) -> FiscalYearAu
             .filter(|f| !report.findings.iter().any(|own| same_finding(f, own))),
     )
     .iter()
-    // The severity tag is internal wording under "open findings" (#2088).
-    .map(|f| format_audit_finding(f).replace(" [Uyarı]", ""))
+    .map(format_audit_finding)
     .collect();
     let signer_names = report
         .signatures

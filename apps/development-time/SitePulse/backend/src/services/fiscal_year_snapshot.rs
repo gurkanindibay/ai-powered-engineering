@@ -411,7 +411,10 @@ fn unit_balances(
         row.closing_balance =
             row.opening_balance + row.accrued + row.late_fees + row.adjustments - row.paid;
     }
-    rows.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
+    rows.sort_by(|a, b| {
+        sitepulse_domain::domain::flat_key(&a.unit_label)
+            .cmp(&sitepulse_domain::domain::flat_key(&b.unit_label))
+    });
     rows
 }
 

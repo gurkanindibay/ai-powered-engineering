@@ -251,8 +251,20 @@ fn opening_block(block: &crate::models::OpeningBlock) -> DocSection {
 }
 
 fn part2_unit_statements(snapshot: &FiscalYearSnapshot) -> DocSection {
-    let rows = snapshot
-        .units
+    let mut units: Vec<&crate::models::FiscalYearUnitBalance> = snapshot.units.iter().collect();
+    units.sort_by(|a, b| {
+        sitepulse_domain::domain::flat_key(&a.unit_label)
+            .cmp(&sitepulse_domain::domain::flat_key(&b.unit_label))
+    });
+    let unit_advance = |unit_id: &str| -> Decimal {
+        snapshot
+            .person_balances
+            .iter()
+            .filter(|row| row.unit_id == unit_id)
+            .map(|row| row.advance_balance)
+            .sum()
+    };
+    let rows = units
         .iter()
         .map(|u| {
             vec![
@@ -263,12 +275,14 @@ fn part2_unit_statements(snapshot: &FiscalYearSnapshot) -> DocSection {
                 try_amount(u.late_fees),
                 try_amount(u.adjustments),
                 try_amount(u.closing_balance),
+                try_amount(unit_advance(&u.unit_id)),
             ]
         })
-        .chain((!snapshot.units.is_empty()).then(|| {
+        .chain((!units.is_empty()).then(|| {
             let total = |figure: fn(&crate::models::FiscalYearUnitBalance) -> Decimal| {
-                try_amount(snapshot.units.iter().map(figure).sum())
+                try_amount(units.iter().copied().map(figure).sum())
             };
+            let total_advance: Decimal = units.iter().map(|u| unit_advance(&u.unit_id)).sum();
             vec![
                 "Toplam".to_string(),
                 total(|u| u.opening_balance),
@@ -277,6 +291,7 @@ fn part2_unit_statements(snapshot: &FiscalYearSnapshot) -> DocSection {
                 total(|u| u.late_fees),
                 total(|u| u.adjustments),
                 total(|u| u.closing_balance),
+                try_amount(total_advance),
             ]
         }))
         .collect();
@@ -293,6 +308,7 @@ fn part2_unit_statements(snapshot: &FiscalYearSnapshot) -> DocSection {
                 "Gecikme".to_string(),
                 "Düzeltme".to_string(),
                 "Kapanış".to_string(),
+                "Avans".to_string(),
             ],
             rows,
         }),
@@ -689,9 +705,9 @@ mod tests {
                 "Denetim raporu imzalandı.",
                 "Denetim raporu onaylandı.",
                 "Kurul üyesi board1@site.test [Onay]",
-                "Gelecek yılın işletme projesi hazır olmalı. [Uyarı] · Gerekçe: Bütçe toplantı sonrası onaylanacak.",
-                "Her inceleme döneminin denetçi incelemesi tamamlanmalı. (Haziran 2026) [Uyarı]",
-                "Yedek akçe ve proje bakiyeleri defterle tutmalı. [Uyarı] · Gerekçe: Mutabakat bekleniyor.",
+                "Gelecek yılın işletme projesi hazır olmalı. · Gerekçe: Bütçe toplantı sonrası onaylanacak.",
+                "Her inceleme döneminin denetçi incelemesi tamamlanmalı. (Haziran 2026)",
+                "Yedek akçe ve proje bakiyeleri defterle tutmalı. · Gerekçe: Mutabakat bekleniyor.",
                 "Dönem inceleme bulgusu (Mart 2026) [Çözüldü]: Fatura eksikti · Gerekçe: Fatura eklendi",
                 "Denetim bulgusu (Eylül 2026) [Engelleyici]: Kasa farkı var",
             ]
@@ -729,8 +745,8 @@ mod tests {
             section.paragraphs,
             vec![
                 "Denetim raporu henüz imzalanmadı (imza bekliyor).",
-                "Her inceleme döneminin denetçi incelemesi tamamlanmalı. [Uyarı] · Gerekçe: Denetçi görevlendirilmedi.",
-                "Gelecek yılın işletme projesi hazır olmalı. [Uyarı] · Gerekçe: Genel kurul tarihini bekliyoruz.",
+                "Her inceleme döneminin denetçi incelemesi tamamlanmalı. · Gerekçe: Denetçi görevlendirilmedi.",
+                "Gelecek yılın işletme projesi hazır olmalı. · Gerekçe: Genel kurul tarihini bekliyoruz.",
             ]
         );
     }

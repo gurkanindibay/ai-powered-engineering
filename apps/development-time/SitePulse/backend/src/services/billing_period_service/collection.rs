@@ -137,7 +137,10 @@ pub(super) fn collection_for(
             outstanding: row.outstanding,
         })
         .collect();
-    per_unit.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
+    per_unit.sort_by(|a, b| {
+        sitepulse_domain::domain::flat_key(&a.unit_label)
+            .cmp(&sitepulse_domain::domain::flat_key(&b.unit_label))
+    });
     // A closed month answers from its closing record, so later flats do not change it.
     let uncharged_units = match snapshot {
         Some(snapshot) => snapshot

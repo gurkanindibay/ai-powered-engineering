@@ -372,10 +372,16 @@ fn unit_changes(
     let before = by_unit(previous);
     let after = by_unit(current);
     let unit_ids: BTreeSet<&str> = before.keys().chain(after.keys()).copied().collect();
-    unit_ids
+    let mut labeled: Vec<(String, &str)> = unit_ids
         .into_iter()
-        .flat_map(|unit_id| {
-            let label = label_of(inner, unit_id);
+        .map(|unit_id| (label_of(inner, unit_id), unit_id))
+        .collect();
+    labeled.sort_by(|(a, _), (b, _)| {
+        sitepulse_domain::domain::flat_key(a).cmp(&sitepulse_domain::domain::flat_key(b))
+    });
+    labeled
+        .into_iter()
+        .flat_map(|(label, unit_id)| {
             ["Tahakkuk", "Tahsilat", "Açık"]
                 .into_iter()
                 .zip(figures(before.get(unit_id)))
@@ -500,7 +506,7 @@ fn warning_label(check_id: &str) -> &'static str {
 }
 
 fn units_section(inner: &AppStateInner, snapshot: &DuesPeriodSnapshot) -> DocSection {
-    let rows = snapshot
+    let mut rows: Vec<Vec<String>> = snapshot
         .per_unit
         .iter()
         .map(|unit| {
@@ -527,6 +533,9 @@ fn units_section(inner: &AppStateInner, snapshot: &DuesPeriodSnapshot) -> DocSec
                 }),
         )
         .collect();
+    rows.sort_by(|a, b| {
+        sitepulse_domain::domain::flat_key(&a[0]).cmp(&sitepulse_domain::domain::flat_key(&b[0]))
+    });
     DocSection {
         heading: Some("Daire bazında".into()),
         table: Some(DocTable {

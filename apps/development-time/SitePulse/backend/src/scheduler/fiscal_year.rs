@@ -69,6 +69,11 @@ fn due_years(
 /// the scheduler did not run is caught up later. A unique `(site_id, fiscal_year)`
 /// row makes the minute scheduler idempotent.
 pub async fn run_fiscal_year_start(state: &AppState, now: chrono::DateTime<Utc>) -> usize {
+    crate::audit::scope_service_if_needed("dues-scheduler", run_fiscal_year_start_inner(state, now))
+        .await
+}
+
+async fn run_fiscal_year_start_inner(state: &AppState, now: chrono::DateTime<Utc>) -> usize {
     let sites: Vec<(String, String, u8, Option<NaiveDate>)> = {
         let inner = state.inner.read().await;
         inner
