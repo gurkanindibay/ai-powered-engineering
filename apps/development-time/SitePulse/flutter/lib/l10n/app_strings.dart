@@ -14,6 +14,7 @@ import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
 import 'email_refusal.dart';
 import 'english_detection.dart';
+import 'backend_error_code_messages.dart';
 import 'backend_prefix_messages.dart';
 
 class AppStrings {
@@ -323,37 +324,7 @@ class AppStrings {
     if (code == null || code.isEmpty) {
       return usableFallback == null ? 'Bir hata oluştu.' : unknownErrorMessage;
     }
-    return switch (code) {
-      'HTTP_400' ||
-      'VALIDATION_FAILED' ||
-      'INVALID_REQUEST' => 'Girilen bilgiler geçersiz veya eksik.',
-      'HTTP_401' || 'AUTHENTICATION_REQUIRED' =>
-        'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
-      'HTTP_403' || 'PERMISSION_DENIED' => 'Bu işlem için yetkiniz bulunmuyor.',
-      'HTTP_404' ||
-      'RESOURCE_NOT_FOUND' ||
-      'NOT_FOUND' => 'İstenen kayıt veya kaynak bulunamadı.',
-      'HTTP_409' ||
-      'CONFLICT' => 'Bu işlem mevcut kayıtla veya durumla çakışıyor.',
-      'HTTP_422' || 'BUSINESS_RULE_VIOLATION' =>
-        'İşlem bina yönetim kurallarına uygun değil.',
-      'STEP_UP_REQUIRED' =>
-        'Güvenli işlem için şifrenizi yeniden doğrulamanız gerekiyor.',
-      'PASSWORD_CHANGE_REQUIRED' =>
-        'Devam etmek için şifrenizi değiştirmeniz gerekiyor.',
-      'HTTP_429' =>
-        'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.',
-      'HTTP_502' ||
-      'HTTP_503' ||
-      'SERVICE_UNAVAILABLE' ||
-      'SECURITY_UNAVAILABLE' => 'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
-      'HTTP_500' =>
-        'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.',
-      'NETWORK_ERROR' =>
-        'İnternet bağlantısı kurulamadı. Lütfen bağlantınızı kontrol edin.',
-      'TIMEOUT' => 'İşlem zaman aşımına uğradı. Lütfen tekrar deneyin.',
-      _ => unknownErrorMessage,
-    };
+    return localizeErrorCode(code) ?? unknownErrorMessage;
   }
 
   /// Converts an exception into a localized, non-empty message for UI display.
@@ -710,41 +681,79 @@ class AppStrings {
     if (normalized.contains('the signed-in user could not be loaded')) {
       return 'Oturumdaki kullanıcı bilgisi alınamadı. Lütfen tekrar giriş yapın.';
     }
-    const auditAndBudgetRefusals = <String, String>{
-      'only a site manager can record no independent review when no auditor is assigned': 'Denetçi atanmamışken bağımsız inceleme yok kaydını yalnızca site yöneticisi girebilir.',
-      'a site with an active auditor cannot record no independent review': 'Yıl için denetçi atanmış. Denetim raporunu görevli denetçi imzalamalı.',
-      'the audit report cannot be signed while a blocking finding remains open':
-          'İmzayı engelleyen açık bulgular kapatılmadan rapor imzalanamaz.',
-      'only a closed fiscal year can be signed off':
-          'Denetim raporu yalnızca kapanmış mali yıllar için imzalanabilir.',
-      'only an auditor can sign the audit report':
-          'Denetim raporunu yalnızca denetçi imzalayabilir.',
-      'only the auditor in office for this year': 'Bu yılın raporunu yalnızca o yıl görevde olan denetçi imzalayabilir.',
-      'a management term is one year':
-          'Görev süresi bir yıl, yönetim planı öngörüyorsa iki yıldır.',
-      'name the elected manager or auditor':
-          'Seçilen yöneticiyi veya denetçiyi belirtin.',
-      'a rejected decision elects nobody':
-          'Reddedilen karar ile seçim yapılamaz.',
-      'the elected person has no account on this site':
-          'Seçilen kişinin bu sitede hesabı yok.',
-      'an election on or after this decision':
-          'Bu karar tarihinde veya sonrasında zaten bir seçim kayıtlı.',
-      'findings can only be recorded by an auditor':
-          'Denetim bulguları yalnızca denetçi tarafından kaydedilebilir.',
-      'only a site manager can record the assembly decision for a fiscal year': 'Mali yıl genel kurul kararını yalnızca site yöneticisi kaydedebilir.',
-      'only a draft or provisional budget can be adopted': 'Genel kurul kararıyla yalnızca taslak veya geçici bütçe kabul edilebilir.',
-      'must cover the period after the fiscal year': 'Kabul edilen bütçe, karar verilen mali yıldan sonraki dönemi kapsamalı.',
-      'an approved budget already exists for that year': 'O yıl için onaylı bir bütçe var; genel kurul kaydı onun yerini alamaz.',
-      'effective month must fall inside':
-          'Geçerlilik ayı, kabul edilen bütçenin döneminde olmalı.',
-      'has no share in the adopted budget': 'Bir bağımsız bölümün kabul edilen bütçede payı yok; bütçeyi güncelleyin.',
-      'basis of the dues accrued for': 'Tahakkuk etmiş bir aidatın dayanağı belirlenemedi; bütçe kabul edilemiyor.',
-      'record a release decision for every accountable':
-          'Sorumlu her yönetici için ibra sonucunu seçin.',
-    };
-    for (final entry in auditAndBudgetRefusals.entries) {
-      if (normalized.contains(entry.key)) return entry.value;
+    if (normalized.contains(
+      'only a site manager can record no independent review when no auditor is assigned',
+    )) {
+      return 'Denetçi atanmamışken bağımsız inceleme yok kaydını yalnızca site yöneticisi girebilir.';
+    }
+    if (normalized.contains(
+      'a site with an active auditor cannot record no independent review',
+    )) {
+      return 'Yıl için denetçi atanmış. Denetim raporunu görevli denetçi imzalamalı.';
+    }
+    if (normalized.contains(
+      'the audit report cannot be signed while a blocking finding remains open',
+    )) {
+      return 'İmzayı engelleyen açık bulgular kapatılmadan rapor imzalanamaz.';
+    }
+    if (normalized.contains('only a closed fiscal year can be signed off')) {
+      return 'Denetim raporu yalnızca kapanmış mali yıllar için imzalanabilir.';
+    }
+    if (normalized.contains('only an auditor can sign the audit report')) {
+      return 'Denetim raporunu yalnızca denetçi imzalayabilir.';
+    }
+    if (normalized.contains('only the auditor in office for this year')) {
+      return 'Bu yılın raporunu yalnızca o yıl görevde olan denetçi imzalayabilir.';
+    }
+    if (normalized.contains('a management term is one year')) {
+      return 'Görev süresi bir yıl, yönetim planı öngörüyorsa iki yıldır.';
+    }
+    if (normalized.contains('name the elected manager or auditor')) {
+      return 'Seçilen yöneticiyi veya denetçiyi belirtin.';
+    }
+    if (normalized.contains('a rejected decision elects nobody')) {
+      return 'Reddedilen karar ile seçim yapılamaz.';
+    }
+    if (normalized.contains('the elected person has no account on this site')) {
+      return 'Seçilen kişinin bu sitede hesabı yok.';
+    }
+    if (normalized.contains('an election on or after this decision')) {
+      return 'Bu karar tarihinde veya sonrasında zaten bir seçim kayıtlı.';
+    }
+    if (normalized.contains('findings can only be recorded by an auditor')) {
+      return 'Denetim bulguları yalnızca denetçi tarafından kaydedilebilir.';
+    }
+    if (normalized.contains(
+      'only a site manager can record the assembly decision for a fiscal year',
+    )) {
+      return 'Mali yıl genel kurul kararını yalnızca site yöneticisi kaydedebilir.';
+    }
+    if (normalized.contains(
+      'only a draft or provisional budget can be adopted',
+    )) {
+      return 'Genel kurul kararıyla yalnızca taslak veya geçici bütçe kabul edilebilir.';
+    }
+    if (normalized.contains('must cover the period after the fiscal year')) {
+      return 'Kabul edilen bütçe, karar verilen mali yıldan sonraki dönemi kapsamalı.';
+    }
+    if (normalized.contains(
+      'an approved budget already exists for that year',
+    )) {
+      return 'O yıl için onaylı bir bütçe var; genel kurul kaydı onun yerini alamaz.';
+    }
+    if (normalized.contains('effective month must fall inside')) {
+      return 'Geçerlilik ayı, kabul edilen bütçenin döneminde olmalı.';
+    }
+    if (normalized.contains('has no share in the adopted budget')) {
+      return 'Bir bağımsız bölümün kabul edilen bütçede payı yok; bütçeyi güncelleyin.';
+    }
+    if (normalized.contains('basis of the dues accrued for')) {
+      return 'Tahakkuk etmiş bir aidatın dayanağı belirlenemedi; bütçe kabul edilemiyor.';
+    }
+    if (normalized.contains(
+      'record a release decision for every accountable',
+    )) {
+      return 'Sorumlu her yönetici için ibra sonucunu seçin.';
     }
     if (normalized.contains(
           'only an active incoming site manager can complete the handover',
