@@ -901,7 +901,10 @@ async fn confirming_a_debt_for_an_unowned_flat_names_the_flat() {
         .expect("a site with no billing yet");
     let row = client
         .query_one(
-            "SELECT u.site_id, u.id, CONCAT_WS(' ', b.block_name, 'D:' || u.unit_number)
+            "SELECT u.site_id, u.id, CONCAT_WS(' ',
+                    CASE WHEN LOWER(b.block_name) LIKE '%blok%' THEN b.block_name
+                         ELSE b.block_name || ' Blok' END,
+                    'D:' || u.unit_number)
                FROM units u LEFT JOIN blocks b ON b.id = u.block_id
               WHERE u.deleted_at IS NULL ORDER BY u.id LIMIT 1",
             &[],
