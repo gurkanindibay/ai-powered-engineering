@@ -21,7 +21,7 @@ async fn bearer(state: &AppState, user_id: &str, role: Role, unit_id: Option<&st
     format!("Bearer {token}")
 }
 
-async fn year_fixture() -> AppState {
+pub(crate) async fn year_fixture() -> AppState {
     let state = fixture(DuesPeriodStatus::Closed, "250.00", "50.00").await;
     let now = state.now();
     let mut inner = state.inner.write().await;

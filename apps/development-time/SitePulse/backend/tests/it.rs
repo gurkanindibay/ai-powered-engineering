@@ -324,3 +324,12 @@ mod bulk_tariff_correction_tests;
 mod flat_visibility_tests;
 #[path = "it/remaining_period_refusals_tests.rs"]
 mod remaining_period_refusals_tests;
+
+#[path = "it/journey_turkish_text_tests.rs"]
+mod journey_turkish_text_tests;
+
+#[path = "it/db_journey_guards_tests.rs"]
+mod db_journey_guards_tests;
+
+#[path = "it/journey_moved_out_tests.rs"]
+mod journey_moved_out_tests;

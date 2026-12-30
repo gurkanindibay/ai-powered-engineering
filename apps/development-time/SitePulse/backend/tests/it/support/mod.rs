@@ -67,3 +67,74 @@ pub fn site_today() -> chrono::NaiveDate {
         chrono::Utc::now(),
     )
 }
+
+/// Strict expected failure for a tracked product bug. `outcome` is the check the
+/// fixed product must pass: while it fails the test stays green and names the
+/// issue; once it passes the test fails, so the marker cannot outlive the fix.
+/// An `#[ignore]` would not do: the DB gate runs ignored tests.
+pub fn pending(issue: &str, outcome: Result<(), String>) {
+    match outcome {
+        Err(found) => println!("PENDING {issue}: {found}"),
+        Ok(()) => {
+            panic!("{issue} no longer reproduces: turn this pending check into a plain assertion")
+        }
+    }
+}
+
+/// `Err` naming both values, for [`pending`] and plain assertions alike.
+pub fn same<T: PartialEq + std::fmt::Debug>(what: &str, found: T, wanted: T) -> Result<(), String> {
+    if found == wanted {
+        Ok(())
+    } else {
+        Err(format!("{what}: found {found:?}, wanted {wanted:?}"))
+    }
+}
+
+/// Stored enum codes that must never reach a Turkish reader.
+const RAW_CODES: &[&str] = &[
+    "OWNER",
+    "TENANT",
+    "OPERATIONAL_DUES",
+    "CAPITAL_DUES",
+    "PENDING",
+    "PAID",
+    "PARTIALLY_PAID",
+    "OVERDUE",
+    "CANCELLED",
+    "APPROVED",
+    "REJECTED",
+    "DRAFT",
+    "SITE_MANAGER",
+    "HOME_OWNER",
+    "HOME_RESIDENT",
+    "BANK_TRANSFER",
+    "CREDIT_CARD",
+    "CASH",
+    "COLLECTION",
+    "REVERSAL",
+    "PAYOUT",
+];
+
+/// What is wrong with a Turkish message or document line: a raw enum code, or an
+/// amount written with a decimal point (`1400.00`) instead of a comma.
+/// A day and month without a year (`10.10`) or a dotted time (`14.30`) is read
+/// as a decimal point too; write those with a year or a colon.
+pub fn turkish_defects(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = text
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|word| RAW_CODES.contains(word))
+        .map(|word| format!("raw code {word} in {text:?}"))
+        .collect();
+    // A dot between digits followed by exactly one or two digits is a decimal
+    // point; `1.500` groups thousands and `10.10.2026` is a date.
+    let dotted = text
+        .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .any(|token| {
+            let parts: Vec<&str> = token.trim_matches('.').split('.').collect();
+            parts.len() == 2 && !parts[0].is_empty() && (1..=2).contains(&parts[1].len())
+        });
+    if dotted {
+        found.push(format!("decimal point in {text:?}"));
+    }
+    found
+}

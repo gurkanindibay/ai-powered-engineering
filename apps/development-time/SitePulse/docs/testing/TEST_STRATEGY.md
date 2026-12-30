@@ -174,7 +174,7 @@ Ten rules govern every test, gate and report. Each is enforceable by a gate, a l
 4. **Test each rule at the cheapest layer that can prove it.** Browser tests prove journeys, not arithmetic. *Enforced by review and by the levels table below.*
 5. **One rule, one test case, one precise assertion.** Assert the value, id, variant or status code, not that "something" happened. *Enforced by the lint: no `is_err()`-only, unwrap-only or wait-only tests; at most 3 scenarios claimed per test.*
 6. **Determinism.** Injected clock and config, named starting states, no fixed sleeps, no process-env mutation, no shared mutable data between tests. A page object waits for the app to report a final server answer (such as `resident_dashboard_ready`), never for a widget that also renders as a placeholder. *Enforced by the lint and the flake report.*
-7. **Known defects stay visible.** A known defect is a strict xfail with an open issue id, never a skip or a deleted test. Product gaps keep their scenario `@pending` with the gap named. *Enforced by `xfail_strict = true` and `closed_issue_warnings`.*
+7. **Known defects stay visible.** A known defect is a strict xfail with an open issue id, never a skip or a deleted test: `pytest.mark.xfail` in the browser suite, `pending(issue, …)` in Rust (`backend/tests/it/support/mod.rs`). Product gaps keep their scenario `@pending` with the gap named. *Enforced by `xfail_strict = true`, the helpers failing once their check passes, and `closed_issue_warnings` (browser suite only).*
 8. **Fast feedback first, full proof before merge.** PRs run what can fail because of the change, plus smoke. Master runs everything. Nightly runs the slow and the sampled. *Enforced by the lanes.*
 9. **Measure test strength, not test count.** Changed-lines coverage, mutation score and verified-scenario share are the headline numbers. *Enforced by quality gates and KPIs.*
 10. **Never weaken a gate to go green.** Gates change where, when or how often a test runs, never whether it can fail (AGENTS.md rule 12). *Enforced by review and `test_run_tests_groups.py`.*
@@ -367,6 +367,21 @@ A test level of this strategy: an agent plays a product owner, operator or resid
 | Latest run | [2026-12-24 retest](po-journeys/runs/2026-12-24-5010196d/SUMMARY.md): 45 journeys, UX grade 64/100, execution 85/100, with [ambiguities](po-journeys/runs/2026-12-24-5010196d/AMBIGUITIES.md) reported apart; a [gap run](po-journeys/runs/2026-12-24-5010196d/gaps/SUMMARY.md) covered bank imports, second-person approvals and phone screens |
 
 The runner (`scripts/po_journey_run.py`, charters in `e2e/agentic/journeys/`) supports headless Chromium and a visible Chromium window. The interactive driver pauses at each step so an operator can take over and return control. It does not integrate with the Claude Desktop Browser pane. Runs require Claude CLI access and the E2E Playwright installation. The default run cap is the sum of the selected journey and viewport token budgets. Use `--token-budget` to override it. Operator takeovers do not consume agent action attempts. The design and rollout are in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md). Run `python3 scripts/po_journey_run.py lint` after editing a charter. Its browser reaches only the local Workbench and read-only font downloads from `fonts.gstatic.com`.
+
+### Journey bug-class guards
+
+Journey reruns find the same classes of bug on new screens, and a fix for one screen leaves the class open. These deterministic tests hold each class in the cheapest layer that can prove it. A new finding in one of these classes extends the guard in the same PR as its fix.
+
+| Class | Guard | Layer and gate | Pending on |
+| --- | --- | --- | --- |
+| A flat's debt is the same on the manager dashboard, resident dashboard, both statements and the year-end statement, before and after a state reload | `db_journey_guards_tests` | PostgreSQL, `rust-db-test` | none |
+| Every money movement has its ledger entry: payment, cancelled part-paid charge, later-year cancellation, exit refund (receivable 120, cash and bank 100/102, advances 340) | `db_journey_guards_tests` | PostgreSQL, `rust-db-test` | none |
+| Turkish messages, notes and PDFs use comma decimals and print no stored enum code (`turkish_defects`) | `journey_turkish_text_tests`, `db_journey_guards_tests` | Rust service (`rust-test`) and PostgreSQL | #2179: `OWNER` in the transfer refusal and offset note; #2180: budget status `DRAFT` in the year-end pack |
+| A moved-out resident reaches their debt through the statement and past units, is never told a flat that cannot be read owes nothing, and never sees `D:0` | `journey_moved_out_tests`, `flutter/test/moved_out_resident_journey_test.dart` | Rust HTTP (`rust-test`) and Flutter widget; home figures also in `moved_out_tenant_debt_test.dart` | none |
+
+Not covered yet: the ledger guard does not drive reversals, vendor expense payments or capital disbursements through these journeys, and the text guard does not read receipt or period closing-pack PDFs.
+
+When a tracked bug is fixed, its guard fails with "no longer reproduces": replace `pending` with a plain assertion in the fix PR.
 
 ## Quality signals and gates
 
