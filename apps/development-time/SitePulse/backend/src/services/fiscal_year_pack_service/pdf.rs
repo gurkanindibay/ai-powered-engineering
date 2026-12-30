@@ -2,7 +2,10 @@
 
 use std::collections::HashMap;
 
-use crate::models::{FiscalYearSnapshot, FiscalYearSnapshotStatus};
+use crate::models::{
+    FiscalYearSnapshot, FiscalYearSnapshotStatus, BUDGET_APPROVED, BUDGET_DRAFT, BUDGET_FINAL,
+    BUDGET_INTERIM, BUDGET_REJECTED, BUDGET_SUPERSEDED,
+};
 use crate::services::finance_common::{actor_display_name, local_date, site_name, FinanceResult};
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::{AppState, AppStateInner};
@@ -433,13 +436,29 @@ fn part5_governance_events(inner: &AppStateInner, snapshot: &FiscalYearSnapshot)
     }
 }
 
+/// Turkish label printed in the "Durum" row of part 7, never the raw status code.
+fn budget_status_label(status: &str) -> &'static str {
+    match status.trim().to_ascii_uppercase().as_str() {
+        BUDGET_DRAFT => "Taslak",
+        BUDGET_INTERIM => "Geçici proje (yürürlükte)",
+        BUDGET_APPROVED => "Genel kurul onaylı",
+        BUDGET_FINAL => "Kesinleşti",
+        BUDGET_REJECTED => "Reddedildi",
+        BUDGET_SUPERSEDED => "Yerine yenisi geçti",
+        _ => "Bilinmiyor",
+    }
+}
+
 fn part7_next_year_budget(snapshot: &FiscalYearSnapshot) -> DocSection {
     match &snapshot.next_year_budget {
         Some(budget) => DocSection {
             heading: Some("7. Gelecek yıl işletme projesi".to_string()),
             rows: vec![
                 ("Bütçe yılı".to_string(), budget.fiscal_year.to_string()),
-                ("Durum".to_string(), budget.status.clone()),
+                (
+                    "Durum".to_string(),
+                    budget_status_label(&budget.status).to_string(),
+                ),
                 ("Toplam".to_string(), try_amount(budget.total_annual_amount)),
             ],
             paragraphs: Vec::new(),
@@ -764,5 +783,53 @@ mod tests {
                 "Gelecek yılın işletme projesi hazır olmalı. · Gerekçe: Genel kurul tarihini bekliyoruz.",
             ]
         );
+    }
+
+    #[test]
+    fn budget_status_labels_are_turkish_and_never_raw_codes() {
+        let expected = [
+            (BUDGET_DRAFT, "Taslak"),
+            (BUDGET_INTERIM, "Geçici proje (yürürlükte)"),
+            (BUDGET_APPROVED, "Genel kurul onaylı"),
+            (BUDGET_FINAL, "Kesinleşti"),
+            (BUDGET_REJECTED, "Reddedildi"),
+            (BUDGET_SUPERSEDED, "Yerine yenisi geçti"),
+        ];
+        let mut unique = Vec::with_capacity(expected.len());
+        for (status, turkish) in expected {
+            let label = budget_status_label(status);
+            assert_eq!(label, turkish);
+            assert_ne!(label, status);
+            assert_eq!(
+                budget_status_label(&format!(" {} ", status.to_lowercase())),
+                turkish
+            );
+            unique.push(label);
+
+            let mut snapshot = sample_snapshot();
+            snapshot.next_year_budget = Some(crate::models::YearBudgetDraftSnapshot {
+                budget_id: "b-1".to_string(),
+                fiscal_year: 2027,
+                status: status.to_string(),
+                total_annual_amount: Decimal::new(100000, 2),
+                lines: Vec::new(),
+            });
+            let section = part7_next_year_budget(&snapshot);
+            assert!(
+                section
+                    .rows
+                    .contains(&("Durum".to_string(), turkish.to_string())),
+                "part 7 must print {turkish} for {status}, got {:?}",
+                section.rows
+            );
+        }
+        unique.sort();
+        unique.dedup();
+        assert_eq!(
+            unique.len(),
+            expected.len(),
+            "every status has its own label"
+        );
+        assert_eq!(budget_status_label("UNKNOWN_FUTURE"), "Bilinmiyor");
     }
 }
