@@ -710,10 +710,14 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('exit_advance_payout')));
         await tester.pumpAndSettle();
-        await tester.enterText(
-          find.byKey(const Key('exit_advance_amount')),
-          '25',
+        final amountField = find.byKey(const Key('exit_advance_amount'));
+        expect(
+          tester.widget<TextFormField>(
+            find.descendant(of: amountField, matching: find.byType(TextFormField)),
+          ).controller!.text,
+          '100,00',
         );
+        await tester.enterText(amountField, '25');
         await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
         await tester.pumpAndSettle();
         expect(datedController.attempts, 1);

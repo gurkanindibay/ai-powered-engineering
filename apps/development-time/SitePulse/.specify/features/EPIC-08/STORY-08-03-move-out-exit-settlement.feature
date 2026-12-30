@@ -47,3 +47,10 @@ Feature: Zero-data-loss move-out and exit settlement
     Given one pending exit-advance settlement
     When the manager opens the exit-advance queue
     Then the request is shown with approve and reject actions
+
+  @SC-08-03-07 @layer:flutter @linked @role_manager
+  Scenario: Exit settlement starts with the departing person's advance balance
+    Given the departing person has 100.00 in their advance ledger
+    When the manager chooses an exit payout or transfer
+    Then the amount is prefilled with 100.00 and can be reduced
+    And an amount above the advance balance is rejected

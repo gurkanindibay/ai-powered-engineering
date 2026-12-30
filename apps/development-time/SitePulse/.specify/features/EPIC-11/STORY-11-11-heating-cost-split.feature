@@ -81,3 +81,10 @@ Feature: Heating costs split by meter readings and area
     Given a flat has no floor area
     When the manager types a heating cost split by m²
     Then the flats without an area are named instead of a split
+
+  @SC-11-11-12 @layer:flutter @linked @role_manager
+  Scenario: A manager enters readings for several flats together
+    Given a manager opens a draft heating period
+    When the manager enters readings for several flats in the table
+    Then valid readings are saved together and blank flats are skipped
+    And a reading below the previous index prevents saving

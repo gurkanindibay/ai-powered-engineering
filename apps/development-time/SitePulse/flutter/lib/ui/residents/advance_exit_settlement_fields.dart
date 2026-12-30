@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+
 import '../../testing/test_id.dart';
 
 enum AdvanceExitSettlementChoice { keep, payout, transfer }
@@ -26,6 +27,15 @@ class AdvanceExitSettlementFields extends StatelessWidget {
     required this.onAmountChanged,
   });
 
+  void _choose(AdvanceExitSettlementChoice value) {
+    if (value != AdvanceExitSettlementChoice.keep &&
+        amountController.text.trim().isEmpty) {
+      amountController.text = MoneyFormatter.formatPlain(advanceBalance);
+      onAmountChanged(advanceBalance);
+    }
+    onChoiceChanged(value);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (advanceBalance <= Decimal.zero) return const SizedBox.shrink();
@@ -35,7 +45,9 @@ class AdvanceExitSettlementFields extends StatelessWidget {
       children: [
         Text('Toplam avans bakiyesi: ${formatTry(advanceBalance)}'),
         if (choice != AdvanceExitSettlementChoice.keep)
-          Text('İşlem yapılacak hesap: ${sourceDebtor == 'OWNER' ? 'Malik' : 'Kiracı'}'),
+          Text(
+            'İşlem yapılacak hesap: ${sourceDebtor == 'OWNER' ? 'Malik' : 'Kiracı'}',
+          ),
         testId(
           'exit_advance_keep',
           RadioListTile<AdvanceExitSettlementChoice>(
@@ -43,7 +55,7 @@ class AdvanceExitSettlementFields extends StatelessWidget {
             value: AdvanceExitSettlementChoice.keep,
             groupValue: choice,
             onChanged: (value) {
-              if (value != null) onChoiceChanged(value);
+              if (value != null) _choose(value);
             },
             title: const Text('Avansı mevcut hesapta bırak'),
             dense: true,
@@ -56,12 +68,10 @@ class AdvanceExitSettlementFields extends StatelessWidget {
             value: AdvanceExitSettlementChoice.payout,
             groupValue: choice,
             onChanged: (value) {
-              if (value != null) onChoiceChanged(value);
+              if (value != null) _choose(value);
             },
             title: const Text('Ödeme iadesi talep et'),
-            subtitle: const Text(
-              'İade, onaylandıktan sonra kaydedilir.',
-            ),
+            subtitle: const Text('İade, onaylandıktan sonra kaydedilir.'),
             dense: true,
           ),
         ),
@@ -72,14 +82,12 @@ class AdvanceExitSettlementFields extends StatelessWidget {
             value: AdvanceExitSettlementChoice.transfer,
             groupValue: choice,
             onChanged: (value) {
-              if (value != null) onChoiceChanged(value);
+              if (value != null) _choose(value);
             },
             title: Text(
               'Avansı ${targetDebtor == 'OWNER' ? 'malik' : 'kiracı'} hesabına aktar',
             ),
-            subtitle: const Text(
-              'Aktarım, onaylandıktan sonra yapılır.',
-            ),
+            subtitle: const Text('Aktarım, onaylandıktan sonra yapılır.'),
             dense: true,
           ),
         ),
@@ -95,6 +103,9 @@ class AdvanceExitSettlementFields extends StatelessWidget {
               decoration: const InputDecoration(
                 labelText: 'İade/aktarım tutarı (₺)',
               ),
+              extraValidator: (amount) => amount > advanceBalance
+                  ? 'Tutar avans bakiyesini aşamaz'
+                  : null,
               onAmountChanged: onAmountChanged,
             ),
           ),

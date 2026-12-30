@@ -17,7 +17,11 @@ import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
 import '../../components/tr_formats.dart';
+
+import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
+
 import 'finance_workflow.dart';
+import 'heat_readings_page.dart';
 
 String _unitName(FinanceRecord unit) => unit.text('block_name').isEmpty
     ? unit.text('label')
@@ -503,12 +507,15 @@ Future<void> _showHeatPeriod(
       for (final share in shares)
         if (share['reading_missing'] == true) share.text('unit_label'),
     ];
-    final ownerlessUnitIds = (detail['ownerless_unit_ids'] as List?)
+    final ownerlessUnitIds =
+        (detail['ownerless_unit_ids'] as List?)
             ?.map((e) => e.toString())
             .where((id) => id.isNotEmpty)
             .toList() ??
         const <String>[];
-    final warning = detail['warning'] == null ? '' : detail.text('warning').trim();
+    final warning = detail['warning'] == null
+        ? ''
+        : detail.text('warning').trim();
     final approvalBlocked =
         unread.isNotEmpty || ownerlessUnitIds.isNotEmpty || warning.isNotEmpty;
     return Column(
@@ -530,7 +537,9 @@ Future<void> _showHeatPeriod(
                   : PresubmitStrings.heatPreviewIssueTitle,
               message: warning,
               action:
-                  draft && ownerlessUnitIds.isNotEmpty && onOpenResidents != null
+                  draft &&
+                      ownerlessUnitIds.isNotEmpty &&
+                      onOpenResidents != null
                   ? SpTonalButton(
                       id: 'finance_ops_heat_open_residents',
                       label: PresubmitStrings.heatGoToUnitForOwner,
@@ -548,6 +557,23 @@ Future<void> _showHeatPeriod(
           const SizedBox(height: 8),
         ],
         financeActions([
+          if (draft && units.isNotEmpty)
+            financeAction(
+              'finance_ops_heat_readings_table',
+              'Sayaç okumalarını tabloda gir',
+              () async {
+                final saved = await AppFullscreenPage.push<bool>(
+                  context: context,
+                  builder: (_) => HeatReadingsPage(
+                    units: unitField(units).options,
+                    save: (readings) => repo.recordHeatReadings(period.id, {
+                      'readings': readings,
+                    }),
+                  ),
+                );
+                if (saved == true && context.mounted) reload();
+              },
+            ),
           if (draft && units.isNotEmpty)
             financeAction(
               'finance_ops_heat_reading',
