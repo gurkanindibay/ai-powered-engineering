@@ -126,5 +126,4 @@ async fn a_refused_advance_transfer_names_the_account_in_turkish() {
         .expect_err("more advance than the flat holds");
     assert!(error.to_string().contains("Kat maliki"));
     assert!(turkish_defects(&error.to_string()).is_empty());
-
 }
