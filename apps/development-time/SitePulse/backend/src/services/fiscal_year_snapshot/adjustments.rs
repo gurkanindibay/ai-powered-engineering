@@ -57,7 +57,7 @@ fn is_partial(correction: &AccrualCorrection) -> bool {
 
 /// `due` as it stood on `end`: a cancellation decided later is not yet in
 /// effect, so the debt still counts, with what was paid on it (#2165).
-pub(super) fn as_of<'a>(
+pub(crate) fn as_of<'a>(
     inner: &AppStateInner,
     site_id: &str,
     due: &'a DuesLiability,

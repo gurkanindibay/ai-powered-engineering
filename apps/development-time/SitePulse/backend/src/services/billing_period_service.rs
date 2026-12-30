@@ -531,7 +531,14 @@ pub(crate) fn summary_for(
     }
     let key = BillingPeriod::parse(&period.period_name)
         .map_err(|_| invalid("The billing period does not have a valid month key"))?;
-    summary_for_live(inner, site_id, &period.id, key, period.status)
+    summary_for_at(
+        inner,
+        site_id,
+        &period.id,
+        key,
+        period.status,
+        Some(key.last_day()),
+    )
 }
 
 /// The figures computed from today's liabilities and corrections, ignoring any snapshot.
@@ -542,15 +549,37 @@ fn summary_for_live(
     key: BillingPeriod,
     status: DuesPeriodStatus,
 ) -> FinanceResult<DuesPeriodSummary> {
+    summary_for_at(inner, site_id, period_id, key, status, None)
+}
+
+/// Closing figures use the month-end view of cancellations and corrections.
+fn summary_for_at(
+    inner: &AppStateInner,
+    site_id: &str,
+    period_id: &str,
+    key: BillingPeriod,
+    status: DuesPeriodStatus,
+    end: Option<chrono::NaiveDate>,
+) -> FinanceResult<DuesPeriodSummary> {
     let mut by_unit = std::collections::BTreeMap::<String, DuesPeriodUnitSnapshot>::new();
     let mut corrections = rust_decimal::Decimal::ZERO;
-    for due in inner.dues.iter().filter(|due| {
-        inner.units.iter().any(|unit| {
-            crate::auth::same_id(&unit.id, &due.unit_id)
-                && crate::auth::same_id(&unit.site_id, site_id)
-        }) && BillingPeriod::parse(&due.period).ok() == Some(key)
-            && due.status != crate::models::DebtStatus::Cancelled
-    }) {
+    for due in inner
+        .dues
+        .iter()
+        .map(|due| match end {
+            Some(end) => {
+                crate::services::fiscal_year_snapshot::adjustments::as_of(inner, site_id, due, end)
+            }
+            None => std::borrow::Cow::Borrowed(due),
+        })
+        .filter(|due| {
+            inner.units.iter().any(|unit| {
+                crate::auth::same_id(&unit.id, &due.unit_id)
+                    && crate::auth::same_id(&unit.site_id, site_id)
+            }) && BillingPeriod::parse(&due.period).ok() == Some(key)
+                && due.status != crate::models::DebtStatus::Cancelled
+        })
+    {
         let row = by_unit
             .entry(due.unit_id.clone())
             .or_insert_with(|| DuesPeriodUnitSnapshot {
@@ -569,6 +598,12 @@ fn summary_for_live(
     }
     for correction in inner.finance.corrections.iter().filter(|correction| {
         correction.status == crate::models::REQUEST_APPROVED
+            && crate::auth::same_id(&correction.site_id, site_id)
+            && end.is_none_or(|end| {
+                correction.decided_at.is_none_or(|at| {
+                    crate::services::finance_common::local_date(inner, site_id, at) <= end
+                })
+            })
             && BillingPeriod::parse(&correction.period).ok() == Some(key)
             && inner.dues.iter().any(|due| {
                 crate::auth::same_id(&due.id, &correction.due_id)

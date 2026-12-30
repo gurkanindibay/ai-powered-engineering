@@ -2669,3 +2669,103 @@ async fn when_a_cancelled_december_liability_is_retained_then_journal_dates_and_
         Some(d("100.00"))
     );
 }
+
+// covers: SC-07-20-23
+#[tokio::test]
+async fn resident_and_staff_classify_entered_opening_fee_as_opening_balance() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut due = liability("opening-due", "500.00", "0.00");
+        due.period = "2025-12".to_string();
+        due.due_date = date(2025, 12, 15);
+        due.delay_penalty = d("35.00");
+        due.penalty_accrued_through = Some(date(2026, 1, 10));
+        due.liable_person_id = Some(777);
+        due.status = DebtStatus::Paid;
+        due.paid_principal = d("500.00");
+        due.paid_penalty = d("35.00");
+        due.total_amount = Decimal::ZERO;
+        inner.dues.clear();
+        inner.dues.push(due);
+        let mut receipt = test_receipt(
+            1,
+            Some(777),
+            DebtorType::Owner,
+            "2026-01-10T12:00:00Z",
+            Decimal::ZERO,
+        );
+        receipt.total_amount = d("535.00");
+        receipt.allocated_principal = d("500.00");
+        receipt.allocated_penalty = d("35.00");
+        receipt.allocation_breakdown = vec![serde_json::from_value(serde_json::json!({
+            "due_id": "opening-due", "period": "2025-12",
+            "expense_type": ExpenseType::OperationalDues,
+            "principal_paid": "500.00", "penalty_paid": "35.00", "total_paid": "535.00"
+        }))
+        .unwrap()];
+        inner.payment_receipts.push(receipt);
+        inner.openings.push(SiteOpening {
+            site_id: SITE.to_string(),
+            opening_date: date(2026, 1, 1),
+            status: OpeningStatus::Confirmed,
+            cash: Decimal::ZERO,
+            bank: Decimal::ZERO,
+            reserve: Decimal::ZERO,
+            vendor_payables: Decimal::ZERO,
+            lines: vec![OpeningLine {
+                unit_id: UNIT.to_string(),
+                debtor_type: DebtorType::Owner,
+                liable_person_id: Some(777),
+                kind: OpeningLineKind::Debt,
+                period_key: Some("2025-12".to_string()),
+                due_date: Some(date(2025, 12, 15)),
+                principal: d("500.00"),
+                late_fee: d("25.00"),
+                note: None,
+                due_id: Some("opening-due".to_string()),
+                line_id: None,
+            }],
+            confirmed_by: None,
+            confirmed_at: None,
+            corrections: Vec::new(),
+        });
+        inner.finance.late_fee_accruals.push(LateFeeAccrual {
+            id: 1,
+            site_id: SITE.to_string(),
+            due_id: "opening-due".to_string(),
+            accrual_date: date(2026, 1, 10),
+            booked_on: None,
+            outstanding_principal: d("500.00"),
+            segment_start: date(2026, 1, 1),
+            segment_base: Decimal::ZERO,
+            cumulative_fee: d("35.00"),
+            daily_amount: d("10.00"),
+        });
+    }
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &request,
+            "close-opening-fee",
+        )
+        .await
+        .unwrap();
+    let staff = unit_row(&snapshot);
+    let person = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 777)
+        .unwrap();
+    assert_eq!(
+        (staff.opening_balance, staff.late_fees),
+        (d("525.00"), d("10.00"))
+    );
+    assert_eq!(
+        (person.opening_balance, person.late_fees),
+        (staff.opening_balance, staff.late_fees)
+    );
+    assert_eq!(person.closing_balance, staff.closing_balance);
+}

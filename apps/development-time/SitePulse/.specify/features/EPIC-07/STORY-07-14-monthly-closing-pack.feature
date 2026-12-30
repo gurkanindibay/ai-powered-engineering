@@ -112,3 +112,9 @@ Feature: Monthly closing pack
     And the uncharged flat reads "Tahakkuk yok"
     And the finding shows its reporter, date and state without any e-mail address
     And the trial balance rows carry account names and a reconciliation to the open amount
+
+  @SC-07-14-15 @layer:backend @linked
+  Scenario: A month pack retains a debt cancelled after month end
+    Given a December debt with a payment and a January cancellation decision
+    When December is closed
+    Then its pack includes the charge and payment without the January correction

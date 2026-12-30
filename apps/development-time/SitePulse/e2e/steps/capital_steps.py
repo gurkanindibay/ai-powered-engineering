@@ -1,6 +1,7 @@
 """Steps for EPIC-10 (capital expenditure and fixture dues), .specify/features/EPIC-10."""
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
@@ -161,6 +162,16 @@ def record_disbursement(page, milestone: str, amount: Decimal, recipient: str) -
     fill(page, "input_disbursement_recipient", recipient)
     fill(page, "input_disbursement_iban", CONTRACTOR_IBAN)
     by_id(page, "btn_submit_disbursement").click()
+
+
+@when(_parse('the manager attempts disbursement "{milestone}" of {amount:Money} to "{recipient}"'))
+def attempt_disbursement(page, milestone: str, amount: Decimal, recipient: str) -> None:
+    with page.expect_response(
+        lambda response: response.request.method == "POST"
+        and re.search(r"/api/v1/capital-projects/\d+/disbursements$", response.url)
+    ) as response:
+        record_disbursement(page, milestone, amount, recipient)
+    assert response.value.status == 409
 
 
 @then("the disbursement dialog closes")

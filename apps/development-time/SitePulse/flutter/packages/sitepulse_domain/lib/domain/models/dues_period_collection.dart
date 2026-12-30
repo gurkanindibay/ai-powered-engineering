@@ -6,6 +6,9 @@ class DuesPeriodCollection {
   final Decimal collectedByClose;
   final Decimal collectedAfterClose;
   final Decimal lateFeesAfterClose;
+  final Decimal? _chargedLateFeesAfterClose;
+  Decimal get chargedLateFeesAfterClose =>
+      _chargedLateFeesAfterClose ?? Decimal.zero;
   final Decimal correctionsAfterClose;
   final Decimal currentOutstanding;
   final int unitsOwing;
@@ -19,6 +22,7 @@ class DuesPeriodCollection {
     required this.collectedByClose,
     required this.collectedAfterClose,
     required this.lateFeesAfterClose,
+    Decimal? chargedLateFeesAfterClose,
     required this.correctionsAfterClose,
     required this.currentOutstanding,
     required this.unitsOwing,
@@ -28,7 +32,7 @@ class DuesPeriodCollection {
     this.finding,
     this.latestReview,
     this.perUnit = const [],
-  });
+  }) : _chargedLateFeesAfterClose = chargedLateFeesAfterClose;
 
   final List<PeriodUnitCollection> perUnit;
 
@@ -52,6 +56,10 @@ class DuesPeriodCollection {
         collectedByClose: readDecimal(json, 'collected_by_close'),
         collectedAfterClose: readDecimal(json, 'collected_after_close'),
         lateFeesAfterClose: readDecimal(json, 'late_fees_after_close'),
+        chargedLateFeesAfterClose: readDecimal(
+          json,
+          'charged_late_fees_after_close',
+        ),
         correctionsAfterClose: readDecimal(json, 'corrections_after_close'),
         currentOutstanding: readDecimal(json, 'current_outstanding'),
         unitsOwing: (json['units_owing'] as num?)?.toInt() ?? 0,

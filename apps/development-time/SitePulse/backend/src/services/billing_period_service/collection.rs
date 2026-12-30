@@ -176,6 +176,24 @@ pub(super) fn collection_for(
     };
     Ok(DuesPeriodCollection {
         accrued_late_fees,
+        charged_late_fees_after_close: if snapshot.is_some() {
+            let current_fees: Decimal = inner
+                .dues
+                .iter()
+                .filter(|due| {
+                    due.status != crate::models::DebtStatus::Cancelled
+                        && BillingPeriod::parse(&due.period).ok() == Some(key)
+                        && inner.units.iter().any(|unit| {
+                            crate::auth::same_id(&unit.id, &due.unit_id)
+                                && crate::auth::same_id(&unit.site_id, site_id)
+                        })
+                })
+                .map(|due| due.delay_penalty)
+                .sum();
+            current_fees - accrued_late_fees
+        } else {
+            Decimal::ZERO
+        },
         uncharged_units,
         finding,
         latest_review,

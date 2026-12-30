@@ -143,3 +143,11 @@ Feature: Year-end pack PDF and final per-unit year statements
     When the year is closed
     Then the unit row and the resident's line show the original charge taken off once
     And the year reports only the written-off amount as income and expense, and no receivable
+
+  @SC-07-20-23 @layer:backend @linked
+  Scenario: Staff and resident statements include the entered fee in opening balance
+    Given an opening debt with an entered late fee
+    And a further late fee booked during the year
+    When the year is closed
+    Then the staff and resident lines include the entered fee in opening balance
+    And both show only the further fee as a late fee for the year

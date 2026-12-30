@@ -28,3 +28,10 @@ Feature: One late-fee figure across dashboard, statement and ledger
     Given the stored late fee of a liability differs from its evaluation for today
     When the late-fee reconciliation check runs
     Then it reports the site and the liability that differ
+
+  @SC-07-13-05 @layer:backend @linked
+  Scenario: The closed month explains newly charged unpaid late fees
+    Given a closed month with an unpaid debt
+    When a late fee is charged after close
+    Then the current outstanding and the net charged late fee reflect the charge
+    And the collected late fee remains zero

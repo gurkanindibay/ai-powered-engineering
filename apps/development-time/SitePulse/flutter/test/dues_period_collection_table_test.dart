@@ -50,6 +50,7 @@ class _TableController extends DashboardController {
       'collected_by_close': '14000.00',
       'collected_after_close': '1400.00',
       'late_fees_after_close': '242.67',
+      'charged_late_fees_after_close': '300.25',
       'corrections_after_close': '0',
       'current_outstanding': '1642.67',
       'units_owing': 1,
@@ -67,6 +68,7 @@ void main() {
       'collected_by_close': '14000.00',
       'collected_after_close': '1400.00',
       'late_fees_after_close': '242.67',
+      'charged_late_fees_after_close': '300.25',
       'corrections_after_close': '12.50',
       'current_outstanding': '1642.67',
       'units_owing': 2,
@@ -75,6 +77,7 @@ void main() {
 
     expect(figures.collectedAfterClose, Decimal.parse('1400.00'));
     expect(figures.lateFeesAfterClose, Decimal.parse('242.67'));
+    expect(figures.chargedLateFeesAfterClose, Decimal.parse('300.25'));
     expect(figures.correctionsAfterClose, Decimal.parse('12.50'));
     expect(figures.currentOutstanding, Decimal.parse('1642.67'));
     expect(figures.unitsOwing, 2);
@@ -108,7 +111,7 @@ void main() {
     expect(find.text('Bugün açık'), findsNWidgets(2));
     expect(find.text('%91,7'), findsNWidgets(2));
     expect(find.byKey(const Key('period_units_owing_p1')), findsOneWidget);
-    expect(find.text('Gecikme bedeli: ₺242,67'), findsNWidgets(2));
+    expect(find.text('Tahsil edilen gecikme bedeli: ₺242,67'), findsNWidgets(2));
     expect(controller.requestedPeriodIds, ['p1', 'p2']);
 
     collectionUpdates.notifyListeners();
