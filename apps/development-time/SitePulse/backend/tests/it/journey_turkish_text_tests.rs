@@ -85,14 +85,13 @@ async fn the_year_end_pack_and_unit_year_statement_read_in_turkish() {
     let pack = year_end_pack(&state, SITE, 2026, None)
         .await
         .expect("year-end pack");
-    // Part 7 prints the next budget's stored status. Found by this guard; not one
-    // of #2172-#2179, so it is parked on the rerun tracker.
+    // Part 7 prints the next budget's stored status.
     let (status_code, rest): (Vec<_>, Vec<_>) = defects_of(&pack.document)
         .into_iter()
         .partition(|defect| defect == "raw code DRAFT in \"DRAFT\"");
     assert_eq!(rest, Vec::<String>::new(), "year-end pack");
     pending(
-        "#2180",
+        "#2203",
         same("budget status printed as a code", status_code.len(), 0),
     );
     let unit = unit_year_statement_pdf(&state, SITE, 2026, UNIT)
