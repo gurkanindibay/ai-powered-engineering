@@ -277,6 +277,15 @@ async fn when_tenant_surplus_is_transferred_to_owner_capital_then_the_tenant_adv
         inner.dues.iter().find(|x| x.id == "cap-1").unwrap().status,
         DebtStatus::Paid
     );
+    let entry = inner
+        .payment_entries
+        .iter()
+        .find(|entry| entry.receipt_number.as_deref() == Some(resp.receipt_number.as_str()))
+        .unwrap();
+    assert_eq!(
+        entry.description.as_deref(),
+        Some("Avans bakiyesinden borca virman yapıldı (Kiracı -> Kat maliki)")
+    );
     let receipt = inner
         .payment_receipts
         .iter()

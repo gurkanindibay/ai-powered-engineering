@@ -299,7 +299,8 @@ class AppStrings {
   static const auditorReviewIntervalSemiAnnual = '6 ayda bir';
   static const auditorReviewIntervalAnnual = 'Yılda bir';
   static const retry = 'Tekrar Dene';
-  static const reconciliationPreviewLoading = 'Borçlu ataması doğrulanıyor…';
+  static const reconciliationPreviewLoading =
+      'Borçlu ataması doğrulanıyor…';
   static const reconciliationPreviewFailedTitle =
       'Borçlu ataması doğrulanamadı';
   static const reconciliationPreviewFailedMessage =
