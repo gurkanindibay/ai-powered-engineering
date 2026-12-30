@@ -4,6 +4,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 
 import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
@@ -49,6 +50,18 @@ class TenantApprovalPage extends StatefulWidget {
 class _TenantApprovalPageState extends State<TenantApprovalPage> {
   late DateTime _moveIn = widget.serverToday ?? DateTime.now();
 
+  bool get _isCurrentTenant {
+    final unit = widget.unit;
+    if (unit == null || !unit.isTenantOccupied || unit.tenantPersonId == null) {
+      return false;
+    }
+    final name = foldTurkish(unit.tenantFullName?.trim() ?? '');
+    final email = unit.tenantEmail?.trim().toLowerCase() ?? '';
+    return name.isNotEmpty &&
+        name == foldTurkish(widget.request.fullName.trim()) &&
+        (email.isEmpty || email == widget.request.email.trim().toLowerCase());
+  }
+
   String get _before {
     final unit = widget.unit;
     if (unit == null) return 'Dairenin kayıtlı durumu alınamadı.';
@@ -65,6 +78,10 @@ class _TenantApprovalPageState extends State<TenantApprovalPage> {
 
   String get _after {
     if (widget.unit?.isTenantOccupied ?? false) {
+      if (_isCurrentTenant) {
+        return 'Mevcut kiracı kaydı korunur. Başvuru bu kişiye bağlanır ve '
+            'giriş hesabı oluşturulur. Oturma ve aidat kayıtları değişmez.';
+      }
       return 'Dairede kayıtlı bir kiracı var; onay reddedilir. Önce daire '
           'kartından "Kiracı Değişikliği" veya tahliye işlemini yapın.';
     }
@@ -92,8 +109,8 @@ class _TenantApprovalPageState extends State<TenantApprovalPage> {
           TenantApprovalPage.confirmId,
           ElevatedButton(
             key: const Key(TenantApprovalPage.confirmId),
-            // A flat with a tenant refuses the approval, as the card explains.
-            onPressed: (widget.unit?.isTenantOccupied ?? false)
+            onPressed:
+                (widget.unit?.isTenantOccupied ?? false) && !_isCurrentTenant
                 ? null
                 : () => Navigator.pop(context, _moveIn),
             child: const Text('Onayla'),

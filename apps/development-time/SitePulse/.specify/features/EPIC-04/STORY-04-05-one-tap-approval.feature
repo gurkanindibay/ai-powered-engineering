@@ -48,3 +48,12 @@ Feature: One-tap approval and resident credential provisioning
     When the manager taps the approval button
     Then the current and the new occupancy are shown with a move-in date
     And nothing is approved until the manager confirms
+
+  @SC-04-05-07 @layer:backend @linked @edge
+  Scenario: A recorded tenant receives a login through a matching application
+    Given a manager recorded a tenant without an email or login
+    And the tenant submits an application with the same name for that flat
+    When the manager approves the application
+    Then the login belongs to the existing tenant person
+    And the occupancy and ownership records remain unchanged
+    And the tenant can sign in with the temporary password

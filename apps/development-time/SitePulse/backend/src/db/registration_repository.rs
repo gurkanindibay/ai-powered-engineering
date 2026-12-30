@@ -365,7 +365,7 @@ pub async fn approve_registration_in_db(
     } else {
         None
     };
-    let matched_id = match matching_card {
+    let mut matched_id = match matching_card {
         Some(card) => {
             let existing_name: String = card.get(1);
             if crate::domain::fold_turkish(existing_name.trim())
@@ -377,6 +377,34 @@ pub async fn approve_registration_in_db(
         }
         None => None,
     };
+    // The manager may have recorded the tenant without an email. In that
+    // case the application can activate that same person, provided the
+    // current tenant's name matches and no different email is overwritten.
+    if resident && person_id.is_none() && matched_id.is_none() {
+        let snapshot =
+            super::occupancy_repository::lock_unit_snapshot(&tx, site, unit_id, dates.today)
+                .await
+                .map_err(|_| RegistrationDbError::Unavailable)?;
+        if let Some(session) = snapshot.session.filter(|session| {
+            session.role == crate::domain::unit_state::SessionRole::Tenant
+                && crate::domain::fold_turkish(session.full_name.trim())
+                    == crate::domain::fold_turkish(name.trim())
+        }) {
+            let card = tx.query_opt(
+                "SELECT id FROM persons WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL AND merged_into_person_id IS NULL AND (email IS NULL OR trim(email)='') FOR UPDATE",
+                &[&session.person_id, &site],
+            ).await.map_err(|_| RegistrationDbError::Unavailable)?;
+            if card.is_some() {
+                tx.execute(
+                    "UPDATE persons SET email=$1, version=version+1 WHERE id=$2 AND site_id=$3",
+                    &[&email, &session.person_id, &site],
+                )
+                .await
+                .map_err(|_| RegistrationDbError::Unavailable)?;
+                matched_id = Some(session.person_id);
+            }
+        }
+    }
     let person = if let Some(chosen) = person_id.or(matched_id) {
         let card = tx
             .query_opt(
