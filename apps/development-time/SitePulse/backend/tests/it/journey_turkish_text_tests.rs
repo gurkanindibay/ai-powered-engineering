@@ -58,6 +58,8 @@ fn the_detector_tells_codes_and_decimal_points_from_turkish_text() {
         assert_eq!(turkish_defects(clean), Vec::<String>::new());
     }
     assert_eq!(turkish_defects("OWNER avansı").len(), 1);
+    // Documented limit: a year-less date looks like a decimal amount.
+    assert_eq!(turkish_defects("10.10 vadeli").len(), 1);
     assert_eq!(turkish_defects("Tutar: ₺1400.00").len(), 1);
 }
 

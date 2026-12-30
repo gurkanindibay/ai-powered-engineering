@@ -117,6 +117,8 @@ const RAW_CODES: &[&str] = &[
 
 /// What is wrong with a Turkish message or document line: a raw enum code, or an
 /// amount written with a decimal point (`1400.00`) instead of a comma.
+/// A day and month without a year (`10.10`) or a dotted time (`14.30`) is read
+/// as a decimal point too; write those with a year or a colon.
 pub fn turkish_defects(text: &str) -> Vec<String> {
     let mut found: Vec<String> = text
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))

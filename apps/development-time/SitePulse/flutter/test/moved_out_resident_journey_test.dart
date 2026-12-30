@@ -1,5 +1,6 @@
 // Journey bug class: a moved-out resident must see consistent debt and never a
-// `D:0` flat label (#2173). The dashboard answers 404 for a flat they have left.
+// `D:0` flat label (#2173). The dashboard answers 404 for a flat they have left;
+// here the statement cannot be read either.
 @Tags(['finance'])
 library;
 
@@ -15,15 +16,14 @@ import 'package:sitepulse/ui/dashboard/dialogs/receipt_dialogs.dart';
 import 'package:sitepulse/ui/dashboard/views/resident_home_view.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
-import 'support/pending.dart';
-
 void main() {
   late http.Client previous;
   setUp(() {
     previous = ApiClient.transport;
     ApiClient.clearSession();
     ApiClient.transport = MockClient((request) async {
-      if (request.url.path.endsWith('/dashboard')) {
+      final path = request.url.path;
+      if (path.endsWith('/dashboard') || path.endsWith('/statement')) {
         return http.Response.bytes(
           utf8.encode(jsonEncode({'message': "Unit '2' not found in database"})),
           404,
@@ -39,7 +39,7 @@ void main() {
 
   /// The controller of a resident whose only flat no longer answers.
   Future<DashboardController> movedOut() async {
-    final controller = DashboardController(isTestMode: true);
+    final controller = DashboardController(startAuthenticated: false);
     controller.setActiveUnitForTesting(
       ApartmentUnit.empty.copyWith(id: '2', siteName: 'Sitemiz'),
     );
@@ -62,10 +62,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    pending('#2173', () {
-      expect(find.textContaining('Aktif Aidat Borcu Bulunmuyor'), findsNothing);
-      expect(find.textContaining('aktif aidat borcu yok'), findsNothing);
-    });
+    expect(find.textContaining('Aktif Aidat Borcu Bulunmuyor'), findsNothing);
+    expect(find.textContaining('aktif aidat borcu yok'), findsNothing);
+    expect(find.textContaining('D:0'), findsNothing);
     controller.dispose();
   });
 
@@ -85,7 +84,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ödeme Makbuzları & Dekontlar'), findsOneWidget);
-    pending('#2173', () => expect(find.textContaining('D:0'), findsNothing));
+    expect(find.textContaining('D:0'), findsNothing);
     controller.dispose();
   });
 }

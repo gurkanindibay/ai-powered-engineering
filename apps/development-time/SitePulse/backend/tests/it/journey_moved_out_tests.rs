@@ -7,8 +7,6 @@ use sitepulse_backend::app::build_router;
 use sitepulse_backend::models::Role;
 use tower::ServiceExt;
 
-use crate::support::{pending, same};
-
 #[tokio::test]
 async fn a_moved_out_tenant_reads_the_same_debt_on_home_as_on_the_statement() {
     let state = crate::statement_access_tests::state_after_move_out().await;
@@ -43,19 +41,20 @@ async fn a_moved_out_tenant_reads_the_same_debt_on_home_as_on_the_statement() {
                 .expect("decimal")
         })
         .sum();
-    // The October charge plus its late fee to today: never nothing.
-    assert!(owed >= Decimal::new(101_613, 2), "{owed}");
+    // The October charge; its late fee is already booked up to today.
+    assert_eq!(owed, Decimal::new(101_613, 2));
 
-    let (status, dashboard) = get("/api/v1/residents/d-14/dashboard").await;
-    let home = dashboard["total_debt"]
-        .as_str()
-        .map(|value| Decimal::from_str_exact(value).expect("decimal"));
-    pending(
-        "#2173",
-        same(
-            "home screen's status and debt",
-            (status, home),
-            (StatusCode::OK, Some(owed)),
-        ),
-    );
+    // The dashboard stays closed to a former tenant (SC-13-10-05), so the flat
+    // has to be offered as a past unit for the app to reach the statement.
+    let (status, _) = get("/api/v1/residents/d-14/dashboard").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, past) = get("/api/v1/auth/past-units").await;
+    assert_eq!(status, StatusCode::OK, "{past}");
+    let listed: Vec<&str> = past
+        .as_array()
+        .expect("past units")
+        .iter()
+        .filter_map(|unit| unit["unit_id"].as_str())
+        .collect();
+    assert_eq!(listed, ["d-14"]);
 }

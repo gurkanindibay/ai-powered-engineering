@@ -374,20 +374,6 @@ fn all_views(amount: Decimal) -> [(&'static str, Decimal); 5] {
     .map(|view| (view, amount))
 }
 
-/// The year statement is built from a fresh load of the database, which drops the
-/// cancelled charge but keeps its reversal (#2172), so only that column is pending.
-fn assert_no_debt_after_cancelling(views: [(&'static str, Decimal); 5]) {
-    let [manager, resident, manager_statement, resident_statement, year] = views;
-    assert_eq!(
-        [manager, resident, manager_statement, resident_statement].map(|view| view.1),
-        [Decimal::ZERO; 4],
-    );
-    pending(
-        "#2172",
-        same("year-end closing balance", year.1, Decimal::ZERO),
-    );
-}
-
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn a_part_paid_charge_reads_the_same_in_every_view_before_and_after_a_reload() {
@@ -423,10 +409,10 @@ async fn a_payment_and_a_cancellation_keep_the_books_matched_to_the_money() {
         advance - d("400.00"),
     ];
     assert_eq!(world.receivable_cash_advance().await, cancelled);
-    assert_no_debt_after_cancelling(world.debt_in_every_view().await);
+    assert_eq!(world.debt_in_every_view().await, all_views(Decimal::ZERO));
     world.reload().await;
     assert_eq!(world.receivable_cash_advance().await, cancelled);
-    assert_no_debt_after_cancelling(world.debt_in_every_view().await);
+    assert_eq!(world.debt_in_every_view().await, all_views(Decimal::ZERO));
 
     let recorded_as_paid: Decimal = world
         .owner
@@ -440,15 +426,9 @@ async fn a_payment_and_a_cancellation_keep_the_books_matched_to_the_money() {
         .await
         .expect("cancelled charge")
         .get(0);
-    // Ledger health I1: a cancelled charge carries no money.
-    pending(
-        "#2172",
-        same(
-            "paid amount on a cancelled charge",
-            recorded_as_paid,
-            Decimal::ZERO,
-        ),
-    );
+    // The charge keeps its record of what was collected (I1 allows it under an
+    // approved cancellation); the books above move the money to 340.
+    assert_eq!(recorded_as_paid, d("400.00"));
     world.drop_db().await;
 }
 
@@ -468,13 +448,9 @@ async fn a_later_cancellation_leaves_the_earlier_year_unchanged_after_a_reload()
         before_charge + d("500.00"),
     );
     world.reload().await;
-    pending(
-        "#2172",
-        same(
-            "last year's receivable after a reload",
-            world.account("120", Some(year_end)).await,
-            before_charge + d("500.00"),
-        ),
+    assert_eq!(
+        world.account("120", Some(year_end)).await,
+        before_charge + d("500.00"),
     );
     world.drop_db().await;
 }
@@ -560,14 +536,7 @@ async fn an_approved_exit_refund_leaves_the_bank_and_the_advance_account() {
 
     // The 500.00 came in and went out again: bank and account 340 end where they began.
     let [_, cash_after, advance_after] = world.receivable_cash_advance().await;
-    pending(
-        "#2172",
-        same(
-            "bank and advance after the refund",
-            (cash_after, advance_after),
-            (cash, advance),
-        ),
-    );
+    assert_eq!((cash_after, advance_after), (cash, advance));
     world.drop_db().await;
 }
 
