@@ -653,6 +653,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               onTap: () => setState(() => _activeSegment = 3),
               borderRadius: BorderRadius.circular(12),
               child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 10,

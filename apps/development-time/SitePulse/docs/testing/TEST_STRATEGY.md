@@ -1,5 +1,7 @@
 # SitePulse Test Strategy and Report (single source)
 
+Compact page-header widget tests cover inline action callbacks in both themes at 2× text scale and phone and desktop widths.
+
 Year-end PDF section tests verify Turkish budget and governance labels while
 preserving custom descriptions. Flutter session security tests verify localized
 HTTP 429 sign-in feedback for empty and JSON responses. These cover SC-07-20-24

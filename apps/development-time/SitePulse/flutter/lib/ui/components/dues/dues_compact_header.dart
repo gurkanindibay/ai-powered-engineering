@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 
 import '../../../testing/test_id.dart';
 
@@ -20,14 +21,11 @@ class DuesCompactHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(
-        'Aidat ve Tahsilat Yönetimi',
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      subtitle: siteName.isEmpty ? null : Text(siteName),
-      trailing: Row(
+    return SpPageHeader(
+      title: 'Aidat ve Tahsilat Yönetimi',
+      icon: Icons.account_balance_wallet_outlined,
+      subtitle: siteName,
+      compactTrailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           testId(
@@ -54,7 +52,10 @@ class DuesCompactHeader extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             'Tahakkuk',
-                            style: Theme.of(context).textTheme.labelSmall,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: onAccrue == null ? null : Colors.white,
+                                ),
                           ),
                         ),
                       ),

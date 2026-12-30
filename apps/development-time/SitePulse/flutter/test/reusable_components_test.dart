@@ -136,6 +136,25 @@ void main() {
         expect(calls, 1);
       });
 
+      testWidgets('compact page header keeps its action usable at $width in ${theme.brightness}', (tester) async {
+        tester.view.physicalSize = Size(width, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        var calls = 0;
+        await _pump(tester, SpPageHeader(
+          title: 'Dues management',
+          subtitle: 'Site',
+          icon: Icons.people_outline,
+          compactTrailing: IconButton(onPressed: () => calls++, icon: const Icon(Icons.more_horiz)),
+        ), theme: theme, textScale: 2);
+        expect(find.text('Dues management'), findsOneWidget);
+        expect(find.text('Site'), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.more_horiz));
+        expect(calls, 1);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('person components remain usable at $width and 2x text in ${theme.brightness}', (tester) async {
         tester.view.physicalSize = Size(width, 1000);
         tester.view.devicePixelRatio = 1;
