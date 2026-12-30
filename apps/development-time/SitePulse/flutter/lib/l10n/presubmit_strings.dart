@@ -34,8 +34,7 @@ abstract final class PresubmitStrings {
     required int equalCount,
     required String equalAmount,
     required String lastAmount,
-  }) =>
-      'Taksit tutarı: $equalCount × $equalAmount, son taksit: $lastAmount';
+  }) => 'Taksit tutarı: $equalCount × $equalAmount, son taksit: $lastAmount';
 
   static String installmentPreviewList(String items) =>
       'Taksit tutarları: $items';
@@ -47,8 +46,28 @@ abstract final class PresubmitStrings {
       'Dosya açılabilir, ancak icra takibi ve delil dosyası için onaylı '
       'işletme projesi, demirbaş/yatırım projesi veya ısınma paylaşım kaydı gereklidir.';
 
-  static const heatOwnerMissingTitle = 'Onay için kat maliki veya sakin gerekli';
-  static const heatPreviewIssueTitle = 'Onay öncesinde düzeltilmesi gereken sorun';
+  static const heatReadingsTitle = 'Sayaç okumaları';
+  static const heatReadingsSave = 'Okumaları kaydet';
+  static const heatReadingsHint =
+      'Mevcut okumalar gösterilir; boş daireler değiştirilmez.';
+  static const heatEnterReading =
+      'En az bir sayaç okuması girin veya değiştirin.';
+  static const heatPreviousReading = 'Önceki endeks';
+  static const heatCurrentReading = 'Güncel endeks';
+  static const heatInvalidPrevious = 'Geçerli bir önceki endeks girin.';
+  static const heatInvalidCurrent = 'Geçerli bir güncel endeks girin.';
+  static const heatDecreasingReading =
+      'Güncel endeks önceki endeksten küçük olamaz.';
+  static const heatAreaWeight = 'Alan ağırlığı (isteğe bağlı)';
+  static const heatInvalidWeight = 'Geçerli bir alan ağırlığı girin.';
+  static const heatPartialSaveWarning =
+      'Önceki satırlar kaydedilmiş olabilir; yeniden açıp kontrol edin.';
+  static const heatReadingsTable = 'Sayaç okumalarını tabloda gir';
+
+  static const heatOwnerMissingTitle =
+      'Onay için kat maliki veya sakin gerekli';
+  static const heatPreviewIssueTitle =
+      'Onay öncesinde düzeltilmesi gereken sorun';
   static const heatGoToUnitForOwner = 'Malik eklemek için daireye git';
 
   static String heatGoToUnitForOwnerLabel(int count) =>

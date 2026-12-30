@@ -6,6 +6,7 @@ import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/l10n/presubmit_strings.dart';
 import 'package:sitepulse/testing/test_id.dart';
 import 'package:sitepulse/platform_env.dart';
+import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
@@ -17,8 +18,6 @@ import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
 import '../../components/tr_formats.dart';
-
-import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 
 import 'finance_workflow.dart';
 import 'heat_readings_page.dart';
@@ -562,12 +561,16 @@ Future<void> _showHeatPeriod(
           if (draft && units.isNotEmpty)
             financeAction(
               'finance_ops_heat_readings_table',
-              'Sayaç okumalarını tabloda gir',
+              PresubmitStrings.heatReadingsTable,
               () async {
                 final saved = await AppFullscreenPage.push<bool>(
                   context: context,
                   builder: (_) => HeatReadingsPage(
                     units: unitField(units).options,
+                    existingReadings: {
+                      for (final reading in detail.rows('readings'))
+                        reading.text('unit_id'): reading,
+                    },
                     save: (readings) => repo.recordHeatReadings(period.id, {
                       'readings': readings,
                     }),
