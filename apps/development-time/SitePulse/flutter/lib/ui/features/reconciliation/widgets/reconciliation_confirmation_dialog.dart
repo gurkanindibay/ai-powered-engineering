@@ -332,9 +332,7 @@ class _ReconciliationConfirmationBodyState
             onPressed: _canConfirm ? _confirm : null,
             icon: const Icon(Icons.check, size: 16),
             label: Text(
-              single != null
-                  ? 'Eşleştirmeyi Onayla'
-                  : 'Onayla ve Kaydet',
+              single != null ? 'Eşleştirmeyi Onayla' : 'Onayla ve Kaydet',
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.successFill,
@@ -353,190 +351,188 @@ class _ReconciliationConfirmationBodyState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-              ReconciliationConfirmationHeader(
-                icon: single != null
-                    ? Icons.verified_user_outlined
-                    : Icons.check_circle_outline,
-                title: single != null
-                    ? 'Ödeme Eşleştirme Onayı'
-                    : 'Eşleştirme ve Tahsilat Onayı',
-                subtitle: single != null
-                    ? '${single.matchedUnitDesc} ($_singleDisplayName) için ödeme onayı'
-                    : '${widget.items.length} daire için ödeme onayı ve opsiyonel bildirim',
+            ReconciliationConfirmationHeader(
+              icon: single != null
+                  ? Icons.verified_user_outlined
+                  : Icons.check_circle_outline,
+              title: single != null
+                  ? 'Ödeme Eşleştirme Onayı'
+                  : 'Eşleştirme ve Tahsilat Onayı',
+              subtitle: single != null
+                  ? '${single.matchedUnitDesc} ($_singleDisplayName) için ödeme onayı'
+                  : '${widget.items.length} daire için ödeme onayı ve opsiyonel bildirim',
+            ),
+            const SizedBox(height: 18),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _settlesOwnerCapitalDues,
+              title: Text(
+                single != null
+                    ? 'Malik adına demirbaş borcuna işle'
+                    : 'Seçili ödemeleri malik demirbaş borcuna işle',
               ),
-              const SizedBox(height: 18),
-              CheckboxListTile(
+              subtitle: const Text('Açıklama tek başına bu işlemi seçmez.'),
+              onChanged: (value) => setState(() {
+                _settlesOwnerCapitalDues = value ?? false;
+                _refreshTrackedRoles();
+              }),
+            ),
+            if (single != null)
+              ReconciliationSingleItemCard(
+                item: single,
+                displayName: _singleDisplayName,
+                occupant: _singleNames?.occupant,
+                quote: _trackedQuoteFor(single.transaction.date),
+                payerRoles: _trackedPayerRoles,
+                movedTo: _movedTo[single.matchId],
+                onMove: (role) => _onMove(single.matchId, role),
+              )
+            else ...[
+              ReconciliationBatchItemsSummary(
+                items: widget.items,
+                quoteFor: _trackedQuoteFor,
+                payerRoles: _trackedPayerRoles,
+                movedTo: _movedTo,
+                onMove: _onMove,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Toplam Onaylanacak:',
+                      style: TextStyle(
+                        color: AppColors.textSecondary(context),
+                        fontSize: Theme.of(context)
+                            .textTheme
+                            .bodySmall!
+                            .fontSize,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      formatTry(_totalAmount),
+                      style: TextStyle(
+                        color: AppColors.successText(context),
+                        fontSize: Theme.of(context)
+                            .textTheme
+                            .bodyLarge!
+                            .fontSize,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (_movedTo.isNotEmpty && _previewLoading) ...[
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      AppStrings.reconciliationPreviewLoading,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.textSecondary(context)),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (_movedTo.isNotEmpty && _previewError) ...[
+              const SizedBox(height: AppSpacing.md),
+              SpGuidanceCard(
+                icon: Icons.warning_amber_rounded,
+                tone: SpTone.danger,
+                tonedBorder: true,
+                title: AppStrings.reconciliationPreviewFailedTitle,
+                message: AppStrings.reconciliationPreviewFailedMessage,
+                action: Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (widget.reloadPayerRoles != null)
+                      SpTonalButton(
+                        id: 'reconciliation_preview_retry',
+                        label: AppStrings.retry,
+                        icon: Icons.refresh,
+                        tone: SpTone.info,
+                        onPressed: _retryPreview,
+                      ),
+                    SpTonalButton(
+                      id: 'reconciliation_preview_clear_assignment',
+                      label: AppStrings.reconciliationPreviewClearAssignment,
+                      icon: Icons.close,
+                      tone: SpTone.warning,
+                      onPressed: _clearAssignments,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            Material(
+              type: MaterialType.transparency,
+              child: CheckboxListTile(
+                value: _sendMessage,
+                activeColor: AppColors.accentCyan,
+                onChanged: (val) => setState(() => _sendMessage = val ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
-                value: _settlesOwnerCapitalDues,
+                dense: true,
                 title: Text(
                   single != null
-                      ? 'Malik adına demirbaş borcuna işle'
-                      : 'Seçili ödemeleri malik demirbaş borcuna işle',
-                ),
-                subtitle: const Text(
-                  'Açıklama tek başına bu işlemi seçmez.',
-                ),
-                onChanged: (value) => setState(() {
-                  _settlesOwnerCapitalDues = value ?? false;
-                  _refreshTrackedRoles();
-                }),
-              ),
-              if (single != null)
-                ReconciliationSingleItemCard(
-                  item: single,
-                  displayName: _singleDisplayName,
-                  occupant: _singleNames?.occupant,
-                  quote: _trackedQuoteFor(single.transaction.date),
-                  payerRoles: _trackedPayerRoles,
-                  movedTo: _movedTo[single.matchId],
-                  onMove: (role) => _onMove(single.matchId, role),
-                )
-              else ...[
-                ReconciliationBatchItemsSummary(
-                  items: widget.items,
-                  quoteFor: _trackedQuoteFor,
-                  payerRoles: _trackedPayerRoles,
-                  movedTo: _movedTo,
-                  onMove: _onMove,
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Toplam Onaylanacak:',
-                        style: TextStyle(
-                          color: AppColors.textSecondary(context),
-                          fontSize: Theme.of(
-                            context,
-                          ).textTheme.bodySmall!.fontSize,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Flexible(
-                      child: Text(
-                        formatTry(_totalAmount),
-                        style: TextStyle(
-                          color: AppColors.successText(context),
-                          fontSize: Theme.of(
-                            context,
-                          ).textTheme.bodyLarge!.fontSize,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (_movedTo.isNotEmpty && _previewLoading) ...[
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        AppStrings.reconciliationPreviewLoading,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary(context),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ] else if (_movedTo.isNotEmpty && _previewError) ...[
-                const SizedBox(height: AppSpacing.md),
-                SpGuidanceCard(
-                  icon: Icons.warning_amber_rounded,
-                  tone: SpTone.danger,
-                  tonedBorder: true,
-                  title: AppStrings.reconciliationPreviewFailedTitle,
-                  message: AppStrings.reconciliationPreviewFailedMessage,
-                  action: Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      if (widget.reloadPayerRoles != null)
-                        SpTonalButton(
-                          id: 'reconciliation_preview_retry',
-                          label: AppStrings.retry,
-                          icon: Icons.refresh,
-                          tone: SpTone.info,
-                          onPressed: _retryPreview,
-                        ),
-                      SpTonalButton(
-                        id: 'reconciliation_preview_clear_assignment',
-                        label: AppStrings.reconciliationPreviewClearAssignment,
-                        icon: Icons.close,
-                        tone: SpTone.warning,
-                        onPressed: _clearAssignments,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 18),
-              Material(
-                type: MaterialType.transparency,
-                child: CheckboxListTile(
-                  value: _sendMessage,
-                  activeColor: AppColors.accentCyan,
-                  onChanged: (val) =>
-                      setState(() => _sendMessage = val ?? false),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: Text(
-                    single != null
-                        ? 'Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'
-                        : 'Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)',
-                    style: TextStyle(
-                      color: AppColors.textPrimary(context),
-                      fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-              if (_sendMessage) ...[
-                const SizedBox(height: 6),
-                TextFormField(
-                  textInputAction: TextInputAction.newline,
-                  controller: _messageController,
-                  maxLines: 3,
+                      ? 'Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'
+                      : 'Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)',
                   style: TextStyle(
                     color: AppColors.textPrimary(context),
                     fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'Mesaj metni',
-                    floatingLabelBehavior: FloatingLabelBehavior.always,
-                    hintText: single != null
-                        ? 'Sakine iletilecek mesaj metnini düzenleyebilirsiniz...'
-                        : 'Ev sahiplerine iletilecek mesaj metnini düzenleyebilirsiniz...',
-                    filled: true,
-                    fillColor: isDark
-                        ? AppColors.lightTextPrimary
-                        : const Color(0xFFF8FAFC),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                      borderSide: BorderSide(color: AppColors.border(context)),
-                    ),
-                    contentPadding: const EdgeInsets.all(AppSpacing.md),
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
-              const SizedBox(height: AppSpacing.sm),
+              ),
+            ),
+            if (_sendMessage) ...[
+              const SizedBox(height: 6),
+              TextFormField(
+                textInputAction: TextInputAction.newline,
+                controller: _messageController,
+                maxLines: 3,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Mesaj metni',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  hintText: single != null
+                      ? 'Sakine iletilecek mesaj metnini düzenleyebilirsiniz...'
+                      : 'Ev sahiplerine iletilecek mesaj metnini düzenleyebilirsiniz...',
+                  filled: true,
+                  fillColor: isDark
+                      ? AppColors.lightTextPrimary
+                      : const Color(0xFFF8FAFC),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    borderSide: BorderSide(color: AppColors.border(context)),
+                  ),
+                  contentPadding: const EdgeInsets.all(AppSpacing.md),
+                ),
+              ),
             ],
-          ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
         ),
-      );
+      ),
+    );
   }
 }
