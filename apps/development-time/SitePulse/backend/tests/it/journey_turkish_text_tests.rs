@@ -86,12 +86,18 @@ async fn the_year_end_pack_and_unit_year_statement_read_in_turkish() {
         .await
         .expect("year-end pack");
     assert_turkish(&pack.document);
+    let budget_section = pack
+        .document
+        .sections
+        .iter()
+        .find(|section| section.heading.as_deref() == Some("7. Gelecek yıl işletme projesi"))
+        .expect("year-end pack contains the next-year budget section");
     assert!(
-        pack.document.sections[6]
+        budget_section
             .rows
             .contains(&("Durum".to_string(), "Taslak".to_string())),
         "expected part 7 status row in Turkish, got {:?}",
-        pack.document.sections[6].rows
+        budget_section.rows
     );
     let unit = unit_year_statement_pdf(&state, SITE, 2026, UNIT)
         .await
