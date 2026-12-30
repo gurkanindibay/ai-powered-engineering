@@ -12,7 +12,7 @@ use sitepulse_backend::services::PaymentTrackingService;
 use sitepulse_backend::state::AppState;
 
 use crate::billing_period_lifecycle_tests::{SITE, UNIT};
-use crate::support::{pending, same, turkish_defects};
+use crate::support::{pending, turkish_defects};
 
 /// Every string a reader of the document sees.
 fn document_lines(document: &TextDocument) -> Vec<&str> {
@@ -85,14 +85,13 @@ async fn the_year_end_pack_and_unit_year_statement_read_in_turkish() {
     let pack = year_end_pack(&state, SITE, 2026, None)
         .await
         .expect("year-end pack");
-    // Part 7 prints the next budget's stored status.
-    let (status_code, rest): (Vec<_>, Vec<_>) = defects_of(&pack.document)
-        .into_iter()
-        .partition(|defect| defect == "raw code DRAFT in \"DRAFT\"");
-    assert_eq!(rest, Vec::<String>::new(), "year-end pack");
-    pending(
-        "#2203",
-        same("budget status printed as a code", status_code.len(), 0),
+    assert_turkish(&pack.document);
+    assert!(
+        pack.document.sections[6]
+            .rows
+            .contains(&("Durum".to_string(), "Taslak".to_string())),
+        "expected part 7 status row in Turkish, got {:?}",
+        pack.document.sections[6].rows
     );
     let unit = unit_year_statement_pdf(&state, SITE, 2026, UNIT)
         .await
