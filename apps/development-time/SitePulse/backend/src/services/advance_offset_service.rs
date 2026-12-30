@@ -184,7 +184,7 @@ async fn settle_in_db(
             amount: c.advance,
             note: Some(format!(
                 "Avans mahsubu (otomatik): {} avansı açık borca mahsup edildi",
-                c.debtor_type
+                crate::models::DebtorType::from_str_loose(&c.debtor_type).label_tr()
             )),
             operator_user_id: None,
             source_debtor: Some(c.debtor_type.clone()),

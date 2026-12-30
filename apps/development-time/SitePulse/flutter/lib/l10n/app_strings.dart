@@ -299,8 +299,7 @@ class AppStrings {
   static const auditorReviewIntervalSemiAnnual = '6 ayda bir';
   static const auditorReviewIntervalAnnual = 'Yılda bir';
   static const retry = 'Tekrar Dene';
-  static const reconciliationPreviewLoading =
-      'Borçlu ataması doğrulanıyor…';
+  static const reconciliationPreviewLoading = 'Borçlu ataması doğrulanıyor…';
   static const reconciliationPreviewFailedTitle =
       'Borçlu ataması doğrulanamadı';
   static const reconciliationPreviewFailedMessage =
@@ -551,7 +550,7 @@ class AppStrings {
       return 'Yalnızca size ait avans kaydını (${ownAdvance.group(1)}) taşıyabilirsiniz.';
     }
     final existingUnits = RegExp(
-      r'^Units already exist in block (.+?) Blok: (.+)$',
+      r'^Units already exist in block (.+?)(?: Blok)?: (\[\d+(?:,\s*\d+)*\])$',
       caseSensitive: false,
     ).firstMatch(text);
     if (existingUnits != null) {

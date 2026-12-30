@@ -24,7 +24,7 @@ use sitepulse_backend::{
     state::AppState,
 };
 
-use crate::support::{pending, same, site_today, turkish_defects};
+use crate::support::{site_today, turkish_defects};
 
 fn d(value: &str) -> Decimal {
     Decimal::from_str_exact(value).expect("decimal literal")
@@ -550,6 +550,7 @@ async fn an_approved_exit_refund_leaves_the_bank_and_the_advance_account() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-07-05-06
 async fn the_automatic_advance_offset_note_reads_in_turkish() {
     let world = World::create("guard_note").await;
     world.pay(d("500.00")).await;
@@ -578,12 +579,6 @@ async fn the_automatic_advance_offset_note_reads_in_turkish() {
         !notes.is_empty(),
         "the offset records why the advance moved"
     );
-    let defects: Vec<String> = notes
-        .iter()
-        .flat_map(|note| turkish_defects(note))
-        .collect();
-    pending(
-        "#2179",
-        same("defects in the offset note", defects.len(), 0),
-    );
+    assert!(notes.iter().all(|note| note.contains("Kat maliki avansı")));
+    assert!(notes.iter().all(|note| turkish_defects(note).is_empty()));
 }

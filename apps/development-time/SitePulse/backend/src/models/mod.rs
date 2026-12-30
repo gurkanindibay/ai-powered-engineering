@@ -94,6 +94,13 @@ impl DebtorType {
         }
     }
 
+    pub fn label_tr(&self) -> &'static str {
+        match self {
+            DebtorType::Tenant => "Kiracı",
+            DebtorType::Owner => "Kat maliki",
+        }
+    }
+
     pub fn from_str_loose(s: &str) -> Self {
         match s.to_uppercase().as_str() {
             "OWNER" | "KAT_MALIKI" => DebtorType::Owner,

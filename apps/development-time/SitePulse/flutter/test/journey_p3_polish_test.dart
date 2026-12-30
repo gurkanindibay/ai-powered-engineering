@@ -64,6 +64,25 @@ void main() {
     expect(_cut(tester, 'Müteahhit / Tedarikçi Hakediş Ödemeleri'), isFalse);
   });
 
+  // covers: SC-02-05-09
+  testWidgets('announcement required errors clear while editing', (
+    tester,
+  ) async {
+    await _pumpPhone(
+      tester,
+      AnnouncementComposerPage(onSubmit: (_, _) async => true),
+    );
+    await tester.tap(find.text('Duyuruyu Yayınla'));
+    await tester.pump();
+    expect(find.text('Başlık zorunludur.'), findsOneWidget);
+    expect(find.text('Duyuru metni zorunludur.'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'Bakım');
+    await tester.enterText(find.byType(TextFormField).last, 'Yarın yapılacak.');
+    await tester.pump();
+    expect(find.text('Başlık zorunludur.'), findsNothing);
+    expect(find.text('Duyuru metni zorunludur.'), findsNothing);
+  });
+
   testWidgets('the announcement form subtitle is not cut on a phone', (
     tester,
   ) async {

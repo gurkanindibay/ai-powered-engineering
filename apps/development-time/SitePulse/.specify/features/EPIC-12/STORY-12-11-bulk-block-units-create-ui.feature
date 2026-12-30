@@ -20,3 +20,9 @@ Feature: Bulk block and unit creation UI
     When the manager enters a different amount for it and creates the block
     Then the reason is scrolled into view
     And the existing house type can be picked, filling its amount
+
+  @SC-12-11-04 @layer:flutter @linked @edge @role_manager
+  Scenario: Duplicate flat refusal names the occupied numbers
+    Given a block already contains flats 1 and 2
+    When the manager tries to create those flats again
+    Then the refusal names both occupied numbers

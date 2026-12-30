@@ -92,6 +92,8 @@ Password recovery is covered by backend token, pending account and identity-chan
 
 Role visibility tests cover household request permissions, bulk tariff actions, assigned-accountant year close and retrying unavailable close authority. An HTTP security test checks that resident matching criteria excludes owner identities.
 
+Journey regressions cover localized advance role messages and offset notes, duplicate flat refusals, and clearing project and announcement validation errors while editing.
+
 Collection regressions cover all-period flat balances and exact multi-period allocation, former-owner reminder recipients, partial delivery, primary-recipient and due-date ordering, and installment advance-offset disclosure. An authenticated PostgreSQL route test covers multiple liable people across periods. Flutter coverage checks collection at desktop and phone widths.
 
 An authenticated HTTP security test checks that capital unit-share tables reject owners, tenants, auditors and accountants, allow the site's manager, and hide projects from other sites.

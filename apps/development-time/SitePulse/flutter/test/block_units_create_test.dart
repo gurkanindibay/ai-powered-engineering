@@ -657,6 +657,7 @@ void main() {
       },
     );
 
+    // covers: SC-12-11-04
     testWidgets(
       'a refused create keeps the form open and shows the server reason',
       (tester) async {
@@ -673,7 +674,7 @@ void main() {
             return _json({
               'error': {
                 'code': 'CONFLICT',
-                'message': 'Units already exist in block A Blok: [1, 2]',
+                'message': 'Units already exist in block A: [1, 2]',
               },
             }, 409);
           }

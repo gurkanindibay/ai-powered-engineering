@@ -81,15 +81,6 @@ pub fn pending(issue: &str, outcome: Result<(), String>) {
     }
 }
 
-/// `Err` naming both values, for [`pending`] and plain assertions alike.
-pub fn same<T: PartialEq + std::fmt::Debug>(what: &str, found: T, wanted: T) -> Result<(), String> {
-    if found == wanted {
-        Ok(())
-    } else {
-        Err(format!("{what}: found {found:?}, wanted {wanted:?}"))
-    }
-}
-
 /// Stored enum codes that must never reach a Turkish reader.
 const RAW_CODES: &[&str] = &[
     "OWNER",

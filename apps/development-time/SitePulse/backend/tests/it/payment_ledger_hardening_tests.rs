@@ -242,6 +242,7 @@ async fn when_tenant_surplus_is_transferred_to_owner_capital_then_the_tenant_adv
         );
     }
 
+    // covers: SC-10-04-07
     // The default (OWNER -> OWNER) finds no owner advance.
     let owner_only = service
         .inter_ledger_transfer(InterLedgerTransferRequest {
@@ -254,7 +255,7 @@ async fn when_tenant_surplus_is_transferred_to_owner_capital_then_the_tenant_adv
     assert!(owner_only
         .unwrap_err()
         .to_string()
-        .contains("Yetersiz avans"));
+        .contains("Yetersiz avans bakiyesi (Kat maliki)"));
 
     let resp = service
         .inter_ledger_transfer(InterLedgerTransferRequest {

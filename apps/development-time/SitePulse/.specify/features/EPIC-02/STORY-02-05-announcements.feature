@@ -50,3 +50,9 @@ Feature: Site-wide announcement broadcasting
     Given an edited announcement on a 375 pixel wide screen
     When the resident opens the announcements
     Then the edit date is not truncated
+
+  @SC-02-05-09 @layer:flutter @linked @edge @role_manager
+  Scenario: Required announcement errors clear when fields are corrected
+    Given the manager submits an empty announcement
+    When the manager enters a title and announcement text
+    Then the required errors disappear without another submission
