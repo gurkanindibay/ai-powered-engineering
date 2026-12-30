@@ -452,7 +452,8 @@ void main() {
 
         // Wide table headers
         expect(find.text('DAİRE'), findsOneWidget);
-        expect(find.text('SAKİN'), findsOneWidget);
+        expect(find.text('BORÇLU'), findsOneWidget);
+        expect(find.text('SAKİN'), findsNothing);
         expect(find.text('DURUM'), findsOneWidget);
         expect(find.text('TUTAR'), findsOneWidget);
         expect(find.text('İŞLEMLER'), findsOneWidget);

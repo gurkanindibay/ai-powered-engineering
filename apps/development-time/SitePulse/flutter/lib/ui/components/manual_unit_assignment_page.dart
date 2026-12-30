@@ -401,16 +401,43 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
           builder: (dialogCtx, setDialogState) {
             final isDark = AppColors.isDark(dialogCtx);
             return SpDialogPage(
+              maxWidth: 520,
               backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 520),
+              bottomBar: AppFullscreenPage.buildBottomBar(
+                context: dialogCtx,
+                maxWidth: 520,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => Navigator.pop(dialogCtx, false),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text(AppStrings.cancel),
+                  ),
+                  testId(
+                    'btn_confirm_assignment',
+                    ElevatedButton.icon(
+                      onPressed: () => Navigator.pop(dialogCtx, true),
+                      icon: const Icon(Icons.check, size: 16),
+                      label: const Text('Eşleştirmeyi Onayla'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.successFill,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                       // Header
                       Row(
                         children: [
@@ -637,41 +664,10 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                         ),
                       ],
 
-                      const SizedBox(height: 22),
-
-                      // Actions
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.pop(dialogCtx, false),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              child: const Text(AppStrings.cancel),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: testId('btn_confirm_assignment', ElevatedButton.icon(
-                              onPressed: () => Navigator.pop(dialogCtx, true),
-                              icon: const Icon(Icons.check, size: 16),
-                              label: const Text('Eşleştirmeyi Onayla'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.successFill,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                            )),
-                          ),
-                        ],
-                      ),
+                      const SizedBox(height: 8),
                     ],
                   ),
                 ),
-              ),
             );
           },
         );

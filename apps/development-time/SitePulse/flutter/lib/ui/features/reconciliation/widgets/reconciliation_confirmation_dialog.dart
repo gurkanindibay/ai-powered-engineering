@@ -8,6 +8,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import '../../../../l10n/app_strings.dart';
+import '../../../components/app_fullscreen_page.dart';
 import '../../../components/sp_dialog_pages.dart';
 import 'reconciliation_confirmation_sections.dart';
 import 'reconciliation_debt_view.dart';
@@ -308,18 +309,50 @@ class _ReconciliationConfirmationBodyState
     final isDark = AppColors.isDark(context);
     final single = _single;
     return SpDialogPage(
+      maxWidth: 520,
       backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
       ),
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 520),
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: context,
+        maxWidth: 520,
+        children: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.control),
+              ),
+            ),
+            child: const Text(AppStrings.cancel),
+          ),
+          ElevatedButton.icon(
+            onPressed: _canConfirm ? _confirm : null,
+            icon: const Icon(Icons.check, size: 16),
+            label: Text(
+              single != null
+                  ? 'Eşleştirmeyi Onayla'
+                  : 'Onayla ve Kaydet',
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.successFill,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.control),
+              ),
+            ),
+          ),
+        ],
+      ),
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.xl),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
               ReconciliationConfirmationHeader(
                 icon: single != null
                     ? Icons.verified_user_outlined
@@ -500,55 +533,10 @@ class _ReconciliationConfirmationBodyState
                   ),
                 ),
               ],
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.control,
-                          ),
-                        ),
-                      ),
-                      child: const Text(AppStrings.cancel),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _canConfirm ? _confirm : null,
-                      icon: const Icon(Icons.check, size: 16),
-                      label: Text(
-                        single != null
-                            ? 'Eşleştirmeyi Onayla'
-                            : 'Onayla ve Kaydet',
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.successFill,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.control,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              const SizedBox(height: AppSpacing.sm),
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 }

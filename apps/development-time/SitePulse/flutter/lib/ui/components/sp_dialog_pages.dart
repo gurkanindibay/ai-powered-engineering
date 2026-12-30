@@ -92,6 +92,7 @@ class SpDialogPage extends StatelessWidget {
   final String? title;
   final Color? backgroundColor;
   final double maxWidth;
+  final Widget? bottomBar;
 
   /// [shape] is accepted for `Dialog` call-site compatibility and ignored:
   /// a full-screen page has no floating card outline.
@@ -102,6 +103,7 @@ class SpDialogPage extends StatelessWidget {
     this.backgroundColor,
     ShapeBorder? shape,
     this.maxWidth = 640,
+    this.bottomBar,
   });
 
   @override
@@ -109,6 +111,7 @@ class SpDialogPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: backgroundColor ?? AppColors.background(context),
       appBar: _spAppBar(context, title: title == null ? null : Text(title!, overflow: TextOverflow.ellipsis)),
+      bottomNavigationBar: bottomBar,
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,

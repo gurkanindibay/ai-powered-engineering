@@ -574,7 +574,10 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
               children: [
                 const SizedBox(width: 44),
                 Expanded(flex: 2, child: Text('DAİRE', style: headerStyle)),
-                Expanded(flex: 3, child: Text('SAKİN', style: headerStyle)),
+                Expanded(
+                  flex: 3,
+                  child: Text(AppStrings.debtorColumnHeader, style: headerStyle),
+                ),
                 Expanded(flex: 2, child: Text('DURUM', style: headerStyle)),
                 SizedBox(
                   width: 100,
