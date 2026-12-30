@@ -677,3 +677,5 @@ named case in its CI gate. Other standalone script and file declarations are rej
 Finance hub workflow widget tests cover blank new dunning intervals and unknown adjustment debt references.
 
 Registration approval coverage checks that an existing tenant can activate a login without creating or replacing the active occupancy.
+
+Historical payment regression coverage checks exact designations in Flutter and the PostgreSQL audit guard for former residents, including unauthorized writes.

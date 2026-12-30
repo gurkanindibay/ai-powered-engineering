@@ -509,7 +509,7 @@ class PaymentsPhase3RemoteDatasource {
   }) async => CardPaymentIntent.fromJson(
     await _post('/api/v1/residents/$unitId/payment-intents', {
       'amount': _money(amount),
-      if (dueIds.isNotEmpty) 'designation': {'due_ids': dueIds},
+      if (dueIds.isNotEmpty) 'designation': {'due_ids': dueIds, 'exact': true},
       if (paysTenantLiability) 'pays_tenant_liability': true,
       'save_card': saveCard,
       'installments': installments,

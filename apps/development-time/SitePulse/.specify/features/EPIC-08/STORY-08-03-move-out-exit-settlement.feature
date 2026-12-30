@@ -54,3 +54,10 @@ Feature: Zero-data-loss move-out and exit settlement
     When the manager chooses an exit payout or transfer
     Then the amount is prefilled with 100.00 and can be reduced
     And an amount above the advance balance is rejected
+
+  @SC-08-03-08 @layer:backend @linked
+  Scenario: A former resident can start payment for their own open liabilities
+    Given a resident has moved out and still owes a liability on the unit
+    When the resident selects that liability for card payment
+    Then a payment intent is saved for the selected liability
+    And an intent for another person's liability is refused
