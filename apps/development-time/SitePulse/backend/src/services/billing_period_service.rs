@@ -566,19 +566,20 @@ fn summary_for_at(
     for due in inner
         .dues
         .iter()
+        .filter(|due| {
+            BillingPeriod::parse(&due.period).ok() == Some(key)
+                && inner.units.iter().any(|unit| {
+                    crate::auth::same_id(&unit.id, &due.unit_id)
+                        && crate::auth::same_id(&unit.site_id, site_id)
+                })
+        })
         .map(|due| match end {
             Some(end) => {
                 crate::services::fiscal_year_snapshot::adjustments::as_of(inner, site_id, due, end)
             }
             None => std::borrow::Cow::Borrowed(due),
         })
-        .filter(|due| {
-            inner.units.iter().any(|unit| {
-                crate::auth::same_id(&unit.id, &due.unit_id)
-                    && crate::auth::same_id(&unit.site_id, site_id)
-            }) && BillingPeriod::parse(&due.period).ok() == Some(key)
-                && due.status != crate::models::DebtStatus::Cancelled
-        })
+        .filter(|due| due.status != crate::models::DebtStatus::Cancelled)
     {
         let row = by_unit
             .entry(due.unit_id.clone())

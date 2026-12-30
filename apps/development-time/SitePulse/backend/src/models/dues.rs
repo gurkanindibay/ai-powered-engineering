@@ -310,7 +310,10 @@ pub struct DuesPeriodCollection {
     pub collected_after_close: Decimal,
     /// Late fees included in `collected_after_close`.
     pub late_fees_after_close: Decimal,
-    /// Net change in charged late fees since the closing snapshot.
+    /// Net change in booked late fees since the closing snapshot. Cancellations
+    /// after close reduce this figure and can also appear in corrections; the
+    /// two figures must not be added as independent components. Live, unbooked
+    /// estimates are excluded, as in this report's `current_outstanding`.
     #[serde(default)]
     pub charged_late_fees_after_close: Decimal,
     /// Flats of the site that have no accrual in this month.
