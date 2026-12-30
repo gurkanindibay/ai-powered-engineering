@@ -85,6 +85,28 @@ pub fn accrual_shares(
     proration_enabled: bool,
     accrued_on: NaiveDate,
 ) -> Vec<(DebtorType, Decimal, Option<i64>)> {
+    accrual_shares_with_days(
+        amount,
+        period,
+        unit_created_on,
+        history,
+        proration_enabled,
+        accrued_on,
+    )
+    .into_iter()
+    .map(|(debtor, share_amount, person, _)| (debtor, share_amount, person))
+    .collect()
+}
+
+/// Like [`accrual_shares`], also returning the day count computed by the proration engine.
+pub fn accrual_shares_with_days(
+    amount: Decimal,
+    period: BillingPeriod,
+    unit_created_on: Option<NaiveDate>,
+    history: &[OccupancyHistoryItem],
+    proration_enabled: bool,
+    accrued_on: NaiveDate,
+) -> Vec<(DebtorType, Decimal, Option<i64>, i64)> {
     let spans: Vec<OccupancySpan> = history
         .iter()
         .filter_map(|item| {
@@ -104,7 +126,7 @@ pub fn accrual_shares(
             })
         })
         .collect();
-    proration::split_monthly_dues(
+    proration::split_monthly_dues_with_days(
         amount,
         period.first_day(),
         unit_created_on,
@@ -115,13 +137,13 @@ pub fn accrual_shares(
     .map(|shares| {
         shares
             .into_iter()
-            .filter(|share| share.amount > Decimal::ZERO)
-            .map(|share| {
+            .filter(|(share, _)| share.amount > Decimal::ZERO)
+            .map(|(share, days)| {
                 let debtor = match share.party {
                     ResponsibleParty::Owner => DebtorType::Owner,
                     ResponsibleParty::Tenant => DebtorType::Tenant,
                 };
-                (debtor, share.amount, share.person_id)
+                (debtor, share.amount, share.person_id, days)
             })
             .collect()
     })

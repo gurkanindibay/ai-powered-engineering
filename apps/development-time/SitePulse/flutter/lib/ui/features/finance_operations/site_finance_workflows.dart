@@ -533,7 +533,9 @@ Future<void> _showHeatPeriod(
                   draft && ownerlessUnitIds.isNotEmpty && onOpenResidents != null
                   ? SpTonalButton(
                       id: 'finance_ops_heat_open_residents',
-                      label: PresubmitStrings.heatGoToUnitForOwner,
+                      label: PresubmitStrings.heatGoToUnitForOwnerLabel(
+                        ownerlessUnitIds.length,
+                      ),
                       icon: SpIcons.personAdd,
                       tone: SpTone.warning,
                       onPressed: () {

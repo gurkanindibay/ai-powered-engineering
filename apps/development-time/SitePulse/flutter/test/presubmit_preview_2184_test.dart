@@ -57,6 +57,10 @@ class _FakeCollectionsRepo implements PaymentsPhase3Repository {
 }
 
 class _FakeOwnerlessHeatRepo implements FinanceOperationsRepository {
+  const _FakeOwnerlessHeatRepo({this.ownerlessUnitIds = const ['unit-7']});
+
+  final List<String> ownerlessUnitIds;
+
   @override
   Future<List<FinanceRecord>> heatPeriods() async => const [
         {
@@ -73,7 +77,7 @@ class _FakeOwnerlessHeatRepo implements FinanceOperationsRepository {
       ];
 
   @override
-  Future<FinanceRecord> heatPeriod(int id) async => const {
+  Future<FinanceRecord> heatPeriod(int id) async => {
         'id': 11,
         'label': 'Kasım 2026',
         'status': 'DRAFT',
@@ -82,8 +86,8 @@ class _FakeOwnerlessHeatRepo implements FinanceOperationsRepository {
         'legal_note': 'Paylaşım kuralı',
         'warning':
             'Kayıtlı malik veya sakini olmayan daireler var: A Blok D:7. Onaylamadan önce bu dairelere malik veya sakin ekleyin.',
-        'ownerless_unit_ids': ['unit-7'],
-        'shares': [
+        'ownerless_unit_ids': ownerlessUnitIds,
+        'shares': const [
           {
             'unit_id': 'unit-7',
             'unit_label': 'A Blok D:7',
@@ -318,6 +322,43 @@ void main() {
     expect(approveBtn.onPressed, isNull);
     expect(
       find.byKey(const Key('finance_ops_heat_warning')),
+      findsOneWidget,
+    );
+    expect(find.text(PresubmitStrings.heatGoToUnitForOwner), findsOneWidget);
+    await tester.tap(
+      find.byKey(const Key('finance_ops_heat_open_residents')),
+    );
+    await tester.pumpAndSettle();
+    expect(openedUnitId, 'unit-7');
+  });
+
+  testWidgets('heat approval shows flat count when multiple flats lack an owner', (tester) async {
+    String? openedUnitId;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showHeatPeriods(
+                context,
+                const _FakeOwnerlessHeatRepo(
+                  ownerlessUnitIds: ['unit-7', 'unit-8', 'unit-9'],
+                ),
+                onOpenResidents: ({unitId}) => openedUnitId = unitId,
+              ),
+              child: const Text('Open heat'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open heat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('finance_ops_heat_11')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Malik eklemek için daireye git (3 daire)'),
       findsOneWidget,
     );
     await tester.tap(

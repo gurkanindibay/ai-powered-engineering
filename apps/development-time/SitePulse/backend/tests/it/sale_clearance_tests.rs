@@ -1072,3 +1072,66 @@ async fn when_proration_enabled_on_mid_month_sale_then_statement_previews_owner_
         .expect("statement");
     assert!(first_of_month.sale_month_split.is_none());
 }
+
+#[tokio::test]
+async fn when_unit_is_created_mid_month_then_split_preview_uses_proration_days() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(site) = inner.sites.iter_mut().find(|s| s.id == SITE) {
+            site.proration_enabled = true;
+        }
+        if let Some(unit) = inner.units.iter_mut().find(|u| u.id == UNIT) {
+            unit.created_on = Some(date("2026-11-11"));
+        }
+        inner.unit_occupancies.insert(
+            UNIT.to_string(),
+            vec![sitepulse_backend::models::OccupancyHistoryItem {
+                id: 1,
+                unit_id: 4,
+                person_id: 42,
+                person_name: "Seller".to_string(),
+                person_phone: None,
+                person_email: None,
+                role: DebtorType::Owner,
+                start_date: "2026-11-01".to_string(),
+                end_date: None,
+                is_active: true,
+                exit_balance: Decimal::ZERO,
+                notes: None,
+                created_at: date("2026-11-01")
+                    .and_hms_opt(0, 0, 0)
+                    .expect("midnight")
+                    .and_utc(),
+            }],
+        );
+        inner.dues.push(operational(
+            "op-nov",
+            "2026-11",
+            "1500.00",
+            "0.00",
+            "2026-11-10",
+        ));
+    }
+
+    let mid_month = SaleClearanceService::new(&state)
+        .statement(&manager(SITE, "m1"), UNIT, date("2026-11-21"))
+        .await
+        .expect("statement");
+    let split = mid_month
+        .sale_month_split
+        .expect("mid-month sale on unit created mid-month previews split");
+    assert_eq!(split.period, "2026-11");
+    assert_eq!(split.total_amount, d("1000.00"));
+    assert_eq!(split.old_owner_days, 10);
+    assert_eq!(split.new_owner_days, 10);
+    assert_eq!(split.old_owner_amount, d("500.00"));
+    assert_eq!(split.new_owner_amount, d("500.00"));
+
+    // Sale on the unit creation day itself leaves zero chargeable days for the seller.
+    let on_creation_day = SaleClearanceService::new(&state)
+        .statement(&manager(SITE, "m1"), UNIT, date("2026-11-11"))
+        .await
+        .expect("statement");
+    assert!(on_creation_day.sale_month_split.is_none());
+}
