@@ -1,6 +1,6 @@
 {
   "counts": {
-    "any-error-is-err-checks": 40,
+    "any-error-is-err-checks": 39,
     "environment-mutations": 12,
     "fixed-sleep-calls": 2,
     "scenario-over-cap-tests": 7,

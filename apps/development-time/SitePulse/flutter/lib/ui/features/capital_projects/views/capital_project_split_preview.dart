@@ -6,8 +6,27 @@ extension _SplitPreview on _CapitalProjectWizardPageState {
     if (budget == null || budget <= Decimal.zero) {
       return const SizedBox.shrink();
     }
-    final perInstallment = (budget / Decimal.fromInt(_installmentsCount))
-        .toDecimal(scaleOnInfinitePrecision: 2);
+    final schedule = _schedule(budget);
+    final firstAmount = schedule.first.budget;
+    final lastAmount = schedule.last.budget;
+    final allEqual = schedule.every((item) => item.budget == firstAmount);
+    final prefixEqual = schedule
+        .take(schedule.length - 1)
+        .every((item) => item.budget == firstAmount);
+    final installmentText = allEqual
+        ? 'Taksit tutarı: ${formatTry(firstAmount)}'
+        : prefixEqual && schedule.length > 1
+        ? PresubmitStrings.installmentPreviewWithLast(
+            equalCount: schedule.length - 1,
+            equalAmount: formatTry(firstAmount),
+            lastAmount: formatTry(lastAmount),
+          )
+        : PresubmitStrings.installmentPreviewList(
+            [
+              for (final item in schedule)
+                '${item.number}. ${formatTry(item.budget)}',
+            ].join(', '),
+          );
     final units = widget.unitCount;
     final hasUnits = units != null && units > 0;
     final perUnitTotal = hasUnits
@@ -16,11 +35,11 @@ extension _SplitPreview on _CapitalProjectWizardPageState {
           )
         : null;
     final perUnitInstallment = hasUnits
-        ? (perInstallment / Decimal.fromInt(units)).toDecimal(
+        ? (firstAmount / Decimal.fromInt(units)).toDecimal(
             scaleOnInfinitePrecision: 2,
           )
         : null;
-    final lastDueDate = _dueDate(_installmentsCount);
+    final lastDueDate = schedule.last.dueDate;
 
     return testId(
       'capital_project_split_preview',
@@ -39,7 +58,7 @@ extension _SplitPreview on _CapitalProjectWizardPageState {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Önizleme ($_installmentsCount Taksit)',
+              'Önizleme (${schedule.length} Taksit)',
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: AppColors.primaryText(context),
@@ -47,7 +66,7 @@ extension _SplitPreview on _CapitalProjectWizardPageState {
             ),
             const SizedBox(height: 4),
             Text(
-              'Taksit tutarı: ${formatTry(perInstallment)} • Tarihler: ${trDay(_firstDueDate.toIso8601String())} – ${trDay(lastDueDate.toIso8601String())}',
+              '$installmentText • Tarihler: ${trDay(_firstDueDate.toIso8601String())} – ${trDay(lastDueDate.toIso8601String())}',
               style: TextStyle(
                 fontSize: Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
                 color: AppColors.textPrimary(context),

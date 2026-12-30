@@ -1016,3 +1016,59 @@ async fn a_rejected_override_request_leaves_the_seller_as_the_owner() {
     assert_eq!(service.list(&requester).await.expect("list").len(), 1);
     db.drop_db().await;
 }
+
+#[tokio::test]
+async fn when_proration_enabled_on_mid_month_sale_then_statement_previews_owner_split() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(site) = inner.sites.iter_mut().find(|s| s.id == SITE) {
+            site.proration_enabled = true;
+        }
+        inner.unit_occupancies.insert(
+            UNIT.to_string(),
+            vec![sitepulse_backend::models::OccupancyHistoryItem {
+                id: 1,
+                unit_id: 4,
+                person_id: 42,
+                person_name: "Seller".to_string(),
+                person_phone: None,
+                person_email: None,
+                role: DebtorType::Owner,
+                start_date: "2026-01-01".to_string(),
+                end_date: None,
+                is_active: true,
+                exit_balance: Decimal::ZERO,
+                notes: None,
+                created_at: date("2026-01-01").and_hms_opt(0, 0, 0).unwrap().and_utc(),
+            }],
+        );
+        inner.dues.push(operational(
+            "op-nov",
+            "2026-11",
+            "1500.00",
+            "0.00",
+            "2026-11-10",
+        ));
+    }
+
+    let mid_month = SaleClearanceService::new(&state)
+        .statement(&manager(SITE, "m1"), UNIT, date("2026-11-19"))
+        .await
+        .expect("statement");
+    let split = mid_month
+        .sale_month_split
+        .expect("mid-month sale previews split");
+    assert_eq!(split.period, "2026-11");
+    assert_eq!(split.total_amount, d("1500.00"));
+    assert_eq!(split.old_owner_days, 18);
+    assert_eq!(split.new_owner_days, 12);
+    assert_eq!(split.old_owner_amount, d("900.00"));
+    assert_eq!(split.new_owner_amount, d("600.00"));
+
+    let first_of_month = SaleClearanceService::new(&state)
+        .statement(&manager(SITE, "m1"), UNIT, date("2026-11-01"))
+        .await
+        .expect("statement");
+    assert!(first_of_month.sale_month_split.is_none());
+}

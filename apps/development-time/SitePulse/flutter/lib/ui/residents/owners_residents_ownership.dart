@@ -23,6 +23,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
     final settlementRequestKey =
         '${ho.unitId}-${DateTime.now().microsecondsSinceEpoch}';
     Decimal? settlementAmount;
+    SaleClearance? clearance;
     var transferCompleted = false;
     var transferMessage = '';
     ScaffoldFeatureController<SnackBar, SnackBarClosedReason>?
@@ -327,6 +328,9 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                   SaleClearancePanel(
                     unitId: ho.unitId,
                     effectiveDate: transferDate,
+                    onLoaded: (value) {
+                      if (ctx.mounted) setDlgState(() => clearance = value);
+                    },
                   ),
                   const SizedBox(height: 12),
                   testId(
@@ -448,7 +452,17 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                               '${DateFormat('dd.MM.yyyy').format(transferDate ?? today)} tarihi için '
                               'satış ayının açık işletme aidatı gün hesabıyla satıcı ve alıcı '
                               'arasında bölüşülmek üzere ikinci yetkili onayına gönderilir. '
-                              'Tahakkuk etmiş demirbaş taksitleri satıcıda kalır.',
+                              'Tahakkuk etmiş demirbaş taksitleri satıcıda kalır.'
+                              '${switch (clearance?.saleMonthSplit) {
+                                final split? => PresubmitStrings.transferSplitAmounts(
+                                  oldOwnerDays: split.oldOwnerDays,
+                                  oldOwnerAmount: formatTry(split.oldOwnerAmount),
+                                  newOwnerDays: split.newOwnerDays,
+                                  newOwnerAmount: formatTry(split.newOwnerAmount),
+                                  totalAmount: formatTry(split.totalAmount),
+                                ),
+                                null => '',
+                              }}',
                         ),
                       ),
                     ],

@@ -82,7 +82,7 @@ extension _DashboardTabs on _DashboardScreenState {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             FiscalYearPage.entryButton(context),
-            const FinanceHubView(),
+            FinanceHubView(onOpenResidents: _openResidentsFromDues),
           ],
         );
       }

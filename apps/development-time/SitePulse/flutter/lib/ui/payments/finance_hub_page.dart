@@ -69,14 +69,15 @@ class FinanceHubPage extends StatelessWidget {
   final bool accountant;
   final bool readOnly;
   final String? siteId;
-  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false, this.readOnly = false, this.siteId});
+  final void Function({String? unitId})? onOpenResidents;
+  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false, this.readOnly = false, this.siteId, this.onOpenResidents});
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
         title: 'Finans Masası',
         subtitle: siteName,
         icon: const Icon(Icons.account_balance_outlined, color: AppColors.accentCyan),
-        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant, readOnly: readOnly, siteId: siteId),
+        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant, readOnly: readOnly, siteId: siteId, onOpenResidents: onOpenResidents),
       );
 }
 
@@ -91,7 +92,8 @@ class FinanceHubView extends StatefulWidget {
   final PaymentsRepository? payments;
   final FinanceSection initialSection;
   final String? siteId;
-  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.payments, this.initialSection = FinanceSection.expenses, this.siteId});
+  final void Function({String? unitId})? onOpenResidents;
+  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.payments, this.initialSection = FinanceSection.expenses, this.siteId, this.onOpenResidents});
 
   @override
   State<FinanceHubView> createState() => _FinanceHubViewState();
@@ -272,7 +274,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             if (_manage) ...[
               const SizedBox(height: AppSpacing.md),
               financeAction('finance_expenses_heat', 'Isınma gideri paylaşımı', () =>
-                showHeatPeriods(this.context, RepositoryRegistry.financeOperations())),
+                showHeatPeriods(this.context, RepositoryRegistry.financeOperations(), onOpenResidents: widget.onOpenResidents)),
             ],
             const SizedBox(height: AppSpacing.md),
             _expenses(context, rows),
@@ -305,7 +307,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
                 showBankFeeds(context, RepositoryRegistry.financeOperations(),
                   paymentProfiles: RepositoryRegistry.payments())),
               financeAction('finance_ops_heat', 'Isınma gideri', () =>
-                showHeatPeriods(context, RepositoryRegistry.financeOperations())),
+                showHeatPeriods(context, RepositoryRegistry.financeOperations(), onOpenResidents: widget.onOpenResidents)),
               financeAction('finance_ops_assembly', 'Kurul toplantıları', () =>
                 showMeetings(context, RepositoryRegistry.financeOperations(),
                   loadBudgets: () => RepositoryRegistry.paymentsPhase2().budgets())),

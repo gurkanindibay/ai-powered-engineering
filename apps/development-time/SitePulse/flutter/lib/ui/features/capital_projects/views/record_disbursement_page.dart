@@ -11,10 +11,13 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 
 import '../../../../l10n/app_strings.dart';
+import '../../../../l10n/presubmit_strings.dart';
 import '../../../components/site_today.dart';
 import '../../../components/sp_effective_date_field.dart';
 
@@ -62,6 +65,10 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
   DateTime? _siteToday = cachedSiteToday();
   bool _paidOnPicked = false;
 
+  void _onAmountChanged() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _loadSiteToday() async {
     final today = await loadSiteToday();
     if (!mounted || today == null) return;
@@ -74,6 +81,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
   @override
   void initState() {
     super.initState();
+    _amountController.addListener(_onAmountChanged);
     _loadSiteToday();
     final p = widget.activeProject;
     final contractorName = p?.contractorName;
@@ -84,12 +92,43 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
 
   @override
   void dispose() {
+    _amountController.removeListener(_onAmountChanged);
     _milestoneController.dispose();
     _amountController.dispose();
     _recipientController.dispose();
     _ibanController.dispose();
     _invoiceController.dispose();
     super.dispose();
+  }
+
+  Widget _buildProjectBalanceCard(CapitalProjectItem project) {
+    final rawAvailable = project.collectedAmount - project.disbursedAmount;
+    final available = rawAvailable > Decimal.zero ? rawAvailable : Decimal.zero;
+    final entered = MoneyInput.parse(_amountController.text).amount;
+    final excess = entered != null && entered > available
+        ? entered - available
+        : null;
+    final tone = excess != null
+        ? SpTone.danger
+        : available > Decimal.zero
+        ? SpTone.info
+        : SpTone.warning;
+    return testId(
+      'disbursement_project_balance',
+      SpGuidanceCard(
+        key: const Key('disbursement_project_balance'),
+        icon: Icons.account_balance_wallet_outlined,
+        tone: tone,
+        title: PresubmitStrings.projectAvailableBalanceTitle(
+          formatTry(available),
+        ),
+        message: PresubmitStrings.projectAvailableBalanceMessage(
+          collected: formatTry(project.collectedAmount),
+          disbursed: formatTry(project.disbursedAmount),
+          excessAmount: excess == null ? null : formatTry(excess),
+        ),
+      ),
+    );
   }
 
   Future<void> _submit() async {
@@ -150,6 +189,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
 
   @override
   Widget build(BuildContext context) {
+    final project = widget.activeProject;
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Form(
@@ -178,6 +218,10 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                 ],
               ),
               const SizedBox(height: 12),
+              if (project != null) ...[
+                _buildProjectBalanceCard(project),
+                const SizedBox(height: 10),
+              ],
               testId(
                 'input_disbursement_milestone',
                 TextFormField(

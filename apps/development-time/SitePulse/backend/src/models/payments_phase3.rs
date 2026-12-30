@@ -1651,6 +1651,9 @@ pub struct HeatPeriodView {
     pub legal_note: String,
     /// Why a draft's shares cannot be computed yet.
     pub warning: Option<String>,
+    /// Units with a positive share that have no registered owner or tenant.
+    #[serde(default)]
+    pub ownerless_unit_ids: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -2074,6 +2077,17 @@ pub struct ClearanceInstallment {
     pub amount: Decimal,
 }
 
+/// Preview of how the sale month's operational dues split between seller and buyer.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SaleMonthSplitPreview {
+    pub period: String,
+    pub total_amount: Decimal,
+    pub old_owner_amount: Decimal,
+    pub new_owner_amount: Decimal,
+    pub old_owner_days: i64,
+    pub new_owner_days: i64,
+}
+
 /// What stays with the seller and what goes to the buyer at a sale of one unit.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SaleClearanceStatement {
@@ -2092,6 +2106,9 @@ pub struct SaleClearanceStatement {
     pub upcoming_installments_total: Decimal,
     /// The latest seller-pays override request of the unit, if any.
     pub override_request: Option<SellerPaysOverride>,
+    /// Expected sale-month operational dues split if the new owner moves in on `effective_date`.
+    #[serde(default)]
+    pub sale_month_split: Option<SaleMonthSplitPreview>,
     pub notice: String,
 }
 
@@ -2208,6 +2225,9 @@ pub struct CollectionsWorkspaceRow {
     pub plan_id: Option<i64>,
     pub case_id: Option<i64>,
     pub case_status: Option<String>,
+    /// Overdue periods lacking a legal basis; opening a case will not be evidence-ready.
+    #[serde(default)]
+    pub missing_legal_basis_periods: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

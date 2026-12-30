@@ -3,10 +3,15 @@ import 'dart:async';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/l10n/presubmit_strings.dart';
 import 'package:sitepulse/testing/test_id.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
@@ -358,11 +363,12 @@ Future<void> showHeatPeriods(
   BuildContext context,
   FinanceOperationsRepository repo, {
   bool readOnly = false,
+  void Function({String? unitId})? onOpenResidents,
 }) => showFinanceWorkflow(
   context,
   title: 'Isınma gideri paylaşımı',
   load: repo.heatPeriods,
-  build: (context, periods, reload) => Column(
+  build: (listContext, periods, reload) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (!readOnly)
@@ -371,7 +377,7 @@ Future<void> showHeatPeriods(
             'finance_ops_new_heat',
             'Isınma dönemi ekle',
             () => openFinanceForm(
-              context,
+              listContext,
               reload,
               title: 'Isınma dönemi ekle',
               fields: const [
@@ -424,8 +430,8 @@ Future<void> showHeatPeriods(
             'finance_ops_heat_areas',
             'Daire m² bilgileri',
             () async {
-              await _showUnitAreas(context, repo);
-              if (context.mounted) reload();
+              await _showUnitAreas(listContext, repo);
+              if (listContext.mounted) reload();
             },
           ),
         ]),
@@ -440,8 +446,20 @@ Future<void> showHeatPeriods(
               'finance_ops_heat_${period.id}',
               'Aç',
               () async {
-                await _showHeatPeriod(context, repo, period, readOnly);
-                if (context.mounted) reload();
+                await _showHeatPeriod(
+                  listContext,
+                  repo,
+                  period,
+                  readOnly,
+                  onOpenResidents: onOpenResidents == null
+                      ? null
+                      : ({unitId}) {
+                          final listNav = Navigator.of(listContext);
+                          if (listNav.canPop()) listNav.pop();
+                          onOpenResidents(unitId: unitId);
+                        },
+                );
+                if (listContext.mounted) reload();
               },
             ),
           ),
@@ -468,8 +486,9 @@ Future<void> _showHeatPeriod(
   BuildContext outer,
   FinanceOperationsRepository repo,
   FinanceRecord period,
-  bool readOnly,
-) => showFinanceWorkflow(
+  bool readOnly, {
+  void Function({String? unitId})? onOpenResidents,
+}) => showFinanceWorkflow(
   outer,
   title: period.text('label'),
   load: () async => (
@@ -484,13 +503,50 @@ Future<void> _showHeatPeriod(
       for (final share in shares)
         if (share['reading_missing'] == true) share.text('unit_label'),
     ];
+    final ownerlessUnitIds = (detail['ownerless_unit_ids'] as List?)
+            ?.map((e) => e.toString())
+            .where((id) => id.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    final warning = detail['warning'] == null ? '' : detail.text('warning').trim();
+    final approvalBlocked =
+        unread.isNotEmpty || ownerlessUnitIds.isNotEmpty || warning.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Toplam gider · ${detail.money('total_cost')}'),
         Text(draft ? 'Taslak' : 'Onaylandı'),
         Text(detail.text('legal_note')),
-        if (detail['warning'] != null) Text(detail.text('warning')),
+        if (warning.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          testId(
+            'finance_ops_heat_warning',
+            SpGuidanceCard(
+              key: const Key('finance_ops_heat_warning'),
+              icon: Icons.warning_amber_rounded,
+              tone: SpTone.warning,
+              title: ownerlessUnitIds.isNotEmpty
+                  ? PresubmitStrings.heatOwnerMissingTitle
+                  : PresubmitStrings.heatPreviewIssueTitle,
+              message: warning,
+              action:
+                  draft && ownerlessUnitIds.isNotEmpty && onOpenResidents != null
+                  ? SpTonalButton(
+                      id: 'finance_ops_heat_open_residents',
+                      label: PresubmitStrings.heatGoToUnitForOwner,
+                      icon: SpIcons.personAdd,
+                      tone: SpTone.warning,
+                      onPressed: () {
+                        final nav = Navigator.of(context);
+                        if (nav.canPop()) nav.pop();
+                        onOpenResidents(unitId: ownerlessUnitIds.first);
+                      },
+                    )
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         financeActions([
           if (draft && units.isNotEmpty)
             financeAction(
@@ -531,7 +587,7 @@ Future<void> _showHeatPeriod(
             financeAction(
               'finance_ops_heat_approve',
               'Isınma giderini onayla',
-              unread.isNotEmpty
+              approvalBlocked
                   ? null
                   : () => openFinanceForm(
                       context,

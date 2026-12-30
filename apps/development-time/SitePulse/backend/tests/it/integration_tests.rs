@@ -5142,10 +5142,14 @@ async fn when_contractor_disbursement_recorded_then_updates_fund_balance() {
         disbursement_method: Some(DisbursementMethod::BankTransfer),
         notes: None,
     };
-    assert!(service
+    let unfunded_err = service
         .record_disbursement(&project.id, &project.site_id, unfunded_disbursement)
         .await
-        .is_err());
+        .expect_err("unfunded disbursement must be refused");
+    assert!(
+        unfunded_err.to_string().contains("₺0,00"),
+        "expected available balance in refusal, got: {unfunded_err}"
+    );
     assert!(service.list_disbursements(&project.id).await.is_empty());
 
     service.accrue_installment(&project.id, 1).await.unwrap();
