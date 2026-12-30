@@ -608,7 +608,11 @@ fn evaluate_month_close_checks(
         .iter()
         .filter(|due| {
             BillingPeriod::parse(&due.period).ok() == Some(month)
-                && due.status != crate::models::DebtStatus::Cancelled
+                && crate::services::fiscal_year_snapshot::adjustments::as_of(
+                    inner, site_id, due, end,
+                )
+                .status
+                    != crate::models::DebtStatus::Cancelled
                 && eligible_units
                     .iter()
                     .any(|unit| crate::auth::same_id(&unit.id, &due.unit_id))

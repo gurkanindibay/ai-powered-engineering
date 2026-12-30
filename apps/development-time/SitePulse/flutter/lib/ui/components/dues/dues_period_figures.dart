@@ -48,7 +48,10 @@ Widget buildPeriodFigures(
             children: [
               money(figures.collectedAfterClose),
               Text(
-                'Gecikme bedeli: ${formatTry(figures.lateFeesAfterClose)}',
+                'Tahsil edilen gecikme bedeli: ${formatTry(figures.lateFeesAfterClose)}',
+              ),
+              Text(
+                'Tahakkuk eden gecikme bedeli (net): ${formatTry(figures.chargedLateFeesAfterClose)}',
                 style: theme.textTheme.labelSmall,
               ),
             ],

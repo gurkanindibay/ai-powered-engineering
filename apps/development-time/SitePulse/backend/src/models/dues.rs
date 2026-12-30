@@ -310,6 +310,9 @@ pub struct DuesPeriodCollection {
     pub collected_after_close: Decimal,
     /// Late fees included in `collected_after_close`.
     pub late_fees_after_close: Decimal,
+    /// Net change in charged late fees since the closing snapshot.
+    #[serde(default)]
+    pub charged_late_fees_after_close: Decimal,
     /// Flats of the site that have no accrual in this month.
     #[serde(default)]
     pub uncharged_units: Vec<String>,

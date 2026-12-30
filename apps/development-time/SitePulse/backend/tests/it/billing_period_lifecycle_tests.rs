@@ -4191,3 +4191,62 @@ async fn a_site_billed_from_mid_year_needs_only_the_months_since_then() {
     let with_draft = service.evaluate_year_close(SITE, 2026).await.unwrap();
     assert_eq!(months_closed(with_draft).as_deref(), Some("Passed"));
 }
+
+// covers: SC-07-14-15
+#[tokio::test]
+async fn month_pack_keeps_debt_cancelled_after_month_end() {
+    let state = fixture(DuesPeriodStatus::Active, "2501.00", "500.00")
+        .await
+        .with_clock(Arc::new(FixedClock(
+            Utc.with_ymd_and_hms(2027, 1, 20, 12, 0, 0).unwrap(),
+        )));
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues_periods[0].period_name = "2026-12".to_string();
+        inner.dues[0].period = "2026-12".to_string();
+        inner.dues[0].due_date = day(2026, 12, 15);
+        inner.dues[0].status = DebtStatus::Cancelled;
+        inner.finance.corrections.push(
+            serde_json::from_value(serde_json::json!({
+                "id": 1, "site_id": SITE, "unit_id": UNIT, "due_id": "due-oct",
+                "period": "2026-12", "debtor_type": "OWNER", "kind": CORRECTION_CANCEL,
+                "amount": "2501.00", "reason": "Billing error", "requested_by": "manager",
+                "requested_at": "2027-01-10T09:00:00Z", "status": REQUEST_APPROVED,
+                "decided_at": "2027-01-10T10:00:00Z", "principal_before": "2501.00",
+                "penalty_before": "0.00", "paid_before": "500.00"
+            }))
+            .unwrap(),
+        );
+    }
+    let service = BillingPeriodService::new(&state);
+    let summary = service.summary(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(summary.accrued, d("2501.00"));
+    assert_eq!(summary.collected, d("500.00"));
+    assert_eq!(summary.outstanding, d("2001.00"));
+    assert_eq!(summary.corrections, Decimal::ZERO);
+    assert_eq!(summary.per_unit.len(), 1);
+    let snapshot = service
+        .close(&manager("manager-close"), PERIOD_ID, "close-december")
+        .await
+        .unwrap();
+    assert_eq!(snapshot.accrued, d("2501.00"));
+    assert_eq!(snapshot.collected, d("500.00"));
+    assert_eq!(snapshot.corrections, Decimal::ZERO);
+}
+
+// covers: SC-07-13-05
+#[tokio::test]
+async fn closed_period_reports_newly_charged_unpaid_late_fees() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-fees")
+        .await
+        .unwrap();
+    state.inner.write().await.dues[0].delay_penalty = d("2.50");
+    let collection = service.collection(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(collection.collected_after_close, Decimal::ZERO);
+    assert_eq!(collection.late_fees_after_close, Decimal::ZERO);
+    assert_eq!(collection.charged_late_fees_after_close, d("2.50"));
+    assert_eq!(collection.current_outstanding, d("102.50"));
+}
