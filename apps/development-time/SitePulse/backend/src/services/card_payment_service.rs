@@ -316,6 +316,9 @@ impl CardPaymentService {
                     ));
                 }
             }
+            // The database guard checks liability ownership, not the intent amount.
+            // Amount limits are checked above and exact allocation enforces the
+            // selected balance when the provider captures the payment.
             if caller.is_historical {
                 let caller_pid = caller.person_id.ok_or_else(|| {
                     CardPaymentError::Invalid("Historical payer identity is missing".into())
