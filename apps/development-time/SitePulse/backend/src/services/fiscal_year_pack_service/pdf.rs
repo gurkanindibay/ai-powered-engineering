@@ -3,8 +3,10 @@
 use std::collections::HashMap;
 
 use crate::models::{
-    FiscalYearSnapshot, FiscalYearSnapshotStatus, BUDGET_APPROVED, BUDGET_DRAFT, BUDGET_FINAL,
-    BUDGET_INTERIM, BUDGET_REJECTED, BUDGET_SUPERSEDED,
+    FiscalYearSnapshot, FiscalYearSnapshotStatus, ADJUSTMENT_PENALTY_REEVALUATION,
+    ADJUSTMENT_PENALTY_WAIVER, ADJUSTMENT_WRITE_OFF, BUDGET_APPROVED, BUDGET_DRAFT, BUDGET_FINAL,
+    BUDGET_INTERIM, BUDGET_REJECTED, BUDGET_SUPERSEDED, CORRECTION_CANCEL, CORRECTION_CREDIT_NOTE,
+    CORRECTION_REISSUE, CORRECTION_RESPONSIBILITY_TRANSFER, CORRECTION_SPLIT_REISSUE,
 };
 use crate::services::finance_common::{actor_display_name, local_date, site_name, FinanceResult};
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
@@ -413,7 +415,7 @@ fn governance_event_label(kind: &str) -> String {
         .unwrap_or((kind, None));
     let family_label = match family {
         "CORRECTION" => "Düzeltme",
-        "RESPONSIBILITY_TRANSFER" => "Sorumluluk devri",
+        CORRECTION_RESPONSIBILITY_TRANSFER => "Sorumluluk devri",
         "ADJUSTMENT" => "Hesap düzeltmesi",
         "REOPEN" => "Yeniden açma",
         "PAYMENT_REASSIGNMENT" => "Ödeme aktarımı",
@@ -424,15 +426,15 @@ fn governance_event_label(kind: &str) -> String {
         return family_label.to_string();
     };
     let detail_label = match detail {
-        "CANCEL" => "İptal",
-        "REISSUE" => "Yeniden düzenleme",
-        "SPLIT_REISSUE" => "Bölerek yeniden düzenleme",
-        "CREDIT_NOTE" => "Alacak notu",
-        "RESPONSIBILITY_TRANSFER" => "Sorumluluk devri",
+        CORRECTION_CANCEL => "İptal",
+        CORRECTION_REISSUE => "Yeniden düzenleme",
+        CORRECTION_SPLIT_REISSUE => "Bölerek yeniden düzenleme",
+        CORRECTION_CREDIT_NOTE => "Alacak notu",
+        CORRECTION_RESPONSIBILITY_TRANSFER => "Sorumluluk devri",
         "WAIVER" => "Muafiyet",
-        "PENALTY_WAIVER" => "Gecikme cezası muafiyeti",
-        "PRINCIPAL_WRITE_OFF" => "Ana para silme",
-        "PENALTY_REEVALUATION" => "Gecikme cezası yeniden değerlendirmesi",
+        ADJUSTMENT_PENALTY_WAIVER => "Gecikme cezası muafiyeti",
+        ADJUSTMENT_WRITE_OFF => "Ana para silme",
+        ADJUSTMENT_PENALTY_REEVALUATION => "Gecikme cezası yeniden değerlendirmesi",
         _ if !is_snapshot_code(detail) => detail,
         _ => "Diğer",
     };

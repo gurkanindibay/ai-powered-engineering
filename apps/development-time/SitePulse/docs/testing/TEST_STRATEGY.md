@@ -1,6 +1,9 @@
 # SitePulse Test Strategy and Report (single source)
 
-Year-end PDF section tests verify Turkish budget and governance labels while preserving custom descriptions. Flutter session security tests verify localized HTTP 429 sign-in feedback for empty and JSON responses. These cover SC-07-20-24 and SC-06-05-13.
+Year-end PDF section tests verify Turkish budget and governance labels while
+preserving custom descriptions. Flutter session security tests verify localized
+HTTP 429 sign-in feedback for empty and JSON responses. These cover SC-07-20-24
+and SC-06-05-13.
 
 Resident import regression tests verify that a flat without a configured tariff
 reports the missing tariff and has no amount for tariff-based accrual. Flutter
