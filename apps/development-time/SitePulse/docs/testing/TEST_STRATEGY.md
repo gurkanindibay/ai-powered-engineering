@@ -104,6 +104,8 @@ Bank reconciliation tests also cover ordered multi-date previews with foreign-si
 
 An XLSX regression checks that an explicit sender followed by a unit number survives parsing and queue serialization. Parser tests cover alternate unit delimiters and existing comma-separated sender fields. Flutter regression tests cover IBAN-prefixed pasted descriptions and virtual-unit matching, re-uploaded approved transfers appearing once after a queue refresh, and wrapping and selecting reconciliation filters in a narrow report card.
 
+Flutter widget tests cover entering several heating readings together, skipping blank rows and rejecting decreasing indexes. Exit settlement widget tests cover advance balance prefilling, editing and rejecting amounts above the balance.
+
 ## Executive summary
 
 This is SitePulse's single test strategy and its current-state report. It replaces 15 separate testing documents (see Governance). The strategy sections come first; the assessment that justifies them follows.

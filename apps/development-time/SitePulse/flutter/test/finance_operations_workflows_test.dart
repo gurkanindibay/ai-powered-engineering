@@ -31,10 +31,12 @@ class _FinanceRepository implements FinanceOperationsRepository {
   @override
   Future<void> updateIssueReport(int id, FinanceRecord body) async {}
 
-  @override
-  Future<List<FinanceRecord>> units() async => [
+  List<FinanceRecord> unitRows = [
     {'id': 'unit-1', 'label': 'A Blok 1'},
   ];
+
+  @override
+  Future<List<FinanceRecord>> units() async => unitRows;
 
   @override
   Future<List<FinanceRecord>> leases() async => [];
@@ -319,6 +321,64 @@ void main() {
   });
 
   // covers: SC-11-11-02
+  // covers: SC-11-11-12
+  testWidgets('the readings table saves several units and skips blank rows', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository()
+      ..unitRows = [
+        {'id': 'unit-1', 'label': 'A Blok 1'},
+        {'id': 'unit-2', 'label': 'A Blok 2'},
+        {'id': 'unit-3', 'label': 'A Blok 3'},
+      ];
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_heat_11');
+    await _tap(tester, 'finance_ops_heat_readings_table');
+    Future<void> enter(String key, String value) async {
+      final field = find.byKey(Key(key));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+      await tester.pump();
+    }
+
+    await enter('heat_previous_unit-1', '999999999999999999999999999999');
+    await enter('heat_current_unit-1', '1,1234');
+    await enter('heat_weight_unit-1', '2147483648');
+    await _tap(tester, 'heat_readings_save');
+    expect(repo.saved, isNull);
+    expect(find.text('Geçerli bir önceki endeks girin.'), findsOneWidget);
+    expect(find.text('Geçerli bir güncel endeks girin.'), findsOneWidget);
+    expect(find.text('Geçerli bir alan ağırlığı girin.'), findsOneWidget);
+    await enter('heat_weight_unit-1', '');
+    await enter('heat_previous_unit-1', '1,123');
+    await enter('heat_current_unit-1', '1,456');
+    await enter('heat_previous_unit-2', '200');
+    await enter('heat_current_unit-2', '100');
+    await _tap(tester, 'heat_readings_save');
+    expect(repo.saved, isNull);
+    expect(
+      find.text('Güncel endeks önceki endeksten küçük olamaz.'),
+      findsOneWidget,
+    );
+    await enter('heat_current_unit-2', '250');
+    await _tap(tester, 'heat_readings_save');
+    expect(repo.saved, {
+      'id': 11,
+      'readings': [
+        {
+          'unit_id': 'unit-1',
+          'previous_reading': '1.123',
+          'current_reading': '1.456',
+        },
+        {
+          'unit_id': 'unit-2',
+          'previous_reading': '200',
+          'current_reading': '250',
+        },
+      ],
+    });
+  });
+
   testWidgets('heat readings preserve fractional precision', (tester) async {
     final repo = _FinanceRepository();
     await _open(tester, (context) => showHeatPeriods(context, repo));

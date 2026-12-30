@@ -205,3 +205,9 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     When the liability is cancelled
     Then the receivable is zero
     And the write-off and waiver expenses match the revenue they forgave
+
+  # UX issue #2185: Multi-debt accountant correction requests are declined.
+  # Each correction retains its own debtor, amount, reason and approval history.
+  # Managers already have a separate four-eyes bulk tariff workflow for closed
+  # periods. Extending that authority to accountant requests needs a dedicated
+  # batch request and approval contract, including partial failures and audit.
