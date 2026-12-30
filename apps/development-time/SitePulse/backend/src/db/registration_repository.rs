@@ -381,6 +381,7 @@ pub async fn approve_registration_in_db(
     // case the application can activate that same person, provided the
     // current tenant's name matches and no different email is overwritten.
     if resident && person_id.is_none() && matched_id.is_none() {
+        // The occupancy transition later rechecks the lock in the same transaction.
         let snapshot =
             super::occupancy_repository::lock_unit_snapshot(&tx, site, unit_id, dates.today)
                 .await

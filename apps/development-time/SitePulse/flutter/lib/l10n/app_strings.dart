@@ -389,9 +389,6 @@ class AppStrings {
   static String registrationWarningOccupiedUnit(String residentName) =>
       'Bu dairede kayıtlı sakin var ($residentName). Farklı bir kiracı için önce Kiracı Değişikliği işlemini yapın.';
 
-  static String registrationWarningExistingResident(String residentName) =>
-      'Kayıtlı sakin $residentName ile başvuru adı eşleşiyor. Onay öncesinde kişinin ve e-posta adresinin doğruluğunu kontrol edin.';
-
   static String registrationWarningOwnerExists(String ownerName) =>
       'Bu dairenin kayıtlı maliki var${ownerName.isEmpty ? '' : ' ($ownerName)'}. '
       'Malik değişikliği "Mülk Devri" ile yapılır; bu başvuru onaylanamaz.';
