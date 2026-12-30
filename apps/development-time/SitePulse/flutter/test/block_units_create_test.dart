@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
 import 'package:sitepulse/ui/residents/block_units_create_page.dart';
@@ -144,6 +145,13 @@ http.Response _json(Object? data, [int status = 200]) => http.Response(
 );
 
 void main() {
+  test('duplicate flat message accepts the legacy block suffix', () {
+    expect(
+      AppStrings.localizeBackendMessage('Units already exist in block A Blok: [1, 2]'),
+      'Blok A içinde şu daireler zaten mevcut: [1, 2]',
+    );
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Block and units creation from the manager screens (#285)', () {
