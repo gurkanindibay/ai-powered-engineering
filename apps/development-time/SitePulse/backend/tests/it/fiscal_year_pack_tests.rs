@@ -355,11 +355,11 @@ async fn year_end_pack_lists_every_self_approval_sm5_ec12() {
     assert!(part5
         .paragraphs
         .iter()
-        .any(|p| p.contains("REOPEN") && p.contains("[kendi onayı]")));
+        .any(|p| p.contains("Yeniden açma") && p.contains("[kendi onayı]")));
     assert!(part5
         .paragraphs
         .iter()
-        .any(|p| p.contains("ADJUSTMENT (WAIVER)") && p.contains("[kendi onayı]")));
+        .any(|p| p.contains("Hesap düzeltmesi (Muafiyet)") && p.contains("[kendi onayı]")));
     assert!(part5
         .paragraphs
         .iter()
@@ -1093,4 +1093,50 @@ async fn year_end_pack_omits_warning_bracket_tags_and_includes_unit_advances() {
         "{:?}",
         part6.paragraphs
     );
+}
+
+// covers: SC-07-20-24
+#[tokio::test]
+async fn year_end_pack_localizes_snapshot_budget_and_cancellation() {
+    let state = year_fixture().await;
+    capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "accountant@begonya.com",
+        state.now(),
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+
+    {
+        let mut inner = state.inner.write().await;
+        let snapshot = &mut inner.fiscal_year_snapshots[0];
+        let line = &mut snapshot.next_year_budget.as_mut().unwrap().lines[0];
+        line.category = "CLEANING".to_string();
+        line.label = "CLEANING".to_string();
+        snapshot
+            .adjustments_and_reopens
+            .push(YearGovernanceEventSnapshot {
+                event_kind: "CORRECTION (CANCEL)".to_string(),
+                reference_id: "correction".to_string(),
+                period_key: Some("Aralık 2026".to_string()),
+                unit_id: None,
+                amount: None,
+                reason: "Düzeltme gerekçesi".to_string(),
+                requested_by: "manager@begonya.com".to_string(),
+                decided_by: None,
+                decided_at: None,
+                self_approved: false,
+            });
+    }
+
+    let pack = year_end_pack(&state, SITE, 2026, None).await.unwrap();
+    assert!(pack.document.sections[4]
+        .paragraphs
+        .iter()
+        .any(|p| p.starts_with("Düzeltme (İptal) (Aralık 2026):")));
+    let rows = &pack.document.sections[6].table.as_ref().unwrap().rows;
+    assert_eq!(&rows[0][..2], &["Temizlik", "Temizlik"]);
 }

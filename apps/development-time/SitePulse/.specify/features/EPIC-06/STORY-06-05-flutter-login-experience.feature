@@ -78,3 +78,9 @@ Feature: Cross-platform Flutter login and registration experience
     Given this browser never signed in
     When the sign-in screen opens
     Then no session message is shown
+
+  @SC-06-05-13 @layer:flutter @linked
+  Scenario: Rate-limited password sign-in explains when to retry
+    Given the sign-in server returns HTTP 429
+    When the user submits their credentials
+    Then the sign-in screen displays the localized too-many-attempts message

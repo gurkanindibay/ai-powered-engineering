@@ -233,6 +233,18 @@ void main() {
     },
   );
 
+  // covers: SC-06-05-13
+  test('loginWithPassword localizes rate limits for empty and JSON responses', () async {
+    final controller = DashboardController();
+    addTearDown(controller.dispose);
+    for (final body in ['', '{"error":{"code":"RATE_LIMITED"}}']) {
+      ApiClient.transport = MockClient((_) async => http.Response(body, 429));
+      expect(await controller.loginWithPassword('user@example.com', 'pass123'), isFalse);
+      expect(controller.authMessage, 'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.');
+      expect(controller.isAuthenticated, isFalse);
+    }
+  });
+
   test('loginWithPassword localizes error envelopes for suspended sites and invalid credentials', () async {
     final controller = DashboardController();
     ApiClient.transport = MockClient(

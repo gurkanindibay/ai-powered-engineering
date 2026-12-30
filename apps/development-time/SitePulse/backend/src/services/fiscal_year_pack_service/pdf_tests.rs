@@ -227,3 +227,74 @@ fn budget_status_labels_are_turkish_and_never_raw_codes() {
     );
     assert_eq!(budget_status_label("UNKNOWN_FUTURE"), "Bilinmiyor");
 }
+
+#[test]
+fn year_pack_localizes_budget_categories_and_preserves_custom_descriptions() {
+    let mut snapshot = sample_snapshot();
+    snapshot.next_year_budget = Some(crate::models::YearBudgetDraftSnapshot {
+        budget_id: "budget".to_string(),
+        fiscal_year: 2027,
+        status: BUDGET_DRAFT.to_string(),
+        total_annual_amount: Decimal::new(84000, 0),
+        lines: vec![
+            crate::models::YearBudgetLineSnapshot {
+                category: "CLEANING".to_string(),
+                label: "CLEANING".to_string(),
+                annual_amount: Decimal::new(84000, 0),
+            },
+            crate::models::YearBudgetLineSnapshot {
+                category: "MAINTENANCE".to_string(),
+                label: "Asansör bakımı".to_string(),
+                annual_amount: Decimal::new(1000, 0),
+            },
+        ],
+    });
+    let table = part7_next_year_budget(&snapshot).table;
+    assert!(table.is_some());
+    let rows = table.map(|table| table.rows).unwrap_or_default();
+    assert_eq!(&rows[0][..2], &["Temizlik", "Temizlik"]);
+    assert_eq!(&rows[1][..2], &["Bakım-onarım", "Asansör bakımı"]);
+    for category in crate::models::BUDGET_CATEGORIES {
+        assert_ne!(budget_category_label(category), "Bilinmiyor");
+    }
+    assert_eq!(budget_category_label("UNKNOWN"), "Bilinmiyor");
+    assert_eq!(budget_category_label("Özel gider"), "Özel gider");
+}
+
+#[test]
+fn year_pack_localizes_governance_events_from_stored_snapshots() {
+    let mut snapshot = sample_snapshot();
+    snapshot
+        .adjustments_and_reopens
+        .push(crate::models::YearGovernanceEventSnapshot {
+            event_kind: "CORRECTION (CANCEL)".to_string(),
+            reference_id: "correction".to_string(),
+            period_key: Some("Aralık 2026".to_string()),
+            unit_id: None,
+            amount: None,
+            reason: "Reason".to_string(),
+            requested_by: "requester".to_string(),
+            decided_by: None,
+            decided_at: None,
+            self_approved: false,
+        });
+    let section = part5_governance_events(&AppStateInner::default(), &snapshot);
+    assert!(section.paragraphs[0].starts_with("Düzeltme (İptal) (Aralık 2026):"));
+    assert_eq!(governance_event_label("REOPEN"), "Yeniden açma");
+    assert_eq!(
+        governance_event_label("ADJUSTMENT (PRINCIPAL_WRITE_OFF)"),
+        "Hesap düzeltmesi (Ana para silme)"
+    );
+    assert_eq!(
+        governance_event_label("RESPONSIBILITY_TRANSFER (CANCEL)"),
+        "Sorumluluk devri (İptal)"
+    );
+    assert_eq!(
+        governance_event_label("Özel işlem (Açıklama)"),
+        "Özel işlem (Açıklama)"
+    );
+    assert_eq!(
+        governance_event_label("UNKNOWN (FUTURE)"),
+        "Yönetim işlemi (Diğer)"
+    );
+}
