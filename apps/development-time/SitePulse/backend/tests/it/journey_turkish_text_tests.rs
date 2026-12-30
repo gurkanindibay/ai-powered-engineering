@@ -12,7 +12,7 @@ use sitepulse_backend::services::PaymentTrackingService;
 use sitepulse_backend::state::AppState;
 
 use crate::billing_period_lifecycle_tests::{SITE, UNIT};
-use crate::support::{pending, turkish_defects};
+use crate::support::turkish_defects;
 
 /// Every string a reader of the document sees.
 fn document_lines(document: &TextDocument) -> Vec<&str> {
@@ -124,13 +124,7 @@ async fn a_refused_advance_transfer_names_the_account_in_turkish() {
         })
         .await
         .expect_err("more advance than the flat holds");
-    let defects = turkish_defects(&error.to_string());
-    pending(
-        "#2179",
-        if defects.is_empty() {
-            Ok(())
-        } else {
-            Err(defects.join("; "))
-        },
-    );
+    assert!(error.to_string().contains("Kat maliki"));
+    assert!(turkish_defects(&error.to_string()).is_empty());
+
 }
