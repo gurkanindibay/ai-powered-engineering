@@ -214,6 +214,8 @@ class ProvisionedHomeOwnerCredentials {
   /// Configuration gaps or defaults (`DUES_TARIFF_MISSING`, `LAND_SHARE_DEFAULTED`).
   final List<String> warnings;
   final bool isResident;
+  /// Zero may be explicit or mean no tariff; check [warnings] for
+  /// `DUES_TARIFF_MISSING` before treating it as a configured amount.
   final Decimal duesAmount;
   final String? houseType;
 

@@ -231,6 +231,8 @@ pub struct HomeOwnerResponse {
     pub email: String,
     pub phone: String,
     pub land_share: String,
+    /// Zero can mean an explicit zero tariff or a missing tariff. Consumers
+    /// must inspect `warnings` for `DUES_TARIFF_MISSING` to distinguish them.
     pub monthly_dues: Decimal,
     #[serde(default)]
     pub house_type: Option<String>,
