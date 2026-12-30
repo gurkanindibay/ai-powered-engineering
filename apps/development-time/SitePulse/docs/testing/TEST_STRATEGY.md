@@ -682,4 +682,4 @@ Finance hub workflow widget tests cover blank new dunning intervals and unknown 
 
 Registration approval coverage checks that an existing tenant can activate a login without creating or replacing the active occupancy.
 
-Historical payment regression coverage checks exact designations in Flutter and the PostgreSQL audit guard for former residents, including unauthorized writes.
+Historical payment regression coverage checks exact designations in Flutter and the PostgreSQL audit guard for former residents, including unauthorized writes. Exact designation is also intentional for current residents: payment cannot exceed the selected balance or turn a debt settled before capture into an advance.
