@@ -58,3 +58,9 @@ Feature: Actions-first unit workspace
     When the Site Manager opens its workspace
     Then "Tahsilat Gir" and "Hatırlat" are offered
     And a flat without debt offers neither
+
+  @SC-08-11-09 @layer:flutter @linked @core @role_manager
+  Scenario: Ownership transfer appears before unit history
+    Given a unit permits an ownership transfer
+    When the manager opens its actions
+    Then the ownership transfer action appears before the unit history action

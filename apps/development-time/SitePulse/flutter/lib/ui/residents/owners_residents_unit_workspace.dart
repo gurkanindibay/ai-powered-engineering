@@ -440,7 +440,12 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
   }
 
   Widget _actionList(BuildContext context, HomeOwnerItem ho) {
-    final actions = widget.actionsFor(ho);
+    final available = widget.actionsFor(ho);
+    // Ownership transfer is a frequent action and should remain easy to find.
+    final actions = [
+      ...available.where((a) => a.id == 'transfer_ownership'),
+      ...available.where((a) => a.id != 'transfer_ownership'),
+    ];
     final groups = <String>[];
     for (final a in actions) {
       if (!groups.contains(a.group)) groups.add(a.group);

@@ -45,3 +45,11 @@ Feature: Quick action and modal bottom sheet link sharing
     Given the screen consumes the invitation as soon as it is published
     When the manager generates a site invitation link
     Then the action succeeds and no error message is set
+
+  # Pending: A widget test for this navigation placement has not been implemented.
+  @SC-04-02-08 @pending @core @role_manager
+  Scenario: Invitation link is available near the top of the manager home
+    Given a site manager can invite residents
+    When the manager opens the home screen
+    Then the invitation link action appears before the setup checklist and finance desk
+    And the action opens the invitation sharing flow

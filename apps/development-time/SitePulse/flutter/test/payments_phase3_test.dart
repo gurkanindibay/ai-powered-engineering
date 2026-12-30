@@ -979,6 +979,7 @@ void main() {
     expect(find.text('Tekrar Dene'), findsOneWidget);
   });
 
+  // covers: SC-11-15-18
   testWidgets('current-only rows disable overdue actions but keep case management', (tester) async {
     // covers: SC-11-15-10
     ApiClient.transport = MockClient((request) async => _json({
@@ -1005,13 +1006,21 @@ void main() {
         },
       ],
     }));
-    await tester.pumpWidget(_app(CollectionsWorkspacePanel(repository: ApiPaymentsPhase3Repository())));
+    int? selectedCase;
+    await tester.pumpWidget(_app(CollectionsWorkspacePanel(
+      repository: ApiPaymentsPhase3Repository(),
+      onLegalCaseFocused: (id) => selectedCase = id,
+    )));
     await tester.pumpAndSettle();
 
     expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_remind_21_tenant'))).onPressed, isNull);
     expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_legal_21_tenant'))).onPressed, isNull);
     expect(find.text('İcra sürecini yönet'), findsOneWidget);
     expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_legal_22_tenant'))).onPressed, isNotNull);
+    await tester.ensureVisible(find.byKey(const Key('btn_collections_legal_22_tenant')));
+    await tester.tap(find.byKey(const Key('btn_collections_legal_22_tenant')));
+    await tester.pumpAndSettle();
+    expect(selectedCase, 5);
   });
 
   testWidgets('staff statement offers no resident self-service actions', (

@@ -287,6 +287,14 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               revision:
                   _workspaceRevision +
                   widget.controller.paymentsController.ledgerRevision,
+              onLegalCaseFocused: (caseId) => AppFullscreenPage.push<Object?>(
+                context: context,
+                builder: (ctx) => FinanceHubPage(
+                  siteName: widget.controller.currentManagedSite?.name ?? '',
+                  initialSection: FinanceSection.collections,
+                  initialCaseId: caseId,
+                ),
+              ),
               onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
                 context: context,
                 builder: (ctx) => FinanceHubPage(
@@ -604,7 +612,6 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           monthSelector,
           if (compact) const SizedBox(height: AppSpacing.md),
         ],
-        if (!compact && _activeSegment == 0) ...summaries,
         SizedBox(height: (!compact && _activeSegment != 0) ? AppSpacing.sm : 18),
 
         // Alert banner while unmatched transfers wait outside their segment
@@ -663,6 +670,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           key: ValueKey('dues_segment_$_activeSegment'),
           child: segmentContent,
         ),
+        if (!compact && _activeSegment == 0) ...summaries,
         if (compact) ...[
           const SizedBox(height: AppSpacing.lg),
           if (_activeSegment != 0) monthSelector,

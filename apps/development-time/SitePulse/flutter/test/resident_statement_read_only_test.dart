@@ -86,6 +86,30 @@ void main() {
     );
   });
 
+  // covers: SC-11-02-07
+  testWidgets('resident privacy settings appear before statement details', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ResidentStatementPage(
+          unitId: '5',
+          subtitle: 'A Blok D:5',
+          repository: _Statements(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final privacy = find.byKey(const Key('open_privacy'));
+    expect(privacy, findsOneWidget);
+    expect(
+      tester.getTopLeft(privacy).dy,
+      lessThan(tester.getTopLeft(find.text('Ekstreyi indir (PDF)')).dy),
+    );
+  });
+
+  // covers: SC-11-02-07
   // covers: SC-07-16-07
   testWidgets('the read-only statement offers receipt PDFs but no statement export', (
     tester,
@@ -103,6 +127,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const Key('open_privacy')), findsNothing);
     expect(find.text('Salt okunur görünüm'), findsOneWidget);
     expect(find.textContaining('R-1'), findsOneWidget);
     // #2003: the receipt route allows FinanceRead; the statement export is

@@ -236,6 +236,8 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 ),
               ),
               const SizedBox(height: 8),
+              if (!widget.staffView && !widget.readOnlyRole)
+                const ResidentPrivacyButton(),
               if (!widget.readOnlyRole)
                 testId(
                   'statement_export_button',

@@ -74,3 +74,11 @@ Feature: Material 3 resident dashboard screens
     Given one open and one resolved fault report
     When the manager home is shown
     Then a card names one open report
+
+  # Pending: A widget test for this navigation placement has not been implemented.
+  @SC-01-04-13 @pending @core @role_resident
+  Scenario: A resident can reach the statement before the balance cards
+    Given an owner has a capital debt on the active unit
+    When the owner opens the home screen
+    Then the account statement entry appears before the balance cards
+    And the entry opens the active unit statement

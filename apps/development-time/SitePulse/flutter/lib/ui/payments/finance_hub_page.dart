@@ -66,18 +66,19 @@ class FinanceHubPage extends StatelessWidget {
   final String siteName;
   final PaymentsPhase3Repository? repository;
   final FinanceSection initialSection;
+  final int? initialCaseId;
   final bool accountant;
   final bool readOnly;
   final String? siteId;
   final void Function({String? unitId})? onOpenResidents;
-  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false, this.readOnly = false, this.siteId, this.onOpenResidents});
+  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.initialCaseId, this.accountant = false, this.readOnly = false, this.siteId, this.onOpenResidents});
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
         title: 'Finans Masası',
         subtitle: siteName,
         icon: const Icon(Icons.account_balance_outlined, color: AppColors.accentCyan),
-        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant, readOnly: readOnly, siteId: siteId, onOpenResidents: onOpenResidents),
+        child: FinanceHubView(repository: repository, initialCaseId: initialCaseId, initialSection: initialSection, accountant: accountant, readOnly: readOnly, siteId: siteId, onOpenResidents: onOpenResidents),
       );
 }
 
@@ -91,9 +92,10 @@ class FinanceHubView extends StatefulWidget {
   final PaymentsPhase3Repository? repository;
   final PaymentsRepository? payments;
   final FinanceSection initialSection;
+  final int? initialCaseId;
   final String? siteId;
   final void Function({String? unitId})? onOpenResidents;
-  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.payments, this.initialSection = FinanceSection.expenses, this.siteId, this.onOpenResidents});
+  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.payments, this.initialSection = FinanceSection.expenses, this.initialCaseId, this.siteId, this.onOpenResidents});
 
   @override
   State<FinanceHubView> createState() => _FinanceHubViewState();
@@ -131,6 +133,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
       ? _selectedSection
       : FinanceSection.expenses;
   int _reload = 0;
+  late int? _caseFilter = widget.initialCaseId;
   ValueNotifier<String?>? _view;
 
   @override
@@ -425,9 +428,39 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   Widget _collections(BuildContext context, (List<CaseItem>, List<PlanItem>, List<AdjustmentItem>) data) {
     final (cases, plans, adjustments) = data;
+    if (_caseFilter case final id?) {
+      final selected = cases.where((c) => c.id == id);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _heading(context, 'Takip dosyası'),
+          TextButton(
+            onPressed: () => setState(() => _caseFilter = null),
+            child: const Text('Tüm takip dosyalarını göster'),
+          ),
+          if (selected.isEmpty)
+            _empty(context, 'Takip dosyası bulunamadı.'),
+          for (final c in selected) _caseRow(context, c),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _heading(context, 'Vazgeçme ve silme onayları'),
+        if (_adjustments) AdjustmentRequestEntry(repository: _repo, accountant: widget.accountant, loadDues: widget.loadDues ?? (id) => RepositoryRegistry.paymentsPhase2().openDues(id), onSaved: _refresh),
+        AdjustmentApprovals(
+          items: adjustments,
+          canDecide: _adjustments,
+          onDecide: (item, approve, note) => _run(
+            () => _repo.decideAdjustment(item.id, approve, note: note),
+            approve ? 'Onaylandı.' : 'Reddedildi.',
+            stepUpReason: approve
+                ? 'Tek yönetici onayı için şifrenizi doğrulayın.'
+                : null,
+          ),
+        ),
         if (widget.accountant)
           AccountantQueuesSection(payments: widget.payments, collections: _repo, siteId: widget.siteId)
         else if (widget.readOnly)
@@ -468,35 +501,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         ),
         _heading(context, 'Takip dosyaları'),
         if (cases.isEmpty) _empty(context, 'Açık takip dosyası yok.'),
-        for (final c in cases)
-          FinanceHubRow(
-            id: 'case_${c.id}',
-            title: '${c.unitLabel} · ${c.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki'}${c.debtorName.isEmpty ? '' : ': ${c.debtorName}'}',
-            subtitle: [
-              if (!c.evidenceReady)
-                'Hukuki dayanak eksik: İcra takibi ve delil dosyası için onaylı işletme projesi, demirbaş/yatırım projesi veya ısınma paylaşım kaydı gerekli',
-              if (c.kmk25) 'KMK 25 eşiği',
-              if (c.limitationWarnings > 0) 'zamanaşımı uyarısı',
-              if (c.lawyerName != null) c.lawyerName!,
-            ].join(' · '),
-            amount: c.outstanding,
-            badge: SpStatusBadge(label: c.statusLabel, tone: _caseTone(c.status)),
-            actions: [
-              if (_manage && c.nextStatus != null)
-                FinanceHubAction('case_advance_${c.id}', c.nextStatusLabel!, () async {
-                  String? lawyer;
-                  if (c.nextStatus == 'LAWYER_ASSIGNED') {
-                    lawyer = await showSpTextPrompt(context: context, title: 'Avukat ata', label: 'Avukat adı');
-                    if (lawyer == null) return;
-                  }
-                  await _run(() => _repo.advanceCase(c.id, c.nextStatus!, lawyerName: lawyer), 'Dosya güncellendi.');
-                }),
-              if (c.evidenceReady)
-                FinanceHubAction('case_pack_${c.id}', 'Delil dosyası', () => _download(() => _repo.evidencePackPdf(c.id), 'delil-dosyasi-${c.id}.pdf')),
-              if (!c.evidenceReady)
-                FinanceHubAction('case_evidence_guide_${c.id}', 'Hukuki dayanak rehberi', () => _showEvidenceGuidance(context, c)),
-            ],
-          ),
+        for (final c in cases) _caseRow(context, c),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Ödeme planları'),
         if (plans.isEmpty) _empty(context, 'Ödeme planı yok.'),
@@ -511,23 +516,39 @@ class _FinanceHubViewState extends State<FinanceHubView> {
               stepUpReason: 'Taksit planı onayı için şifrenizi doğrulayın.',
             ),
           ),
-        const SizedBox(height: AppSpacing.lg),
-        _heading(context, 'Vazgeçme ve silme onayları'),
-        if (_adjustments) AdjustmentRequestEntry(repository: _repo, accountant: widget.accountant, loadDues: widget.loadDues ?? (id) => RepositoryRegistry.paymentsPhase2().openDues(id), onSaved: _refresh),
-        AdjustmentApprovals(
-          items: adjustments,
-          canDecide: _adjustments,
-          onDecide: (item, approve, note) => _run(
-            () => _repo.decideAdjustment(item.id, approve, note: note),
-            approve ? 'Onaylandı.' : 'Reddedildi.',
-            stepUpReason: approve
-                ? 'Tek yönetici onayı için şifrenizi doğrulayın.'
-                : null,
-          ),
-        ),
       ],
     );
   }
+
+  Widget _caseRow(BuildContext context, CaseItem c) =>
+    FinanceHubRow(
+      id: 'case_${c.id}',
+      title: '${c.unitLabel} · ${c.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki'}${c.debtorName.isEmpty ? '' : ': ${c.debtorName}'}',
+      subtitle: [
+        if (!c.evidenceReady)
+          'Hukuki dayanak eksik: İcra takibi ve delil dosyası için onaylı işletme projesi, demirbaş/yatırım projesi veya ısınma paylaşım kaydı gerekli',
+        if (c.kmk25) 'KMK 25 eşiği',
+        if (c.limitationWarnings > 0) 'zamanaşımı uyarısı',
+        if (c.lawyerName != null) c.lawyerName!,
+      ].join(' · '),
+      amount: c.outstanding,
+      badge: SpStatusBadge(label: c.statusLabel, tone: _caseTone(c.status)),
+      actions: [
+        if (_manage && c.nextStatus != null)
+          FinanceHubAction('case_advance_${c.id}', c.nextStatusLabel!, () async {
+            String? lawyer;
+            if (c.nextStatus == 'LAWYER_ASSIGNED') {
+              lawyer = await showSpTextPrompt(context: context, title: 'Avukat ata', label: 'Avukat adı');
+              if (lawyer == null) return;
+            }
+            await _run(() => _repo.advanceCase(c.id, c.nextStatus!, lawyerName: lawyer), 'Dosya güncellendi.');
+          }),
+        if (c.evidenceReady)
+          FinanceHubAction('case_pack_${c.id}', 'Delil dosyası', () => _download(() => _repo.evidencePackPdf(c.id), 'delil-dosyasi-${c.id}.pdf')),
+        if (!c.evidenceReady)
+          FinanceHubAction('case_evidence_guide_${c.id}', 'Hukuki dayanak rehberi', () => _showEvidenceGuidance(context, c)),
+      ],
+    );
 
   // ---- requests ----------------------------------------------------------
 

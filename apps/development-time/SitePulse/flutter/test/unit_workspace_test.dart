@@ -111,11 +111,16 @@ void main() {
     });
 
     // covers: SC-08-11-01, SC-08-11-04
+    // covers: SC-08-11-09
     testWidgets('actions follow the allowed commands of a tenant-occupied unit in one tap', (tester) async {
       await openModule(tester);
       await openUnitActions(tester, 'unit-ws');
 
       expect(find.byKey(const Key('workspace_actions')), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const Key('workspace_action_transfer_ownership_unit-ws'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('workspace_action_history_unit-ws'))).dy),
+      );
       for (final id in ['replace_tenant', 'owner_takes_back', 'move_out', 'transfer_ownership', 'history', 'iban', 'delete']) {
         expect(find.byKey(Key('workspace_action_${id}_unit-ws')), findsOneWidget, reason: id);
       }

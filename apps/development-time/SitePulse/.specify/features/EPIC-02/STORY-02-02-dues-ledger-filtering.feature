@@ -124,3 +124,10 @@ Feature: Flat-by-flat dues ledger and filtering
     Given the site has opening debt and billed periods
     When the manager reads the all-periods figures
     Then the card says opening and non-period debts are not included
+
+  # Pending: A widget test for this navigation placement has not been implemented.
+  @SC-02-02-17 @pending @core @role_manager
+  Scenario: The dues list precedes expanded summaries
+    Given a manager has a populated dues period on a wide screen
+    When the manager opens the dues status segment
+    Then the unit list appears before the expanded period summaries

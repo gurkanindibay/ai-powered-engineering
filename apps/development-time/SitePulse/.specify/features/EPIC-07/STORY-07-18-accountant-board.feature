@@ -149,3 +149,11 @@ Feature: Accountant board across sites
     Given 300.00 of 1700.00 is collected
     When the rate is shown
     Then it reads "%17,6"
+
+  # Pending: A widget test for this navigation placement has not been implemented.
+  @SC-07-18-25 @pending @core @role_accountant
+  Scenario: Accountant site page exposes approval queues before period details
+    Given the accountant has opened an assigned site with a pending exit refund
+    When the accountant views the site page
+    Then the exit advance and payment reassignment approval links appear before the period details
+    And the exit advance link opens its approval queue

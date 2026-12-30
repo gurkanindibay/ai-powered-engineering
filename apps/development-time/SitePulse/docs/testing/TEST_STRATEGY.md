@@ -5,6 +5,11 @@ preserving custom descriptions. Flutter session security tests verify localized
 HTTP 429 sign-in feedback for empty and JSON responses. These cover SC-07-20-24
 and SC-06-05-13.
 
+Navigation regression widget tests verify that resident privacy settings precede
+statement details and remain hidden from read-only staff, and that ownership
+transfer precedes unit history, and case links open the selected file. Journey experience scores require a fresh
+browser run on the delivered build.
+
 Resident import regression tests verify that a flat without a configured tariff
 reports the missing tariff and has no amount for tariff-based accrual. Flutter
 coverage checks the corresponding manager warning.

@@ -51,3 +51,10 @@ Feature: Payment plans, waivers and write-offs
     Given a site with an assigned accountant
     When the manager sends a waiver request
     Then it is refused and the reason names waivers and write-offs, not period closing
+
+  # Pending: A widget test for this navigation placement has not been implemented.
+  @SC-11-10-08 @pending @core @role_accountant
+  Scenario: Waiver actions precede the payment list
+    Given an accountant opens the collections section with payment records
+    When the collections section loads
+    Then the waiver request and approval section appears before the payment list

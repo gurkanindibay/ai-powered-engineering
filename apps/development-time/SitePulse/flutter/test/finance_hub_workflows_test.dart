@@ -71,6 +71,8 @@ Future<void> _hub(
   bool auditor = false,
   bool accountant = false,
   bool hasAccountant = false,
+  int? initialCaseId,
+  List<Map<String, dynamic>> cases = const [],
 }) async {
   tester.view.physicalSize = const Size(900, 1100);
   tester.view.devicePixelRatio = 1;
@@ -79,6 +81,9 @@ Future<void> _hub(
   final client = SitePulseApiClient(
     baseUrlOverride: 'https://example.test',
     transport: MockClient((request) async {
+      if (request.method == 'GET' && request.url.path == '/api/v1/collections/cases') {
+        return _json(cases);
+      }
       if (request.method == 'GET' &&
           [
             '/api/v1/accounting/expenses',
@@ -123,6 +128,7 @@ Future<void> _hub(
             readOnly: auditor,
             accountant: accountant,
             initialSection: section,
+            initialCaseId: initialCaseId,
           ),
         ),
       ),
@@ -135,6 +141,30 @@ Map<String, dynamic> _body(http.Request request) =>
     jsonDecode(request.body) as Map<String, dynamic>;
 
 void main() {
+  // covers: SC-11-15-18
+  testWidgets('a debtor case link opens its file before other collections tools', (tester) async {
+    Map<String, dynamic> caseRow(int id, String name) => {
+      'id': id,
+      'unit_label': 'A Blok D:$id',
+      'debtor_type': 'OWNER',
+      'debtor_name': name,
+      'status': 'REMINDED',
+      'outstanding': '2400.00',
+      'evidence_ready': true,
+    };
+    await _hub(
+      tester,
+      FinanceSection.collections,
+      (_) async => _json([]),
+      initialCaseId: 12,
+      cases: [caseRow(11, 'First owner'), caseRow(12, 'Selected owner')],
+    );
+    expect(find.textContaining('Selected owner'), findsOneWidget);
+    expect(find.textContaining('First owner'), findsNothing);
+    await _tap(tester, find.text('Tüm takip dosyalarını göster'));
+    expect(find.textContaining('First owner'), findsOneWidget);
+  });
+
   _assemblyCta();
 
   // covers: SC-11-10-04

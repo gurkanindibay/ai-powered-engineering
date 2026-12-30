@@ -54,6 +54,7 @@ class CollectionsWorkspacePanel extends StatefulWidget {
   final String? initialPeriod;
   final PaymentsPhase3Repository? repository;
   final VoidCallback? onLegalCaseSelected;
+  final ValueChanged<int>? onLegalCaseFocused;
 
   /// Bump to reload the list after a change made outside this panel.
   final int revision;
@@ -63,6 +64,7 @@ class CollectionsWorkspacePanel extends StatefulWidget {
     this.initialPeriod,
     this.repository,
     this.onLegalCaseSelected,
+    this.onLegalCaseFocused,
     this.revision = 0,
   });
 
@@ -234,7 +236,11 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
 
   Future<void> _legal(CollectionsDebtorRow row) async {
     if (row.caseId != null) {
-      widget.onLegalCaseSelected?.call();
+      if (widget.onLegalCaseFocused != null) {
+        widget.onLegalCaseFocused!(row.caseId!);
+      } else {
+        widget.onLegalCaseSelected?.call();
+      }
       return;
     }
     final legalBasisWarning = row.missingLegalBasisPeriods.isEmpty

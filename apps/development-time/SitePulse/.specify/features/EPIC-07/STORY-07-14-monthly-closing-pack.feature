@@ -118,3 +118,12 @@ Feature: Monthly closing pack
     Given a December debt with a payment and a January cancellation decision
     When December is closed
     Then its pack includes the charge and payment without the January correction
+
+  # Pending: A widget test for this navigation placement has not been implemented.
+  @SC-07-14-16 @pending @core @role_accountant
+  Scenario: Closed month provides a direct link to its history
+    Given a closed month has a closing record
+    When the accountant opens the month details
+    Then a closing history action appears near the top
+    And activating it scrolls to the closing history
+

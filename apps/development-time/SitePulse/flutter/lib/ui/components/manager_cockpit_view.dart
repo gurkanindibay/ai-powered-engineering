@@ -143,6 +143,9 @@ class ManagerCockpitView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
+        WaitingApprovalsCard(
+          siteName: controller.currentManagedSite?.name ?? '',
+        ),
         if (pendingList.isNotEmpty) ...[
           testId(
             'pending_banner_button',
@@ -165,6 +168,17 @@ class ManagerCockpitView extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
+        if (onInviteResidentsTap != null)
+          testId(
+            'btn_invite_resident_link',
+            OutlinedButton.icon(
+              key: const Key('btn_invite_resident_link'),
+              onPressed: onInviteResidentsTap,
+              icon: const Icon(Icons.share_outlined, size: 16),
+              label: const Text('Davet Linki'),
+            ),
+          ),
+        const SizedBox(height: AppSpacing.sm),
         if (setupIncomplete)
           ManagerSetupChecklist(
             hasHouseTypes: hasHouseTypes,
@@ -603,9 +617,6 @@ class ManagerCockpitView extends StatelessWidget {
           ),
         )),
         const SizedBox(height: 20),
-        WaitingApprovalsCard(
-          siteName: controller.currentManagedSite?.name ?? '',
-        ),
         // 2. Onay Bekleyen Sakin Başvuruları
         Wrap(
           key: queueAnchor,
@@ -645,16 +656,6 @@ class ManagerCockpitView extends StatelessWidget {
               spacing: 8,
               runSpacing: 4,
               children: [
-                  if (onInviteResidentsTap != null)
-                    testId('btn_invite_resident_link', OutlinedButton.icon(
-                      key: const Key('btn_invite_resident_link'),
-                      onPressed: onInviteResidentsTap,
-                      icon: const Icon(Icons.share_outlined, size: 16, color: AppColors.accentOrange),
-                      label: Text(
-                        'Davet Linki',
-                        style: TextStyle(color: AppColors.warningText(context), fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
-                    )),
                 AnnouncementActions(
                   onPublish: onCreateAnnouncementTap,
                   onManage: onManageAnnouncementsTap,

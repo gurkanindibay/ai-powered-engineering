@@ -37,3 +37,10 @@ Feature: Privacy notice, channel consents and retention
     Given flats with open debt on a site
     When a resident requests the debtor export
     Then the request is refused
+
+  @SC-11-02-07 @layer:flutter @linked @core @role_resident
+  Scenario: Privacy settings appear before statement details and are hidden from staff
+    Given a resident opens their account statement
+    When the statement loads
+    Then the privacy settings action appears before the export and statement details
+    And a read-only staff statement does not show the privacy settings action
