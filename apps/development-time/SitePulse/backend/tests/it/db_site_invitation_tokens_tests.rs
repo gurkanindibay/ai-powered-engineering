@@ -420,7 +420,7 @@ async fn checking_an_invitation_neither_counts_a_use_nor_consumes_it() {
     db.drop_db().await;
 }
 
-// covers: SC-04-03-15
+// covers: SC-04-03-15, SC-04-03-17
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn a_person_card_without_a_login_can_apply_and_be_approved() {
@@ -466,6 +466,39 @@ async fn a_person_card_without_a_login_can_apply_and_be_approved() {
     let request: serde_json::Value = serde_json::from_str(&body).expect("response");
     let request_id = request["request_id"].as_str().expect("request id");
     let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 29).expect("date");
+    client
+        .execute(
+            "UPDATE persons SET full_name='Different Name' WHERE id=$1",
+            &[&person],
+        )
+        .await
+        .expect("change card name");
+    let mismatch = sitepulse_backend::db::registration_repository::approve_registration_in_db(
+        Some(&db.pool),
+        site,
+        request_id,
+        None,
+        "test-password-hash",
+        sitepulse_backend::db::registration_repository::ApprovalDates {
+            effective_date: today,
+            today,
+        },
+        None,
+    )
+    .await;
+    assert!(matches!(
+        mismatch,
+        Err(
+            sitepulse_backend::db::registration_repository::RegistrationDbError::PersonNameMismatch
+        )
+    ));
+    client
+        .execute(
+            "UPDATE persons SET full_name='Kerem Yilmaz' WHERE id=$1",
+            &[&person],
+        )
+        .await
+        .expect("restore card name");
     let approval = sitepulse_backend::db::registration_repository::approve_registration_in_db(
         Some(&db.pool),
         site,

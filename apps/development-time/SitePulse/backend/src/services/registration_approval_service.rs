@@ -681,6 +681,7 @@ fn map_registration_db_error(
     match err {
         RegistrationDbError::NotFound => SecurityError::NotFound,
         RegistrationDbError::Conflict => SecurityError::Conflict,
+        RegistrationDbError::PersonNameMismatch => SecurityError::RegistrationPersonNameMismatch,
         RegistrationDbError::InvalidUnit => SecurityError::RegistrationInvalidUnit,
         RegistrationDbError::OwnerRequired => SecurityError::RegistrationOwnerRequired,
         RegistrationDbError::BeforeVacancy { date, vacant_since } => {

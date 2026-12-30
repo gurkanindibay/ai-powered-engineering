@@ -257,6 +257,19 @@ void main() {
       expect(message, contains('başvuruyu reddedin'));
     });
 
+    test('registration person mismatch explains the conflict', () {
+      final message = AppStrings.registrationApprovalErrorMessage(
+        const ApiException(
+          message: 'Conflict',
+          statusCode: 409,
+          code: 'REGISTRATION_PERSON_NAME_MISMATCH',
+        ),
+      );
+      expect(message, contains('adı başvurudaki adla eşleşmiyor'));
+      expect(message, contains('adı düzeltin'));
+      expect(message, contains('başvuruyu reddedin'));
+    });
+
     // covers: SC-06-01-02
     test('known English authorization reasons are localized', () {
       const cases = <String, String>{

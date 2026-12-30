@@ -33,6 +33,8 @@ pub enum SecurityError {
     Unavailable,
     #[error("Request conflicts with current state")]
     Conflict,
+    #[error("The existing person has a different name; select the correct person explicitly")]
+    RegistrationPersonNameMismatch,
     #[error("Register an owner for the unit before approving the tenant application")]
     RegistrationOwnerRequired,
     #[error(transparent)]
@@ -57,6 +59,9 @@ impl IntoResponse for SecurityError {
             Self::StepUp => (StatusCode::FORBIDDEN, "STEP_UP_REQUIRED"),
             Self::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "SECURITY_UNAVAILABLE"),
             Self::Conflict => (StatusCode::CONFLICT, "CONFLICT"),
+            Self::RegistrationPersonNameMismatch => {
+                (StatusCode::CONFLICT, "REGISTRATION_PERSON_NAME_MISMATCH")
+            }
             Self::RegistrationOwnerRequired => {
                 (StatusCode::CONFLICT, "REGISTRATION_OWNER_REQUIRED")
             }

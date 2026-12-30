@@ -264,6 +264,11 @@ impl From<crate::authorization::SecurityError> for AppError {
             }
             SecurityError::Unavailable => AppError::Unavailable(err.to_string()),
             SecurityError::Conflict => AppError::Conflict(err.to_string()),
+            SecurityError::RegistrationPersonNameMismatch => AppError::coded_conflict(
+                "REGISTRATION_PERSON_NAME_MISMATCH",
+                err.to_string(),
+                serde_json::Value::Null,
+            ),
             SecurityError::RegistrationOwnerRequired => AppError::coded_conflict(
                 "REGISTRATION_OWNER_REQUIRED",
                 err.to_string(),
@@ -450,7 +455,11 @@ impl From<crate::services::auth_service::IdentityError> for AppError {
             IdentityError::AccountExists => {
                 AppError::coded_conflict("ACCOUNT_EXISTS", err.to_string(), serde_json::Value::Null)
             }
-            IdentityError::NoActiveHousehold => AppError::Conflict(err.to_string()),
+            IdentityError::NoActiveHousehold => AppError::coded_conflict(
+                "NO_ACTIVE_HOUSEHOLD",
+                err.to_string(),
+                serde_json::Value::Null,
+            ),
             IdentityError::Forbidden(msg) => AppError::Forbidden(msg),
             IdentityError::Unavailable(msg) => AppError::Unavailable(sanitized(
                 "Identity storage is temporarily unavailable",
@@ -545,6 +554,16 @@ mod tests {
         let serialized = serde_json::to_string(&err).expect("serialization failed");
         assert!(serialized.contains("RESOURCE_NOT_FOUND"));
         assert!(serialized.contains("Unit not found"));
+    }
+
+    #[test]
+    fn empty_household_identity_error_has_a_stable_conflict_code() {
+        let error: AppError =
+            crate::services::auth_service::IdentityError::NoActiveHousehold.into();
+        assert!(matches!(
+            error,
+            AppError::CodedConflict("NO_ACTIVE_HOUSEHOLD", _, _)
+        ));
     }
 
     #[test]

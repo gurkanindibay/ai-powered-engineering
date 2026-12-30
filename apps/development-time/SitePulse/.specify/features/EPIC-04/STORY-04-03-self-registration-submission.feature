@@ -109,3 +109,10 @@ Feature: Resident public self-registration submission API
     When their valid application is approved
     Then the login is linked to the tenant's existing person card
     And the active occupancy remains unchanged
+
+  @SC-04-03-17 @layer:backend @linked @edge
+  Scenario: A person card with a different name requires correction
+    Given an application email matches a recorded person with a different name
+    When the manager approves without selecting a person
+    Then approval explains that the person name does not match
+    And no login or occupancy is created
