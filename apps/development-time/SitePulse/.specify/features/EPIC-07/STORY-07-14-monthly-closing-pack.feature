@@ -126,4 +126,3 @@ Feature: Monthly closing pack
     When the accountant opens the month details
     Then a closing history action appears near the top
     And activating it scrolls to the closing history
-
