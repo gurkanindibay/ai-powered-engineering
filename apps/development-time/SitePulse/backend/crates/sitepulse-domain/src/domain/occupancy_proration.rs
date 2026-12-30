@@ -58,6 +58,26 @@ pub fn split_monthly_dues(
     proration_enabled: bool,
     accrued_on: NaiveDate,
 ) -> Result<Vec<ProratedShare>, ProrationError> {
+    split_monthly_dues_with_days(
+        monthly_amount,
+        period_start,
+        unit_created_on,
+        spans,
+        proration_enabled,
+        accrued_on,
+    )
+    .map(|shares| shares.into_iter().map(|(share, _)| share).collect())
+}
+
+/// Like [`split_monthly_dues`], also returning the day count computed for each share.
+pub fn split_monthly_dues_with_days(
+    monthly_amount: Decimal,
+    period_start: NaiveDate,
+    unit_created_on: Option<NaiveDate>,
+    spans: &[OccupancySpan],
+    proration_enabled: bool,
+    accrued_on: NaiveDate,
+) -> Result<Vec<(ProratedShare, i64)>, ProrationError> {
     if monthly_amount < Decimal::ZERO {
         return Err(ProrationError::NegativeAmount);
     }
@@ -102,14 +122,18 @@ pub fn split_monthly_dues(
             .find(|span| contains(span, accrued_on))
             .map(|span| span.party)
             .unwrap_or(ResponsibleParty::Owner);
-        return Ok(vec![ProratedShare {
-            party,
-            person_id: spans
-                .iter()
-                .find(|span| contains(span, accrued_on))
-                .and_then(|span| span.person_id),
-            amount: monthly_amount,
-        }]);
+        let chargeable_days = period_end.signed_duration_since(charge_start).num_days() + 1;
+        return Ok(vec![(
+            ProratedShare {
+                party,
+                person_id: spans
+                    .iter()
+                    .find(|span| contains(span, accrued_on))
+                    .and_then(|span| span.person_id),
+                amount: monthly_amount,
+            },
+            chargeable_days,
+        )]);
     }
 
     let chargeable_days = period_end.signed_duration_since(charge_start).num_days() + 1;
@@ -145,11 +169,14 @@ pub fn split_monthly_dues(
         };
         if amount > Decimal::ZERO {
             allocated += amount;
-            shares.push(ProratedShare {
-                party,
-                person_id,
-                amount,
-            });
+            shares.push((
+                ProratedShare {
+                    party,
+                    person_id,
+                    amount,
+                },
+                days,
+            ));
         }
     }
     Ok(shares)

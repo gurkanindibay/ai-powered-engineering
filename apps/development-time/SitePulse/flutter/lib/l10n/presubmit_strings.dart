@@ -50,4 +50,7 @@ abstract final class PresubmitStrings {
   static const heatOwnerMissingTitle = 'Onay için kat maliki veya sakin gerekli';
   static const heatPreviewIssueTitle = 'Onay öncesinde düzeltilmesi gereken sorun';
   static const heatGoToUnitForOwner = 'Malik eklemek için daireye git';
+
+  static String heatGoToUnitForOwnerLabel(int count) =>
+      count > 1 ? '$heatGoToUnitForOwner ($count daire)' : heatGoToUnitForOwner;
 }

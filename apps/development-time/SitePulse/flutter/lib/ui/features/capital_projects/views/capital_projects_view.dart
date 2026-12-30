@@ -3,6 +3,7 @@ export 'record_disbursement_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import '../../../../l10n/presubmit_strings.dart';
 import '../../../../testing/test_id.dart';
 
 import 'package:decimal/decimal.dart';
@@ -383,7 +384,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    'Tüm projelerin toplamıdır; hakediş ödeme limiti proje bazlıdır.',
+                    PresubmitStrings.reserveCardScopeNote,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppColors.textSecondary(context),
                     ),

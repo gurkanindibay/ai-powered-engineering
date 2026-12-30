@@ -49,6 +49,8 @@ SC-04-07-02 checks that an invalid relationship leaves the invitation usable and
 
 SC-04-07-03 checks that a home resident is offered no household action the server refuses; widget tests cover the same card for the home owner and for a site manager in their own flat.
 
+Proration mutation scenarios track the shared day-count calculation, negative amount guard, and owner fallback after the split preview refactor.
+
 Harness stack tests cover fetching the current master revision for service restarts and rejecting modified runtime checkouts.
 Console dispatcher tests isolate runtime checkout preparation so supervisor behavior is tested without a network or remote repository.
 Agent roster tests verify that GPT-6 model patterns resolve to their intended families without shadowing one another, and that `gemini-helium` resolves to the Gemini Helium family.
