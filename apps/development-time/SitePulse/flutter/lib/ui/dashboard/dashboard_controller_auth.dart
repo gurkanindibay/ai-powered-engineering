@@ -552,6 +552,10 @@ extension DashboardControllerAuth on DashboardController {
             adminPath: adminPath,
             successMessagePrefix: 'Şifre ile başarıyla giriş yapıldı',
           );
+        } else if (response.statusCode == 429) {
+          _authMessage = AppStrings.localizedErrorMessage('HTTP_429');
+          notify();
+          return false;
         } else if (const [400, 401, 403, 503].contains(response.statusCode)) {
           final errorBody = utf8.decode(response.bodyBytes);
           _authMessage = isInvalidCredentialsBody(errorBody)

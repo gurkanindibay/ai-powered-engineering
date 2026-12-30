@@ -392,6 +392,53 @@ fn part4_reserve_and_projects(snapshot: &FiscalYearSnapshot) -> DocSection {
     }
 }
 
+/// Stored legacy values may contain human-readable labels as well as codes.
+fn is_snapshot_code(value: &str) -> bool {
+    !value.is_empty()
+        && value.bytes().any(|c| c.is_ascii_uppercase())
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+}
+
+/// Localize the persisted event kind at rendering time, including older snapshots.
+fn governance_event_label(kind: &str) -> String {
+    let (family, detail) = kind
+        .split_once(" (")
+        .and_then(|(family, detail)| {
+            detail
+                .strip_suffix(')')
+                .map(|detail| (family, Some(detail)))
+        })
+        .unwrap_or((kind, None));
+    let family_label = match family {
+        "CORRECTION" => "Düzeltme",
+        "RESPONSIBILITY_TRANSFER" => "Sorumluluk devri",
+        "ADJUSTMENT" => "Hesap düzeltmesi",
+        "REOPEN" => "Yeniden açma",
+        "PAYMENT_REASSIGNMENT" => "Ödeme aktarımı",
+        _ if !is_snapshot_code(family) => family,
+        _ => "Yönetim işlemi",
+    };
+    let Some(detail) = detail else {
+        return family_label.to_string();
+    };
+    let detail_label = match detail {
+        "CANCEL" => "İptal",
+        "REISSUE" => "Yeniden düzenleme",
+        "SPLIT_REISSUE" => "Bölerek yeniden düzenleme",
+        "CREDIT_NOTE" => "Alacak notu",
+        "RESPONSIBILITY_TRANSFER" => "Sorumluluk devri",
+        "WAIVER" => "Muafiyet",
+        "PENALTY_WAIVER" => "Gecikme cezası muafiyeti",
+        "PRINCIPAL_WRITE_OFF" => "Ana para silme",
+        "PENALTY_REEVALUATION" => "Gecikme cezası yeniden değerlendirmesi",
+        _ if !is_snapshot_code(detail) => detail,
+        _ => "Diğer",
+    };
+    format!("{family_label} ({detail_label})")
+}
+
 fn part5_governance_events(inner: &AppStateInner, snapshot: &FiscalYearSnapshot) -> DocSection {
     let paragraphs = if snapshot.adjustments_and_reopens.is_empty() {
         vec!["Dönem içi düzeltme, sorumluluk devri veya yeniden açma kaydı yoktur.".to_string()]
@@ -416,7 +463,7 @@ fn part5_governance_events(inner: &AppStateInner, snapshot: &FiscalYearSnapshot)
                     .unwrap_or_default();
                 format!(
                     "{}{}: {} · Talep: {} · Onay: {}{}",
-                    e.event_kind,
+                    governance_event_label(&e.event_kind),
                     period_tag,
                     e.reason,
                     actor_display_name(inner, &e.requested_by),
@@ -449,6 +496,26 @@ fn budget_status_label(status: &str) -> &'static str {
     }
 }
 
+/// Match the Flutter budgetCategories labels for immutable year snapshots.
+fn budget_category_label(category: &str) -> &str {
+    match category.trim().to_ascii_uppercase().as_str() {
+        "PERSONNEL" => "Personel",
+        "CLEANING" => "Temizlik",
+        "ENERGY" => "Enerji (ortak alan)",
+        "HEATING" => "Isınma/Yakıt",
+        "WATER" => "Su",
+        "MAINTENANCE" => "Bakım-onarım",
+        "INSURANCE" => "Sigorta",
+        "MANAGEMENT_FEE" => "Yönetim ücreti",
+        "SECURITY" => "Güvenlik",
+        "GARDENING" => "Bahçe",
+        "RESERVE" => "Yedek akçe",
+        "OTHER" => "Diğer",
+        _ if !category.trim().is_empty() && !is_snapshot_code(category.trim()) => category.trim(),
+        _ => "Bilinmiyor",
+    }
+}
+
 fn part7_next_year_budget(snapshot: &FiscalYearSnapshot) -> DocSection {
     match &snapshot.next_year_budget {
         Some(budget) => DocSection {
@@ -473,8 +540,12 @@ fn part7_next_year_budget(snapshot: &FiscalYearSnapshot) -> DocSection {
                     .iter()
                     .map(|l| {
                         vec![
-                            l.category.clone(),
-                            l.label.clone(),
+                            budget_category_label(&l.category).to_string(),
+                            if l.label.trim().eq_ignore_ascii_case(l.category.trim()) {
+                                budget_category_label(&l.category).to_string()
+                            } else {
+                                l.label.clone()
+                            },
                             try_amount(l.annual_amount),
                         ]
                     })

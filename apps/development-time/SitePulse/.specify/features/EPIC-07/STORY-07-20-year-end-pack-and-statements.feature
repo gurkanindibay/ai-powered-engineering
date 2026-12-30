@@ -151,3 +151,11 @@ Feature: Year-end pack PDF and final per-unit year statements
     When the year is closed
     Then the staff and resident lines include the entered fee in opening balance
     And both show only the further fee as a late fee for the year
+
+  @SC-07-20-24 @layer:backend @linked
+  Scenario: Year-end pack localizes budget categories and governance events
+    Given a year snapshot with a cleaning budget line and an approved cancellation
+    When the year-end pack is rendered
+    Then the budget category and default line label read "Temizlik"
+    And the cancellation is shown as "Düzeltme (İptal)"
+    And custom budget descriptions remain unchanged
