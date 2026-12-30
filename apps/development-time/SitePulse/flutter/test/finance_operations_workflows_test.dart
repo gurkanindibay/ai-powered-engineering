@@ -94,13 +94,18 @@ class _FinanceRepository implements FinanceOperationsRepository {
     'total_cost': '10.99',
     'due_date': '2026-02-01',
     'shares': heatShares,
+    'readings': heatReadings,
   };
 
   List<FinanceRecord> heatShares = [];
+  List<FinanceRecord> heatReadings = [];
+  bool failHeatSave = false;
 
   @override
-  Future<void> recordHeatReadings(int id, FinanceRecord body) async =>
-      saved = {'id': id, ...body};
+  Future<void> recordHeatReadings(int id, FinanceRecord body) async {
+    if (failHeatSave) throw Exception('Save failed');
+    saved = {'id': id, ...body};
+  }
 
   @override
   Future<List<FinanceRecord>> meetings() async => [await meeting(22)];
@@ -320,7 +325,6 @@ void main() {
     expect(find.byKey(const Key('finance_ops_heat_approve')), findsNothing);
   });
 
-  // covers: SC-11-11-02
   // covers: SC-11-11-12
   testWidgets('the readings table saves several units and skips blank rows', (
     tester,
@@ -379,6 +383,66 @@ void main() {
     });
   });
 
+  testWidgets(
+    'existing readings are prefilled and only edited rows are saved',
+    (tester) async {
+      final repo = _FinanceRepository()
+        ..unitRows = [
+          {'id': 'unit-1', 'label': 'A Blok 1'},
+          {'id': 'unit-2', 'label': 'A Blok 2'},
+        ]
+        ..heatReadings = [
+          {
+            'unit_id': 'unit-1',
+            'previous_reading': '10',
+            'current_reading': '20',
+            'area_weight': 100,
+          },
+          {
+            'unit_id': 'unit-2',
+            'previous_reading': '30',
+            'current_reading': '40',
+            'area_weight': 200,
+          },
+        ];
+      await _open(tester, (context) => showHeatPeriods(context, repo));
+      await _tap(tester, 'finance_ops_heat_11');
+      await _tap(tester, 'finance_ops_heat_readings_table');
+      final field = find.byKey(const Key('heat_current_unit-1'));
+      expect(tester.widget<TextFormField>(field).controller!.text, '20');
+      await tester.enterText(field, '25');
+      await _tap(tester, 'heat_readings_save');
+      expect(repo.saved, {
+        'id': 11,
+        'readings': [
+          {
+            'unit_id': 'unit-1',
+            'previous_reading': '10',
+            'current_reading': '25',
+            'area_weight': 100,
+          },
+        ],
+      });
+    },
+  );
+
+  testWidgets('a batch error warns that earlier readings may have saved', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository()..failHeatSave = true;
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_heat_11');
+    await _tap(tester, 'finance_ops_heat_readings_table');
+    await tester.enterText(find.byKey(const Key('heat_previous_unit-1')), '1');
+    await tester.enterText(find.byKey(const Key('heat_current_unit-1')), '2');
+    await _tap(tester, 'heat_readings_save');
+    expect(
+      find.textContaining('Önceki satırlar kaydedilmiş olabilir'),
+      findsOneWidget,
+    );
+  });
+
+  // covers: SC-11-11-02
   testWidgets('heat readings preserve fractional precision', (tester) async {
     final repo = _FinanceRepository();
     await _open(tester, (context) => showHeatPeriods(context, repo));

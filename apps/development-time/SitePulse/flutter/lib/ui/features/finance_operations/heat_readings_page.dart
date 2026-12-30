@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/l10n/presubmit_strings.dart';
 import 'package:sitepulse/testing/test_id.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
@@ -9,23 +10,41 @@ import 'package:sitepulse_domain/domain/repositories/finance_operations_reposito
 /// Enter readings for several units in a single period.
 class HeatReadingsPage extends StatefulWidget {
   final Map<String, String> units;
+  final Map<String, FinanceRecord> existingReadings;
   final Future<void> Function(List<FinanceRecord>) save;
 
-  const HeatReadingsPage({super.key, required this.units, required this.save});
+  const HeatReadingsPage({
+    super.key,
+    required this.units,
+    required this.save,
+    this.existingReadings = const {},
+  });
 
   @override
   State<HeatReadingsPage> createState() => _HeatReadingsPageState();
 }
 
 class _ReadingDraft {
+  _ReadingDraft(FinanceRecord? existing)
+    : initialPrevious = existing?['previous_reading']?.toString() ?? '',
+      initialCurrent = existing?['current_reading']?.toString() ?? '',
+      initialWeight = existing?['area_weight']?.toString() ?? '' {
+    previous.text = initialPrevious;
+    current.text = initialCurrent;
+    weight.text = initialWeight;
+  }
+
+  final String initialPrevious;
+  final String initialCurrent;
+  final String initialWeight;
   final previous = TextEditingController();
   final current = TextEditingController();
   final weight = TextEditingController();
 
   bool get entered =>
-      previous.text.trim().isNotEmpty ||
-      current.text.trim().isNotEmpty ||
-      weight.text.trim().isNotEmpty;
+      previous.text.trim() != initialPrevious ||
+      current.text.trim() != initialCurrent ||
+      weight.text.trim() != initialWeight;
 
   void dispose() {
     previous.dispose();
@@ -44,7 +63,8 @@ Decimal? _reading(String text) {
 class _HeatReadingsPageState extends State<HeatReadingsPage> {
   final _form = GlobalKey<FormState>(); // testid-lint: ignore
   late final _drafts = {
-    for (final id in widget.units.keys) id: _ReadingDraft(),
+    for (final id in widget.units.keys)
+      id: _ReadingDraft(widget.existingReadings[id]),
   };
   bool _saving = false;
 
@@ -70,7 +90,7 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
           },
     ];
     if (readings.isEmpty) {
-      SpToast.warning(context, 'En az bir sayaç okuması girin.');
+      SpToast.warning(context, PresubmitStrings.heatEnterReading);
       return;
     }
     setState(() => _saving = true);
@@ -78,7 +98,11 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
       await widget.save(readings);
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
-      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(error));
+      if (mounted)
+        SpToast.error(
+          context,
+          '${AppStrings.userErrorMessage(error)} ${PresubmitStrings.heatPartialSaveWarning}',
+        );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -86,7 +110,7 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
-    title: 'Sayaç okumaları',
+    title: PresubmitStrings.heatReadingsTitle,
     bottomBar: AppFullscreenPage.buildBottomBar(
       context: context,
       children: [
@@ -95,7 +119,7 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
           FilledButton(
             key: const Key('heat_readings_save'),
             onPressed: _saving ? null : _save,
-            child: const Text('Okumaları kaydet'),
+            child: const Text(PresubmitStrings.heatReadingsSave),
           ),
         ),
       ],
@@ -105,7 +129,7 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Okuması girilmeyen daireleri boş bırakabilirsiniz.'),
+          const Text(PresubmitStrings.heatReadingsHint),
           for (final entry in _drafts.entries) ...[
             const SizedBox(height: 16),
             Text(
@@ -120,11 +144,13 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(labelText: 'Önceki endeks'),
+                decoration: const InputDecoration(
+                  labelText: PresubmitStrings.heatPreviousReading,
+                ),
                 validator: (text) =>
                     !entry.value.entered || _reading(text ?? '') != null
                     ? null
-                    : 'Geçerli bir önceki endeks girin.',
+                    : PresubmitStrings.heatInvalidPrevious,
               ),
             ),
             testId(
@@ -135,15 +161,17 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(labelText: 'Güncel endeks'),
+                decoration: const InputDecoration(
+                  labelText: PresubmitStrings.heatCurrentReading,
+                ),
                 validator: (text) {
                   if (!entry.value.entered) return null;
                   final current = _reading(text ?? '');
                   final previous = _reading(entry.value.previous.text);
                   if (current == null)
-                    return 'Geçerli bir güncel endeks girin.';
+                    return PresubmitStrings.heatInvalidCurrent;
                   return previous != null && current < previous
-                      ? 'Güncel endeks önceki endeksten küçük olamaz.'
+                      ? PresubmitStrings.heatDecreasingReading
                       : null;
                 },
               ),
@@ -155,7 +183,7 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
                 controller: entry.value.weight,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Alan ağırlığı (isteğe bağlı)',
+                  labelText: PresubmitStrings.heatAreaWeight,
                 ),
                 validator: (text) {
                   final value = text?.trim() ?? '';
@@ -165,7 +193,7 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
                   return value.isEmpty ||
                           (weight != null && weight <= 2147483647)
                       ? null
-                      : 'Geçerli bir alan ağırlığı girin.';
+                      : PresubmitStrings.heatInvalidWeight;
                 },
               ),
             ),
