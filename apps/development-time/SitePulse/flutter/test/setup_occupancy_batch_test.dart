@@ -102,26 +102,31 @@ class _QueueWithEligibility extends _Queue {
   }
 }
 
-HomeOwnerItem _flat(int unitNo, String landShare, {String? tenant, int? tenantPersonId, String? tenantEmail}) =>
-    HomeOwnerItem(
-      unitId: '$unitNo',
-      siteId: '1',
-      block: 'A Blok',
-      unitNo: unitNo,
-      floor: 1,
-      ownerFullName: 'Burak Şahin',
-      email: 'burak@example.com',
-      phone: '05320000000',
-      landShare: landShare,
-      monthlyDues: Decimal.fromInt(1000),
-      isResident: tenant == null,
-      occupancyStatus: tenant == null ? 'OWNER_OCCUPIED' : 'TENANT_OCCUPIED',
-      tenantFullName: tenant,
-      tenantPersonId: tenantPersonId,
-      tenantEmail: tenantEmail,
-      mustChangePassword: false,
-      createdAt: DateTime(2026),
-    );
+HomeOwnerItem _flat(
+  int unitNo,
+  String landShare, {
+  String? tenant,
+  int? tenantPersonId,
+  String? tenantEmail,
+}) => HomeOwnerItem(
+  unitId: '$unitNo',
+  siteId: '1',
+  block: 'A Blok',
+  unitNo: unitNo,
+  floor: 1,
+  ownerFullName: 'Burak Şahin',
+  email: 'burak@example.com',
+  phone: '05320000000',
+  landShare: landShare,
+  monthlyDues: Decimal.fromInt(1000),
+  isResident: tenant == null,
+  occupancyStatus: tenant == null ? 'OWNER_OCCUPIED' : 'TENANT_OCCUPIED',
+  tenantFullName: tenant,
+  tenantPersonId: tenantPersonId,
+  tenantEmail: tenantEmail,
+  mustChangePassword: false,
+  createdAt: DateTime(2026),
+);
 
 void main() {
   // covers: SC-08-01-90
@@ -166,8 +171,7 @@ void main() {
         ..firstError = ApiException(
           statusCode: 403,
           code: 'STEP_UP_REQUIRED',
-          message:
-              'Recent password verification is required for sole-manager self-approval',
+          message: 'Recent password verification is required for sole-manager self-approval',
         );
       var prompted = false;
       await tester.pumpWidget(
@@ -206,8 +210,7 @@ void main() {
         ..firstError = ApiException(
           statusCode: 403,
           code: 'STEP_UP_REQUIRED',
-          message:
-              'Recent password verification is required for sole-manager self-approval',
+          message: 'Recent password verification is required for sole-manager self-approval',
         );
       await tester.pumpWidget(
         MaterialApp(home: AdvanceExitSettlementQueuePage(repository: queue)),
@@ -220,7 +223,8 @@ void main() {
       await tester.tap(find.byKey(const Key('advance_exit_approve_9')));
       await tester.pumpAndSettle();
       expect(find.text(AppStrings.soleManagerStepUpReason), findsOneWidget);
-      Navigator.of(tester.element(find.byKey(const Key('step_up_password')))).pop(false);
+      Navigator.of(tester.element(find.byKey(const Key('step_up_password'))))
+          .pop(false);
       await tester.pumpAndSettle();
       expect(queue.decideCalls, 1);
     },
@@ -233,8 +237,7 @@ void main() {
         ..persistentError = ApiException(
           statusCode: 403,
           code: 'PERMISSION_DENIED',
-          message:
-              'The approver must be a different person from the requester (four-eyes)',
+          message: 'The approver must be a different person from the requester (four-eyes)',
         );
       var prompted = false;
       await tester.pumpWidget(
@@ -258,7 +261,9 @@ void main() {
       expect(prompted, isFalse);
       expect(queue.decideCalls, 1);
       expect(
-        find.text('Talebi gönderen kişiden farklı bir yönetici onay vermelidir.'),
+        find.text(
+          'Talebi gönderen kişiden farklı bir yönetici onay vermelidir.',
+        ),
         findsOneWidget,
       );
     },
@@ -474,6 +479,45 @@ void main() {
         find.byKey(const Key(TenantApprovalPage.confirmId)),
       );
       expect(confirm.onPressed, isNotNull);
+    },
+  );
+  testWidgets(
+    'matching name with a different tenant email cannot be approved',
+    (tester) async {
+      final request = RegistrationRequestItem(
+        id: 'r4',
+        block: 'A Blok',
+        unitNo: 3,
+        floor: 1,
+        fullName: 'Deniz Ak',
+        email: 'deniz@example.com',
+        phone: '',
+        isResident: true,
+        duesAmount: Decimal.zero,
+        timeAgoStr: '',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TenantApprovalPage(
+            request: request,
+            unit: _flat(
+              3,
+              '1/1',
+              tenant: 'Deniz Ak',
+              tenantPersonId: 42,
+              tenantEmail: 'other@example.com',
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester
+            .widget<ElevatedButton>(
+              find.byKey(const Key(TenantApprovalPage.confirmId)),
+            )
+            .onPressed,
+        isNull,
+      );
     },
   );
 }

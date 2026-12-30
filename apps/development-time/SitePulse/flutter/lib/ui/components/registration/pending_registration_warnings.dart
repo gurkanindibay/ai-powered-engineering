@@ -4,7 +4,6 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/text/block_code.dart';
-import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
@@ -101,20 +100,6 @@ List<RegistrationQueueWarning> registrationQueueWarnings({
             matchedFlat.ownerName,
           ),
           tone: SpTone.warning,
-          icon: Icons.person_outline,
-        ),
-      );
-    } else if (matchedFlat.hasResident &&
-        request.isResident &&
-        foldTurkish(matchedFlat.residentName.trim()) ==
-            foldTurkish(request.fullName.trim())) {
-      warnings.add(
-        RegistrationQueueWarning(
-          code: 'existing_resident',
-          message: AppStrings.registrationWarningExistingResident(
-            matchedFlat.residentName,
-          ),
-          tone: SpTone.neutral,
           icon: Icons.person_outline,
         ),
       );

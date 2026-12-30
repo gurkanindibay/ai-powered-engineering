@@ -888,6 +888,11 @@ async fn when_registration_is_approved_on_an_occupied_unit_then_it_is_rejected()
     let (app, token) = t.app().await;
     vacate(&app, &token, site, unit).await;
     let opened = tenant_move_in(&app, &token, site, unit, "Selin Demir", "selin@x.test").await;
+    let person = opened["person_id"].as_i64().expect("tenant person");
+    t.exec(&format!(
+        "UPDATE persons SET email = NULL WHERE id = {person}"
+    ))
+    .await;
     t.exec(&format!(
         "INSERT INTO pending_registrations (request_id, site_id, block, unit_no, floor, full_name, email, phone, is_resident, status, submitted_at)
          VALUES ('occ-approval-1', {site}, 'A Blok', 14, 4, 'Second Tenant', 'second.tenant@x.test', '05320000000', TRUE, 'PENDING', CURRENT_TIMESTAMP)"

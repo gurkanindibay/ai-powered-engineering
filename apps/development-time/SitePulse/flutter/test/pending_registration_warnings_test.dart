@@ -89,15 +89,15 @@ void main() {
   });
 
   // covers: SC-04-05-07
-  test('identifies an application from the recorded resident', () {
+  test('does not claim a name match is a verified tenant', () {
     final request = _req(id: 'r-current');
     final warnings = registrationQueueWarnings(
       request: request,
       allPending: [request],
       flats: [_flat(residentName: 'Ali Yılmaz')],
     );
-    expect(warnings.single.code, 'existing_resident');
-    expect(warnings.single.message, contains('e-posta'));
+    expect(warnings.single.code, 'occupied_unit');
+    expect(warnings.single.message, contains('Ali Yılmaz'));
   });
 
   // covers: SC-04-04-07
@@ -127,22 +127,30 @@ void main() {
     );
   });
 
-  test('returns no warnings for unique pending request on an empty existing flat', () {
-    final req = _req(id: 'r-5', block: 'A Blok', unitNo: 3);
-    final warnings = registrationQueueWarnings(
-      request: req,
-      allPending: [req],
-      flats: [_flat(block: 'A Blok', unitNo: 3)],
-    );
+  test(
+    'returns no warnings for unique pending request on an empty existing flat',
+    () {
+      final req = _req(id: 'r-5', block: 'A Blok', unitNo: 3);
+      final warnings = registrationQueueWarnings(
+        request: req,
+        allPending: [req],
+        flats: [_flat(block: 'A Blok', unitNo: 3)],
+      );
 
-    expect(warnings, isEmpty);
-  });
+      expect(warnings, isEmpty);
+    },
+  );
 
-  testWidgets('PendingRegistrationWarnings renders warning text', (tester) async {
+  testWidgets('PendingRegistrationWarnings renders warning text', (
+    tester,
+  ) async {
     final req = _req(id: 'r-6', block: 'A Blok', unitNo: 1);
     final warnings = registrationQueueWarnings(
       request: req,
-      allPending: [req, _req(id: 'r-7', block: 'A Blok', unitNo: 1)],
+      allPending: [
+        req,
+        _req(id: 'r-7', block: 'A Blok', unitNo: 1),
+      ],
       flats: [_flat(block: 'A Blok', unitNo: 1, residentName: 'Mehmet Kaya')],
     );
 
