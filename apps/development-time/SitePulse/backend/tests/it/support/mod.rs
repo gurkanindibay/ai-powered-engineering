@@ -68,28 +68,6 @@ pub fn site_today() -> chrono::NaiveDate {
     )
 }
 
-/// Strict expected failure for a tracked product bug. `outcome` is the check the
-/// fixed product must pass: while it fails the test stays green and names the
-/// issue; once it passes the test fails, so the marker cannot outlive the fix.
-/// An `#[ignore]` would not do: the DB gate runs ignored tests.
-pub fn pending(issue: &str, outcome: Result<(), String>) {
-    match outcome {
-        Err(found) => eprintln!("PENDING {issue}: {found}"),
-        Ok(()) => {
-            panic!("{issue} no longer reproduces: turn this pending check into a plain assertion")
-        }
-    }
-}
-
-/// `Err` naming both values, for [`pending`] and plain assertions alike.
-pub fn same<T: PartialEq + std::fmt::Debug>(what: &str, found: T, wanted: T) -> Result<(), String> {
-    if found == wanted {
-        Ok(())
-    } else {
-        Err(format!("{what}: found {found:?}, wanted {wanted:?}"))
-    }
-}
-
 /// Stored enum codes that must never reach a Turkish reader.
 const RAW_CODES: &[&str] = &[
     "OWNER",

@@ -411,6 +411,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
       ),
       child: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

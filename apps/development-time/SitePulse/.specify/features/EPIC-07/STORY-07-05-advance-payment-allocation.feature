@@ -32,3 +32,9 @@ Feature: Advance payment allocation, surplus balance and auto-offset
     Given the collection form prefilled the debtor's balance of today
     When the manager picks an earlier collection date
     Then the prefilled amount becomes the balance on that date
+
+  @SC-07-05-06 @layer:backend @linked @edge @role_manager
+  Scenario: An automatic advance offset describes its role in Turkish
+    Given a flat has an owner advance and an open debt
+    When the advance is automatically offset
+    Then the receipt note identifies the owner in Turkish

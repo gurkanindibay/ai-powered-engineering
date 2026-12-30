@@ -91,3 +91,9 @@ Feature: Capital project creation and budget allocation
     Given the device date differs from the site date
     When the manager opens the new project form
     Then the first installment and start dates follow the site date
+
+  @SC-10-01-14 @layer:flutter @linked @edge @role_manager
+  Scenario: Required project errors clear when fields are corrected
+    Given the manager submits an empty project form
+    When the manager enters a title and valid budget
+    Then the required errors disappear without another submission

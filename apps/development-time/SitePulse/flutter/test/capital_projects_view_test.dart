@@ -104,44 +104,46 @@ void main() {
     );
 
     // covers: SC-10-07-02
-    testWidgets(
-      'CapitalProjectsView exports the project audit report as CSV',
-      (tester) async {
-        await tester.binding.setSurfaceSize(const Size(1000, 1200));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-        String? savedName;
-        List<int>? savedBytes;
+    testWidgets('CapitalProjectsView exports the project audit report as CSV', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      String? savedName;
+      List<int>? savedBytes;
 
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: SizedBox(
-                width: 1000,
-                height: 1200,
-                child: CapitalProjectsView(
-                  controller: controller,
-                  saveExport: (name, bytes) {
-                    savedName = name;
-                    savedBytes = bytes;
-                    return true;
-                  },
-                ),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 1000,
+              height: 1200,
+              child: CapitalProjectsView(
+                controller: controller,
+                saveExport: (name, bytes) {
+                  savedName = name;
+                  savedBytes = bytes;
+                  return true;
+                },
               ),
             ),
           ),
-        );
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        final button = find.byKey(const Key('btn_export_capital_audit'));
-        expect(button, findsOneWidget);
-        await tester.tap(button);
-        await tester.pumpAndSettle();
+      final button = find.byKey(const Key('btn_export_capital_audit'));
+      expect(button, findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
 
-        expect(savedName, endsWith('-audit.csv'));
-        expect(String.fromCharCodes(savedBytes!), startsWith('section,reference'));
-        expect(find.text('Denetim raporu indirildi.'), findsOneWidget);
-      },
-    );
+      expect(savedName, endsWith('-audit.csv'));
+      expect(
+        String.fromCharCodes(savedBytes!),
+        startsWith('section,reference'),
+      );
+      expect(find.text('Denetim raporu indirildi.'), findsOneWidget);
+    });
 
     testWidgets(
       'CapitalProjectsView switches subtabs to show Kat Malikleri and Hakedişler',
@@ -247,6 +249,7 @@ void main() {
       },
     );
 
+    // covers: SC-10-01-14
     testWidgets(
       'CapitalProjectWizardPage rejects missing title and non-positive budget',
       (tester) async {
@@ -269,7 +272,20 @@ void main() {
         await tester.tap(submit);
         await tester.pumpAndSettle();
         expect(find.text('Başlık zorunludur'), findsOneWidget);
+        expect(find.text('Bütçe zorunludur'), findsOneWidget);
         expect(controller.capitalProjects.length, initialCount);
+
+        await tester.enterText(
+          find.byKey(const Key('input_capital_project_title')),
+          'Asansör Yenileme',
+        );
+        await tester.enterText(
+          find.byKey(const Key('input_capital_project_budget')),
+          '10000,01',
+        );
+        await tester.pump();
+        expect(find.text('Başlık zorunludur'), findsNothing);
+        expect(find.text('Bütçe zorunludur'), findsNothing);
 
         await tester.enterText(
           find.byKey(const Key('input_capital_project_title')),

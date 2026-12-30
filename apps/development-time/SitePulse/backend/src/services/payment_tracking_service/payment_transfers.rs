@@ -117,7 +117,7 @@ impl PaymentTrackingService {
         let insufficient = |have: Decimal| {
             format!(
                 "Yetersiz avans bakiyesi ({}). Mevcut: ₺{}, Talep Edilen: ₺{}",
-                source,
+                DebtorType::from_str_loose(source).label_tr(),
                 crate::money_format::format_try(have),
                 crate::money_format::format_try(transfer_amount)
             )
@@ -125,7 +125,8 @@ impl PaymentTrackingService {
         let note = req.note.clone().unwrap_or_else(|| {
             format!(
                 "Avans bakiyesinden borca virman yapıldı ({} -> {})",
-                source, target
+                DebtorType::from_str_loose(source).label_tr(),
+                DebtorType::from_str_loose(target).label_tr()
             )
         });
         let target_person_id = if target == dues_ledger::DEBTOR_OWNER {

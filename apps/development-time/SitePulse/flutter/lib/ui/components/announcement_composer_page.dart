@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
 import '../design_system/sp_feedback.dart';
 import 'app_fullscreen_page.dart';
 
@@ -27,7 +29,9 @@ class AnnouncementComposerPage extends StatefulWidget {
 
 class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
   final _formKey = GlobalKey<FormState>();
-  late final _titleController = TextEditingController(text: widget.initialTitle);
+  late final _titleController = TextEditingController(
+    text: widget.initialTitle,
+  );
   late final _bodyController = TextEditingController(text: widget.initialBody);
   bool _isSubmitting = false;
   bool _discard = false;
@@ -103,7 +107,9 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.send_outlined),
-                label: Text(editing ? 'Değişikliği Kaydet' : 'Duyuruyu Yayınla'),
+                label: Text(
+                  editing ? 'Değişikliği Kaydet' : 'Duyuruyu Yayınla',
+                ),
               ),
             ),
           ),
@@ -111,6 +117,7 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
       ),
       child: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

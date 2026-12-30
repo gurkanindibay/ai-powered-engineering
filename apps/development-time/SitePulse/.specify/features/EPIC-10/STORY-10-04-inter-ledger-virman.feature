@@ -40,3 +40,9 @@ Feature: Inter-ledger virman from the advance balance
     Given the server refuses the transfer
     When the manager confirms the virman
     Then the form stays open with the server's reason
+
+  @SC-10-04-07 @layer:backend @linked @edge @role_manager
+  Scenario: Insufficient advance identifies the role in Turkish
+    Given a flat has no owner advance
+    When the manager transfers from the owner advance
+    Then the refusal names the owner in Turkish
