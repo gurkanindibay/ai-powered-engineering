@@ -376,7 +376,7 @@ Journey reruns find the same classes of bug on new screens, and a fix for one sc
 | --- | --- | --- | --- |
 | A flat's debt is the same on the manager dashboard, resident dashboard, both statements and the year-end statement, before and after a state reload | `db_journey_guards_tests` | PostgreSQL, `rust-db-test` | none |
 | Every money movement has its ledger entry: payment, cancelled part-paid charge, later-year cancellation, exit refund (receivable 120, cash and bank 100/102, advances 340) | `db_journey_guards_tests` | PostgreSQL, `rust-db-test` | none |
-| Turkish messages, notes and PDFs use comma decimals and print no stored enum code (`turkish_defects`) | `journey_turkish_text_tests`, `db_journey_guards_tests` | Rust service (`rust-test`) and PostgreSQL | #2179: `OWNER` in the transfer refusal and offset note; #2180: budget status `DRAFT` in the year-end pack |
+| Turkish messages, notes and PDFs use comma decimals and print no stored enum code (`turkish_defects`) | `journey_turkish_text_tests`, `db_journey_guards_tests` | Rust service (`rust-test`) and PostgreSQL | #2179: `OWNER` in the transfer refusal and offset note; #2203: budget status `DRAFT` in the year-end pack |
 | A moved-out resident reaches their debt through the statement and past units, is never told a flat that cannot be read owes nothing, and never sees `D:0` | `journey_moved_out_tests`, `flutter/test/moved_out_resident_journey_test.dart` | Rust HTTP (`rust-test`) and Flutter widget; home figures also in `moved_out_tenant_debt_test.dart` | none |
 
 Not covered yet: the ledger guard does not drive reversals, vendor expense payments or capital disbursements through these journeys, and the text guard does not read receipt or period closing-pack PDFs.

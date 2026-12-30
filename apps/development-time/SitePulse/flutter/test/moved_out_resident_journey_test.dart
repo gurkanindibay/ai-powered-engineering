@@ -13,6 +13,7 @@ import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dialogs/receipt_dialogs.dart';
+import 'package:sitepulse/ui/dashboard/views/past_units_card.dart';
 import 'package:sitepulse/ui/dashboard/views/resident_home_view.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
@@ -62,6 +63,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // The home really rendered: it explains that no flat is active.
+    expect(find.byType(NoActiveUnitGuidanceCard), findsOneWidget);
     expect(find.textContaining('Aktif Aidat Borcu Bulunmuyor'), findsNothing);
     expect(find.textContaining('aktif aidat borcu yok'), findsNothing);
     expect(find.textContaining('D:0'), findsNothing);

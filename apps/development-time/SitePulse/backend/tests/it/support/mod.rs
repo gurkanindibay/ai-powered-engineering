@@ -74,7 +74,7 @@ pub fn site_today() -> chrono::NaiveDate {
 /// An `#[ignore]` would not do: the DB gate runs ignored tests.
 pub fn pending(issue: &str, outcome: Result<(), String>) {
     match outcome {
-        Err(found) => println!("PENDING {issue}: {found}"),
+        Err(found) => eprintln!("PENDING {issue}: {found}"),
         Ok(()) => {
             panic!("{issue} no longer reproduces: turn this pending check into a plain assertion")
         }
