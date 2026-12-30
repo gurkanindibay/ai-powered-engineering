@@ -1,0 +1,84 @@
+import 'package:flutter/material.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
+import '../../../testing/test_id.dart';
+
+/// Keeps accrual visible while secondary operations can be expanded on phones.
+class DuesCompactHeader extends StatelessWidget {
+  const DuesCompactHeader({
+    super.key,
+    required this.siteName,
+    required this.showActions,
+    required this.onToggleActions,
+    required this.onAccrue,
+  });
+
+  final String siteName;
+  final bool showActions;
+  final VoidCallback onToggleActions;
+  final VoidCallback? onAccrue;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(
+        'Aidat ve Tahsilat Yönetimi',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      subtitle: siteName.isEmpty ? null : Text(siteName),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          testId(
+            'btn_open_accrual_dialog',
+            SizedBox(
+              width: 72,
+              height: kMinInteractiveDimension,
+              child: Tooltip(
+                message: 'Toplu Aidat Tahakkuku',
+                child: FilledButton(
+                  key: const Key('btn_open_accrual_dialog'),
+                  onPressed: onAccrue,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.successFill,
+                    foregroundColor: Colors.white,
+                    padding: EdgeInsets.zero,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.event_repeat, size: 18),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Tahakkuk',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          testId(
+            'dues_compact_actions',
+            SizedBox(
+              width: kMinInteractiveDimension,
+              height: kMinInteractiveDimension,
+              child: IconButton(
+                key: const Key('dues_compact_actions'),
+                tooltip: showActions ? 'İşlemleri kapat' : 'İşlemler',
+                onPressed: onToggleActions,
+                icon: Icon(showActions ? Icons.expand_less : Icons.more_horiz),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

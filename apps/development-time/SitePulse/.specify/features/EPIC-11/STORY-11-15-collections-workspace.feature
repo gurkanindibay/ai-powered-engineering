@@ -134,3 +134,10 @@ Feature: Collections workspace for late payers
     When the manager opens case management on that row
     Then the selected case identifier is passed to the case view
     And the case view shows the selected file before other collections tools
+
+  @SC-11-15-19 @layer:flutter @linked @role_manager
+  Scenario: The first dues action is visible on a phone
+    Given the manager opens the dues screen on a phone
+    When the unit list is available
+    Then the first unit's collection action is visible without scrolling
+    And the manager can expand the other dues operations

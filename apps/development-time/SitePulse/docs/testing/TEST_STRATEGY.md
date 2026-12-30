@@ -123,6 +123,9 @@ Journey regressions cover localized advance role messages and offset notes, dupl
 
 Collection regressions cover all-period flat balances and exact multi-period allocation, former-owner reminder recipients, partial delivery, primary-recipient and due-date ordering, and installment advance-offset disclosure. An authenticated PostgreSQL route test covers multiple liable people across periods. Flutter coverage checks collection at desktop and phone widths.
 
+The dues screen widget test checks that the first collection action fits on a
+375 × 812 phone viewport without scrolling and that other operations can be expanded.
+
 An authenticated HTTP security test checks that capital unit-share tables reject owners, tenants, auditors and accountants, allow the site's manager, and hide projects from other sites.
 
 Capital share collection tests cover project and current-owner liability selection, rejection of stale former-owner selections, explicit payments by former owners, exact IDs in Flutter preview and recording requests, omitted expense types, and missing selected units.
