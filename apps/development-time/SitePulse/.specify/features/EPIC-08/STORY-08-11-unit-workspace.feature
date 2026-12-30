@@ -64,3 +64,4 @@ Feature: Actions-first unit workspace
     Given a unit permits an ownership transfer
     When the manager opens its actions
     Then the ownership transfer action appears before the unit history action
+    And on a phone it is visible above the fixed navigation when the workspace opens

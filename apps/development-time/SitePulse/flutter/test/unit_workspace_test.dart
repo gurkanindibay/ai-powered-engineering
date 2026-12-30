@@ -44,14 +44,14 @@ void main() {
       );
     });
 
-    Future<void> openModule(WidgetTester tester, {Size size = const Size(1280, 800)}) async {
+    Future<void> openModule(WidgetTester tester, {Size size = const Size(1280, 800), bool phoneNavigation = false}) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       });
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller)))));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(bottomNavigationBar: phoneNavigation ? const SizedBox(key: Key('phone_navigation'), height: 54) : null, body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller)))));
       await tester.pumpAndSettle();
     }
 
@@ -128,6 +128,20 @@ void main() {
       expect(find.byKey(const Key('workspace_action_owner_rents_out_unit-ws')), findsNothing);
       // A unit with an owner never offers owner registration.
       expect(find.byKey(const Key('workspace_action_register_owner_unit-ws')), findsNothing);
+    });
+
+    // covers: SC-08-11-09
+    testWidgets('phone transfer action is visible above navigation and opens its flow', (tester) async {
+      await openModule(tester, size: const Size(375, 812), phoneNavigation: true);
+      await openUnitActions(tester, 'unit-ws');
+
+      final transfer = find.byKey(const Key('workspace_action_transfer_ownership_unit-ws'));
+      expect(transfer, findsOneWidget);
+      expect(tester.getBottomRight(transfer).dy,
+          lessThanOrEqualTo(tester.getTopLeft(find.byKey(const Key('phone_navigation'))).dy));
+      await tester.tap(transfer);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('module_confirm_transfer_ownership_btn')), findsOneWidget);
     });
 
     // covers: SC-08-11-04
