@@ -692,9 +692,11 @@ void main() {
 
       // Notice is absent, and third-party/tenant debtor greets occupant.
       expect(find.textContaining('tutar avansa yazılır'), findsNothing);
-      await tester.tap(
-        find.text('Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'),
+      final firstMsgCheckbox = find.text(
+        'Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)',
       );
+      await tester.ensureVisible(firstMsgCheckbox);
+      await tester.tap(firstMsgCheckbox);
       await tester.pumpAndSettle();
       expect(find.textContaining('Sayın Deniz Arslan,'), findsOneWidget);
 
@@ -1305,6 +1307,161 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(result?.debtorAssignments, {'m-missing': 'OWNER'});
+    },
+  );
+
+  testWidgets(
+    'reconciliation confirmation actions stay above the fold at 1280x800',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final items = List.generate(
+        6,
+        (i) => ReconciliationQueueItem(
+          matchId: 'm-fold-$i',
+          transaction: BankStatementParsedItem(
+            transactionId: 'tx-fold-$i',
+            date: DateTime(2026, 11, 18),
+            amount: Decimal.parse('1500.00'),
+            currency: 'TRY',
+            description: 'HAVALE A BLOK D:${i + 1} AIDAT',
+            senderName: 'SAKİN ${i + 1}',
+            senderIban: 'TR10000000000000000000000$i',
+          ),
+          matchedUnitId: '${i + 1}',
+          matchedBlock: 'A',
+          matchedUnitNumber: i + 1,
+          matchedResidentName: 'SAKİN ${i + 1}',
+          confidenceScore: 95,
+          outstandingBalance: Decimal.parse('1500.00'),
+          amountMatchesBalance: true,
+          status: 'ONAY_BEKLIYOR',
+        ),
+      );
+      final quote = ReconciliationDebtQuote(
+        items: [
+          for (var i = 0; i < 6; i++)
+            UnitDebtQuote(
+              unitId: '${i + 1}',
+              debtorType: 'TENANT',
+              principal: Decimal.parse('1500.00'),
+              delayFee: Decimal.parse('10.00'),
+              total: Decimal.parse('1510.00'),
+            ),
+        ],
+      );
+      final roles = {
+        for (final item in items) item.matchId: const ReconciliationPayer('TENANT'),
+      };
+
+      ReconciliationConfirmationResult? batchResult;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async {
+                  batchResult = await showReconciliationConfirmationPage(
+                    context: context,
+                    items: items,
+                    quoteFor: (_) async => quote,
+                    payerRoles: Future.value(roles),
+                    isBatch: true,
+                  );
+                },
+                child: const Text('Open Fold Batch'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Fold Batch'));
+      await tester.pumpAndSettle();
+
+      final batchConfirm = find.widgetWithText(ElevatedButton, 'Onayla ve Kaydet');
+      final batchCancel = find.widgetWithText(OutlinedButton, 'Vazgeç');
+      expect(batchConfirm, findsOneWidget);
+      expect(batchCancel, findsOneWidget);
+      expect(tester.getRect(batchConfirm).top, greaterThanOrEqualTo(0));
+      expect(tester.getRect(batchConfirm).bottom, lessThanOrEqualTo(800));
+      expect(tester.getRect(batchCancel).bottom, lessThanOrEqualTo(800));
+
+      await tester.tap(batchConfirm);
+      await tester.pumpAndSettle();
+      expect(batchResult, isNotNull);
+
+      // Manual unit assignment confirmation also pins actions within 1280x800.
+      ManualAssignmentResult? manualResult;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async {
+                  manualResult = await Navigator.push<ManualAssignmentResult>(
+                    context,
+                    MaterialPageRoute(
+                      fullscreenDialog: true,
+                      builder: (_) => ManualUnitAssignmentPage(
+                        item: items.first,
+                        flats: [_flat()],
+                        loadDebtQuote: (_) async => ReconciliationDebtQuote(
+                          items: [
+                            UnitDebtQuote(
+                              unitId: '3',
+                              debtorType: 'TENANT',
+                              principal: Decimal.parse('1500.00'),
+                              delayFee: Decimal.parse('10.00'),
+                              total: Decimal.parse('1510.00'),
+                            ),
+                          ],
+                        ),
+                        loadPayerRoles: (_) async => {
+                          items.first.matchId: const ReconciliationPayer('TENANT'),
+                        },
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Open Manual'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Manual'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('A Blok D:3'));
+      await tester.pumpAndSettle();
+
+      // Expand optional message so content exceeds a single screen if unpinned.
+      await tester.ensureVisible(
+        find.text('Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'),
+      );
+      await tester.tap(
+        find.text('Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'),
+      );
+      await tester.pumpAndSettle();
+
+      final manualConfirm = find.widgetWithText(
+        ElevatedButton,
+        'Eşleştirmeyi Onayla',
+      );
+      final manualCancel = find.widgetWithText(OutlinedButton, 'Vazgeç');
+      expect(manualConfirm, findsOneWidget);
+      expect(manualCancel, findsOneWidget);
+      expect(tester.getRect(manualConfirm).top, greaterThanOrEqualTo(0));
+      expect(tester.getRect(manualConfirm).bottom, lessThanOrEqualTo(800));
+      expect(tester.getRect(manualCancel).bottom, lessThanOrEqualTo(800));
+
+      await tester.tap(manualConfirm);
+      await tester.pumpAndSettle();
+      expect(manualResult?.flat.id, '3');
     },
   );
 }
