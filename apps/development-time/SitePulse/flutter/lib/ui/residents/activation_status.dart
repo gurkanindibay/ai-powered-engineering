@@ -18,13 +18,13 @@ String activationStatusMessage(String? status, String email) {
   }
 }
 
-/// A default the server applied while registering a unit (person module F3/F4).
+/// A configuration warning returned while registering a unit.
 String registrationWarningMessage(String code) {
   switch (code) {
     case 'LAND_SHARE_DEFAULTED':
       return 'Arsa payı girilmediği için sitedeki olağan pay kullanıldı. Ortak giderler bu paya göre bölüneceği için daire kartından doğrulayın.';
-    case 'DUES_DEFAULTED':
-      return 'Konut tipi için tanımlı bir aidat tarifesi bulunamadı; varsayılan aylık aidat (1.400,00 TL) uygulandı. Tarifeyi tanımlayın veya tutarı düzeltin.';
+    case 'DUES_TARIFF_MISSING':
+      return 'Bu daire için aidat tarifesi bulunamadı. Tarife veya daireye özel tutar tanımlanana kadar tarifeye dayalı aidat tahakkuk ettirilmez.';
     default:
       return code;
   }

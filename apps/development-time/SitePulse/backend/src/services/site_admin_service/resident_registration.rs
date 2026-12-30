@@ -616,13 +616,14 @@ impl SiteAdminService {
         drop(inner);
         self.mirror_unit_parties(site_numeric_id, unit_numeric_id)
             .await;
-        // F4: a fallback amount is never applied silently; the response says so.
+        // Report the configured amount only. An unconfigured flat has no tariff
+        // for accrual, so a display-only default would misrepresent its balance.
         let monthly_dues = unit_tariff_override
             .or(request.monthly_dues)
             .or_else(|| tariff_of(unit_house_type.as_deref()))
             .unwrap_or_else(|| {
-                warnings.push(WARNING_DUES_DEFAULTED.to_string());
-                DEFAULT_MONTHLY_DUES
+                warnings.push(WARNING_DUES_TARIFF_MISSING.to_string());
+                Decimal::ZERO
             });
         // Deliver after the data is committed, so a link never points at a rolled-back account.
         let activations = AccountActivationService::new(self.state.clone());

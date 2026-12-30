@@ -244,7 +244,7 @@ pub struct HomeOwnerResponse {
     /// Login email changes waiting for the new address to confirm them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending_email_changes: Vec<PendingEmailChange>,
-    /// Defaults the server applied that the manager should check (`DUES_DEFAULTED`, `LAND_SHARE_DEFAULTED`).
+    /// Configuration gaps or defaults the manager should check (`DUES_TARIFF_MISSING`, `LAND_SHARE_DEFAULTED`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
     pub must_change_password: bool,

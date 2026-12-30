@@ -547,7 +547,7 @@ async fn f3_the_given_land_share_is_stored_and_a_missing_one_is_flagged() {
 }
 
 #[tokio::test]
-async fn f4_a_defaulted_dues_amount_is_reported_not_silent() {
+async fn f4_missing_dues_tariff_is_reported_without_a_default_amount() {
     let state = AppState::new();
     let mut request = owner_request(54, "dues.54@example.com");
     request.house_type = Some("9+9".to_string());
@@ -556,8 +556,8 @@ async fn f4_a_defaulted_dues_amount_is_reported_not_silent() {
         .register_home_owner("site-1", request)
         .await
         .expect("registered");
-    assert_eq!(res.monthly_dues, Decimal::new(140000, 2));
-    assert!(res.warnings.contains(&"DUES_DEFAULTED".to_string()));
+    assert_eq!(res.monthly_dues, Decimal::ZERO);
+    assert!(res.warnings.contains(&"DUES_TARIFF_MISSING".to_string()));
 }
 
 #[test]

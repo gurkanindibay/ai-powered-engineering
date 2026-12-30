@@ -26,10 +26,8 @@ pub const EMAIL_NOT_AVAILABLE: &str =
 pub const LOGIN_CHANGE_NEEDS_STEP_UP: &str =
     "Changing a login email requires identity permission and a recent password check.";
 
-/// Monthly dues used when neither a house type tariff nor an amount is given (F4).
-pub const DEFAULT_MONTHLY_DUES: Decimal = Decimal::from_parts(140000, 0, 0, false, 2);
-/// Response warning: the dues amount was not given and the default was used.
-pub const WARNING_DUES_DEFAULTED: &str = "DUES_DEFAULTED";
+/// Response warning: no house-type tariff or unit-specific amount is configured.
+pub const WARNING_DUES_TARIFF_MISSING: &str = "DUES_TARIFF_MISSING";
 /// Response warning: no land share was given; the site's most common share was used.
 pub const WARNING_LAND_SHARE_DEFAULTED: &str = "LAND_SHARE_DEFAULTED";
 static EMAIL_PATTERN: LazyLock<Result<Regex, regex::Error>> =
