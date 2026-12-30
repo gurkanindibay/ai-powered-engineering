@@ -202,6 +202,38 @@ async fn import(state: &AppState, rows: &str, dry_run: bool) -> ImportReport {
 const BULK_ROWS: &str = "B,1,,Deniz Arslan,deniz.bulk@example.com,0532 700 20 01,,,evet,,,\n\
     c blok,2,,Ece Kara,ece.bulk@example.com,0532 700 20 02,,,hayır,Can Kiracı,can.bulk@example.com,0532 700 20 03\n";
 
+// covers: SC-12-09-13
+#[tokio::test]
+async fn importing_without_a_tariff_reports_the_gap_and_leaves_the_flat_unbillable_by_tariff() {
+    let state = bulk_site().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.house_types.retain(|h| h.site_id != SITE);
+        // Keep an unrelated tariff so the memory adapter does not supply demo defaults.
+        inner.house_types.push(HouseTypeTariff {
+            id: "other-tariff".to_string(),
+            site_id: SITE.to_string(),
+            type_name: "1+1".to_string(),
+            dues_amount: Decimal::new(1000, 0),
+            description: None,
+        });
+    }
+    let row = "B,1,,Deniz Arslan,deniz.bulk@example.com,0532 700 20 01,,,evet,,,\n";
+    let report = import(&state, row, false).await;
+    assert_eq!(report.created, 1, "{:?}", report.rows);
+    assert!(report.rows[0]
+        .warnings
+        .iter()
+        .any(|w| w == "DUES_TARIFF_MISSING"));
+    let unit = flat(&state, "B Blok", 1).await;
+    assert_eq!(unit.monthly_tariff_override, None);
+    let inner = state.inner.read().await;
+    assert_eq!(
+        sitepulse_backend::scheduler::tariff_for_with_house_types(&unit, &inner.house_types),
+        None
+    );
+}
+
 // covers: SC-12-09-03, SC-12-09-05
 #[tokio::test]
 async fn importing_into_vacant_flats_attaches_people_and_keeps_the_flat() {

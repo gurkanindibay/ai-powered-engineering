@@ -78,3 +78,9 @@ Feature: Person import from Excel
     Given an import row for a new flat whose amount differs from the flat type tariff
     When the manager previews the import
     Then the note names it as the flat's own amount next to the type tariff
+
+  @SC-12-09-13 @layer:backend @linked @edge @role_manager
+  Scenario: An imported flat without a tariff is reported as unconfigured
+    Given a flat with no configured type tariff
+    When the manager imports its owner without a monthly due
+    Then the result reports the missing tariff and no amount is available for tariff-based accrual

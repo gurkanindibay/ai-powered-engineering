@@ -211,7 +211,7 @@ class ProvisionedHomeOwnerCredentials {
   /// `SENT`, `DELIVERY_FAILED`, `NO_EMAIL`, or `null` when unknown.
   final String? activationStatus;
 
-  /// Defaults the server applied (`DUES_DEFAULTED`, `LAND_SHARE_DEFAULTED`).
+  /// Configuration gaps or defaults (`DUES_TARIFF_MISSING`, `LAND_SHARE_DEFAULTED`).
   final List<String> warnings;
   final bool isResident;
   final Decimal duesAmount;

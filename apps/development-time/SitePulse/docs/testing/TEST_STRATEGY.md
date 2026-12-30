@@ -1,5 +1,9 @@
 # SitePulse Test Strategy and Report (single source)
 
+Resident import regression tests verify that a flat without a configured tariff
+reports the missing tariff and has no amount for tariff-based accrual. Flutter
+coverage checks the corresponding manager warning.
+
 SaaS site regression coverage checks manager email validation, atomic identity and site updates, login and password changes after reload, and site address audit visibility with unrelated addresses excluded. Flutter tests cover malformed email input and the audit address label.
 
 Receipt snapshot tests verify exact decimal allocation amounts and reject invalid stored snapshots. Seeder tests check that preset receipts write decimal amounts as strings.
