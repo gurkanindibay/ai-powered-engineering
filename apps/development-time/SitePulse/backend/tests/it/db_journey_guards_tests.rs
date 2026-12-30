@@ -32,7 +32,6 @@ fn d(value: &str) -> Decimal {
 
 struct World {
     name: String,
-    admin: Pool,
     owner: Pool,
     state: AppState,
     site_id: String,
@@ -40,6 +39,27 @@ struct World {
     owner_person_id: i64,
     /// (email, password) of a stored site manager and of the flat's owner.
     accounts: [(String, String); 2],
+}
+
+/// Drops the test database even when an assertion fails. `Drop` cannot await,
+/// so a separate thread with its own runtime and connection does it.
+impl Drop for World {
+    fn drop(&mut self) {
+        let statement = format!("DROP DATABASE IF EXISTS {} WITH (FORCE)", self.name);
+        let cleanup = std::thread::spawn(move || {
+            let Ok(runtime) = tokio::runtime::Runtime::new() else {
+                return;
+            };
+            runtime.block_on(async {
+                if let Some(pool) = sitepulse_backend::db::create_admin_pool_for("postgres") {
+                    if let Ok(client) = pool.get().await {
+                        let _ = client.batch_execute(&statement).await;
+                    }
+                }
+            });
+        });
+        let _ = cleanup.join();
+    }
 }
 
 impl World {
@@ -70,7 +90,6 @@ impl World {
             accounts: Default::default(),
             state: AppState::with_pool(Some(db.pool.clone())),
             name: db.name,
-            admin: db.admin,
             owner: db.owner,
         };
         world.accounts = [
@@ -84,18 +103,6 @@ impl World {
 
     fn unit(&self) -> String {
         self.unit_id.to_string()
-    }
-
-    async fn drop_db(self) {
-        drop(self.state);
-        if let Ok(client) = self.admin.get().await {
-            let _ = client
-                .batch_execute(&format!(
-                    "DROP DATABASE IF EXISTS {} WITH (FORCE)",
-                    self.name
-                ))
-                .await;
-        }
     }
 
     async fn reload(&self) {
@@ -384,7 +391,6 @@ async fn a_part_paid_charge_reads_the_same_in_every_view_before_and_after_a_relo
     assert_eq!(world.debt_in_every_view().await, all_views(d("600.00")));
     world.reload().await;
     assert_eq!(world.debt_in_every_view().await, all_views(d("600.00")));
-    world.drop_db().await;
 }
 
 #[tokio::test]
@@ -429,7 +435,6 @@ async fn a_payment_and_a_cancellation_keep_the_books_matched_to_the_money() {
     // The charge keeps its record of what was collected (I1 allows it under an
     // approved cancellation); the books above move the money to 340.
     assert_eq!(recorded_as_paid, d("400.00"));
-    world.drop_db().await;
 }
 
 #[tokio::test]
@@ -452,7 +457,6 @@ async fn a_later_cancellation_leaves_the_earlier_year_unchanged_after_a_reload()
         world.account("120", Some(year_end)).await,
         before_charge + d("500.00"),
     );
-    world.drop_db().await;
 }
 
 #[tokio::test]
@@ -475,8 +479,13 @@ async fn an_approved_exit_refund_leaves_the_bank_and_the_advance_account() {
             .execute(
                 "INSERT INTO unit_occupancies
                     (unit_id, person_id, occupancy_type, start_date, end_date, is_active, exit_balance)
-                 VALUES ($1, $2, 'TENANT', CURRENT_DATE - 30, CURRENT_DATE - 1, FALSE, 0)",
-                &[&world.unit_id, &person],
+                 VALUES ($1, $2, 'TENANT', $3, $4, FALSE, 0)",
+                &[
+                    &world.unit_id,
+                    &person,
+                    &(site_today() - chrono::Days::new(30)),
+                    &(site_today() - chrono::Days::new(1)),
+                ],
             )
             .await
             .expect("create closed occupancy");
@@ -537,7 +546,6 @@ async fn an_approved_exit_refund_leaves_the_bank_and_the_advance_account() {
     // The 500.00 came in and went out again: bank and account 340 end where they began.
     let [_, cash_after, advance_after] = world.receivable_cash_advance().await;
     assert_eq!((cash_after, advance_after), (cash, advance));
-    world.drop_db().await;
 }
 
 #[tokio::test]
@@ -578,5 +586,4 @@ async fn the_automatic_advance_offset_note_reads_in_turkish() {
         "#2179",
         same("defects in the offset note", defects.len(), 0),
     );
-    world.drop_db().await;
 }
