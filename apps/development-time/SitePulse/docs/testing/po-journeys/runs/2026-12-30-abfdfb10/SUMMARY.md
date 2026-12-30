@@ -2,6 +2,9 @@
 
 All 45 journeys on master `abfdfb10`, local stack with test data, six parallel testers.
 
+The "Previous" column is `b12422c5`, the run whose findings were closed before this one. It ran after `b94fac72`, although
+HISTORY.md, which orders same-day runs by build id, lists `b94fac72` next to this run.
+
 | Measure | This run | Previous (`b12422c5`) |
 |---|---|---|
 | UX grade (mean experience) | **81** | 80 |
