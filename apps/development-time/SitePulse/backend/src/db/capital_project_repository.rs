@@ -27,6 +27,7 @@ pub enum CapitalProjectDbError {
     Invalid(String),
     NotFound(String),
     Conflict(String),
+    InsufficientFundBalance { available: Decimal },
     Unavailable(String),
 }
 
@@ -549,9 +550,8 @@ pub async fn record_disbursement_in_db(
     let collected: Decimal = balances.get("collected");
     let disbursed: Decimal = balances.get("disbursed");
     if disbursed + req.amount > collected {
-        return Err(CapitalProjectDbError::Conflict(
-            "Hakediş tutarı projede tahsil edilmiş kullanılabilir bakiyeyi aşamaz.".to_string(),
-        ));
+        let available = (collected - disbursed).max(Decimal::ZERO);
+        return Err(CapitalProjectDbError::InsufficientFundBalance { available });
     }
     // person-scope: site — the authorizing actor must belong to the project's site
     let row = tx

@@ -119,6 +119,19 @@ pub fn build_workspace(
             .iter()
             .map(|due| liability_name(inner, unit, due))
             .collect();
+        let missing_legal_basis_periods = {
+            let mut missing: Vec<String> = dues
+                .iter()
+                .filter(|d| {
+                    d.fee_due_date() < today
+                        && crate::services::collections_service::legal_basis(inner, d).is_none()
+                })
+                .map(|d| d.period.clone())
+                .collect();
+            missing.sort();
+            missing.dedup();
+            missing
+        };
         rows.push(CollectionsWorkspaceRow {
             unit_label: unit_label(inner, unit),
             debtor_type: debtor.as_str().to_string(),
@@ -168,6 +181,7 @@ pub fn build_workspace(
                 .map(|p| p.id),
             case_id: case.map(|c| c.id),
             case_status: case.map(|c| c.status.clone()),
+            missing_legal_basis_periods,
             unit_id,
         });
     }

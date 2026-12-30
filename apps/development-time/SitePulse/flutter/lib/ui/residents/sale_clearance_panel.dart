@@ -42,6 +42,7 @@ class SaleClearancePanel extends StatefulWidget {
   final SaleClearanceLoader? loader;
   final SaleClearanceDownloader? downloader;
   final PaymentsPhase3Repository? repository;
+  final ValueChanged<SaleClearance?>? onLoaded;
 
   const SaleClearancePanel({
     super.key,
@@ -50,6 +51,7 @@ class SaleClearancePanel extends StatefulWidget {
     this.loader,
     this.downloader,
     this.repository,
+    this.onLoaded,
   });
 
   @override
@@ -58,6 +60,7 @@ class SaleClearancePanel extends StatefulWidget {
 
 class _SaleClearancePanelState extends State<SaleClearancePanel> {
   late Future<SaleClearance> _statement;
+  int _loadGeneration = 0;
 
   PaymentsPhase3Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase3();
@@ -74,15 +77,34 @@ class _SaleClearancePanelState extends State<SaleClearancePanel> {
     // The debt and the upcoming installments are those of the chosen transfer day.
     if (oldWidget.unitId != widget.unitId ||
         oldWidget.effectiveDate != widget.effectiveDate) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onLoaded?.call(null);
+      });
       _statement = _load();
     }
   }
 
-  Future<SaleClearance> _load() => (widget.loader ??
-      (unitId, date) => _repo.saleClearance(unitId, effectiveDate: date))(
-        widget.unitId,
-        widget.effectiveDate,
-      );
+  Future<SaleClearance> _load() {
+    final generation = ++_loadGeneration;
+    final future = (widget.loader ??
+        (unitId, date) => _repo.saleClearance(unitId, effectiveDate: date))(
+          widget.unitId,
+          widget.effectiveDate,
+        );
+    future.then(
+      (value) {
+        if (mounted && generation == _loadGeneration) {
+          widget.onLoaded?.call(value);
+        }
+      },
+      onError: (_) {
+        if (mounted && generation == _loadGeneration) {
+          widget.onLoaded?.call(null);
+        }
+      },
+    );
+    return future;
+  }
 
   Future<void> _download() async {
     try {

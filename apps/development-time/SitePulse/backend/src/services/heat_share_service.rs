@@ -244,6 +244,7 @@ fn view(
     shares.sort_by(|a, b| flat_key(&a.unit_label).cmp(&flat_key(&b.unit_label)));
     Ok(HeatPeriodView {
         warning,
+        ownerless_unit_ids: Vec::new(),
         period: period.clone(),
         readings: readings_of(inner, period.id),
         shares,
@@ -491,9 +492,13 @@ impl HeatShareService {
         // Flagged on the share list, not only when approval is refused. This adds two
         // queries to a draft read; revisit if period views get polled.
         if p.status == "DRAFT" && shown.warning.is_none() {
-            shown.warning = self
+            if let Some((unit_ids, message)) = self
                 .ownerless_refusal(site_id, &shown.shares, &units)
-                .await?;
+                .await?
+            {
+                shown.ownerless_unit_ids = unit_ids;
+                shown.warning = Some(message);
+            }
         }
         Ok(shown)
     }
@@ -504,10 +509,10 @@ impl HeatShareService {
         site_id: &str,
         shares: &[HeatShareView],
         units: &[HeatUnit],
-    ) -> FinanceResult<Option<String>> {
+    ) -> FinanceResult<Option<(Vec<String>, String)>> {
         let tenanted = self.store.tenanted_units(site_id).await?;
         let owned = self.store.owned_units(site_id).await?;
-        let ownerless: Vec<&str> = shares
+        let ownerless: Vec<&HeatUnit> = shares
             .iter()
             .filter(|s| s.total_amount > Decimal::ZERO)
             .filter(|s| {
@@ -517,14 +522,19 @@ impl HeatShareService {
                     .any(|id| crate::auth::same_id(id, &s.unit_id))
             })
             .filter_map(|s| units.iter().find(|u| u.id == s.unit_id))
-            .map(|u| u.label.as_str())
             .collect();
-        Ok((!ownerless.is_empty()).then(|| {
+        if ownerless.is_empty() {
+            return Ok(None);
+        }
+        let ids = ownerless.iter().map(|u| u.id.clone()).collect();
+        let labels: Vec<&str> = ownerless.iter().map(|u| u.label.as_str()).collect();
+        Ok(Some((
+            ids,
             format!(
                 "Kayıtlı malik veya sakini olmayan daireler var: {}. Onaylamadan önce bu dairelere malik veya sakin ekleyin.",
-                ownerless.join(", ")
-            )
-        }))
+                labels.join(", ")
+            ),
+        )))
     }
 
     /// Records (or replaces) the readings of a draft period.
@@ -625,7 +635,7 @@ impl HeatShareService {
             primary_debtor(has(&owned), has(&tenanted))
         };
         // Checked before anything is posted, so a refusal leaves no partial charges.
-        if let Some(refusal) = self
+        if let Some((_, refusal)) = self
             .ownerless_refusal(&caller.site_id, &shares, &units)
             .await?
         {

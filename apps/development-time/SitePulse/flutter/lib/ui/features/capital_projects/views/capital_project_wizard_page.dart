@@ -18,6 +18,7 @@ import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 
+import '../../../../l10n/presubmit_strings.dart';
 import '../../../components/tr_formats.dart';
 
 part 'capital_project_split_preview.dart';

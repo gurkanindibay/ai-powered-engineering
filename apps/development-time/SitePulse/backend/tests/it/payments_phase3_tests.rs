@@ -3220,6 +3220,11 @@ async fn when_the_workspace_is_opened_then_debtors_show_periods_bucket_and_filte
         first.total_outstanding,
         first.principal_outstanding + first.accrued_penalty
     );
+    assert_eq!(
+        first.missing_legal_basis_periods,
+        vec!["Ekim".to_string(), "Kasım".to_string()],
+        "overdue liabilities without a legal basis are flagged before opening a case"
+    );
     assert_eq!(all.rows[1].bucket, "1_30");
     assert_eq!(all.rows[1].periods.len(), 1, "a paid period is not a debt");
     assert_eq!(
@@ -3840,6 +3845,7 @@ async fn when_a_flat_has_nobody_registered_then_heating_approval_charges_no_one(
         shown.warning.as_deref().is_some_and(|w| w.contains("15")),
         "the flat is flagged before approval is tried"
     );
+    assert_eq!(shown.ownerless_unit_ids, vec!["d-15".to_string()]);
 
     let refused = heat.approve(&manager(), id).await;
 

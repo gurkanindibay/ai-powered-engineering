@@ -381,6 +381,13 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                       );
                     },
                   ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Tüm projelerin toplamıdır; hakediş ödeme limiti proje bazlıdır.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary(context),
+                    ),
+                  ),
                 ],
               ),
             ),

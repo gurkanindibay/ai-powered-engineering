@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/l10n/presubmit_strings.dart';
 import 'package:sitepulse/l10n/reminder_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
@@ -236,13 +237,18 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
       widget.onLegalCaseSelected?.call();
       return;
     }
+    final legalBasisWarning = row.missingLegalBasisPeriods.isEmpty
+        ? ''
+        : PresubmitStrings.missingLegalBasisWarning(
+            row.missingLegalBasisPeriods.join(', '),
+          );
     final ok = await showSpConfirmDialog(
       context,
       title: 'İcra sürecini başlat',
       message:
           '${row.residentName} (${_debtorLabel(row.debtorType)}) · ${row.unitLabel} için '
           '${formatTry(row.overdueOutstanding)} tutarındaki gecikmiş borç adına tahsilat dosyası açılacak. '
-          'Bu işlem dosya geçmişine kaydedilir.',
+          'Bu işlem dosya geçmişine kaydedilir.$legalBasisWarning',
       confirmLabel: 'Dosya aç',
       destructive: true,
     );
@@ -441,6 +447,12 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                       label:
                           'İcra: ${CaseItem.labelForStatus(row.caseStatus ?? '')}',
                       tone: SpTone.danger,
+                    )
+                  else if (row.missingLegalBasisPeriods.isNotEmpty)
+                    const SpStatusBadge(
+                      label: PresubmitStrings.missingLegalBasisBadge,
+                      tone: SpTone.warning,
+                      icon: Icons.warning_amber_rounded,
                     ),
                 ],
               ),

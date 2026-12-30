@@ -384,3 +384,10 @@ pub(super) fn owner_person_id(
         .and_then(|u| u.person_id)
         .or_else(|| id.strip_prefix("person-").and_then(|s| s.parse().ok()))
 }
+
+pub(super) fn format_insufficient_balance_message(available: Decimal) -> String {
+    format!(
+        "Hakediş tutarı projede tahsil edilmiş kullanılabilir bakiyeyi ({}) aşamaz.",
+        crate::services::receipt_document::try_amount(available.max(Decimal::ZERO))
+    )
+}

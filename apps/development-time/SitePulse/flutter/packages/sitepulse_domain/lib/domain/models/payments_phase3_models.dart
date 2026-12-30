@@ -515,6 +515,35 @@ class ClearanceInstallment {
       );
 }
 
+/// Preview of how the sale month's operational dues split between seller and buyer.
+class SaleMonthSplitPreview {
+  final String period;
+  final Decimal totalAmount;
+  final Decimal oldOwnerAmount;
+  final Decimal newOwnerAmount;
+  final int oldOwnerDays;
+  final int newOwnerDays;
+
+  const SaleMonthSplitPreview({
+    required this.period,
+    required this.totalAmount,
+    required this.oldOwnerAmount,
+    required this.newOwnerAmount,
+    required this.oldOwnerDays,
+    required this.newOwnerDays,
+  });
+
+  factory SaleMonthSplitPreview.fromJson(Map<String, dynamic> j) =>
+      SaleMonthSplitPreview(
+        period: _s(j, 'period'),
+        totalAmount: readDecimal(j, 'total_amount'),
+        oldOwnerAmount: readDecimal(j, 'old_owner_amount'),
+        newOwnerAmount: readDecimal(j, 'new_owner_amount'),
+        oldOwnerDays: _i(j, 'old_owner_days'),
+        newOwnerDays: _i(j, 'new_owner_days'),
+      );
+}
+
 /// What stays with the seller and what goes to the buyer when the unit is sold.
 class SaleClearance {
   final String unitLabel;
@@ -527,6 +556,7 @@ class SaleClearance {
   final List<ClearanceInstallment> upcomingInstallments;
   final Decimal upcomingInstallmentsTotal;
   final SellerPaysOverrideItem? overrideRequest;
+  final SaleMonthSplitPreview? saleMonthSplit;
   final String notice;
 
   const SaleClearance({
@@ -540,6 +570,7 @@ class SaleClearance {
     required this.upcomingInstallments,
     required this.upcomingInstallmentsTotal,
     this.overrideRequest,
+    this.saleMonthSplit,
     required this.notice,
   });
 
@@ -556,6 +587,9 @@ class SaleClearance {
         overrideRequest: j['override_request'] == null
             ? null
             : SellerPaysOverrideItem.fromJson(j['override_request'] as Map<String, dynamic>),
+        saleMonthSplit: j['sale_month_split'] is Map<String, dynamic>
+            ? SaleMonthSplitPreview.fromJson(j['sale_month_split'] as Map<String, dynamic>)
+            : null,
         notice: _s(j, 'notice'),
       );
 }
@@ -611,6 +645,7 @@ class CollectionsDebtorRow {
   final int? planId;
   final int? caseId;
   final String? caseStatus;
+  final List<String> missingLegalBasisPeriods;
   const CollectionsDebtorRow({
     required this.unitId,
     required this.debtorType,
@@ -631,6 +666,7 @@ class CollectionsDebtorRow {
     this.planId,
     this.caseId,
     this.caseStatus,
+    this.missingLegalBasisPeriods = const [],
   });
   factory CollectionsDebtorRow.fromJson(Map<String, dynamic> j) => CollectionsDebtorRow(
         unitId: _s(j, 'unit_id'),
@@ -654,6 +690,11 @@ class CollectionsDebtorRow {
         planId: (j['plan_id'] as num?)?.toInt(),
         caseId: (j['case_id'] as num?)?.toInt(),
         caseStatus: _so(j, 'case_status'),
+        missingLegalBasisPeriods:
+            (j['missing_legal_basis_periods'] as List?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const [],
       );
 }
 

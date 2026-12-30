@@ -28,14 +28,17 @@ fn map_repo_err(err: repo::CapitalProjectDbError) -> CapitalProjectError {
         repo::CapitalProjectDbError::Invalid(m) => CapitalProjectError::Invalid(m),
         repo::CapitalProjectDbError::NotFound(m) => CapitalProjectError::NotFound(m),
         repo::CapitalProjectDbError::Conflict(m) => CapitalProjectError::Conflict(m),
+        repo::CapitalProjectDbError::InsufficientFundBalance { available } => {
+            CapitalProjectError::Conflict(format_insufficient_balance_message(available))
+        }
         repo::CapitalProjectDbError::Unavailable(m) => CapitalProjectError::Unavailable(m),
     }
 }
 
 mod audit;
 mod lifecycle;
-use lifecycle::owner_person_id;
 pub use lifecycle::ProjectEdit;
+use lifecycle::{format_insufficient_balance_message, owner_person_id};
 
 #[derive(Clone)]
 pub struct CapitalProjectService {
@@ -653,10 +656,10 @@ impl CapitalProjectService {
                     .filter(|entry| entry.project_id == project_id)
                     .map(|entry| entry.amount)
                     .sum();
-                if disbursed + req.amount > collected.max(project.collected_amount) {
+                let max_available = collected.max(project.collected_amount);
+                if disbursed + req.amount > max_available {
                     return Err(CapitalProjectError::Conflict(
-                        "Hakediş tutarı projede tahsil edilmiş kullanılabilir bakiyeyi aşamaz."
-                            .to_string(),
+                        format_insufficient_balance_message(max_available - disbursed),
                     ));
                 }
             }

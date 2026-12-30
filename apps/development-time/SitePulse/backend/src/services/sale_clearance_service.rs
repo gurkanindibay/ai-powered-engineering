@@ -65,7 +65,7 @@ impl SaleClearanceService {
         unit_id: &str,
         effective_date: NaiveDate,
     ) -> FinanceResult<SaleClearanceStatement> {
-        let (unit, label, seller_name, debts, advance) = {
+        let (unit, label, seller_name, debts, advance, sale_month_split) = {
             let inner = self.state.inner.read().await;
             let unit = find_unit(&inner, &caller.site_id, unit_id)?;
             let label = unit_label(&inner, &unit);
@@ -110,7 +110,9 @@ impl SaleClearanceService {
             if let Some(person) = seller_person {
                 advance += inner.held_advance_of(&unit.id, &person.to_string(), "OWNER");
             }
-            (unit, label, seller_name, debts, advance)
+            let sale_month_split =
+                preview_sale_month_split(&inner, &caller.site_id, &unit, effective_date);
+            (unit, label, seller_name, debts, advance, sale_month_split)
         };
         let open_debt_principal: Decimal = debts.iter().map(|d| d.principal).sum();
         let open_debt_fee: Decimal = debts.iter().map(|d| d.fee).sum();
@@ -133,6 +135,7 @@ impl SaleClearanceService {
             upcoming_installments,
             upcoming_installments_total,
             override_request,
+            sale_month_split,
             notice: CLEARANCE_NOTICE.to_string(),
         })
     }
@@ -624,6 +627,128 @@ fn csv_expense_type(expense_type: &str) -> &'static str {
         ExpenseType::OperationalDues => "Aidat",
         ExpenseType::CapitalDues => "Demirbaş",
     }
+}
+
+fn preview_sale_month_split(
+    inner: &crate::state::AppStateInner,
+    site_id: &str,
+    unit: &crate::models::IndependentUnit,
+    effective_date: NaiveDate,
+) -> Option<crate::models::SaleMonthSplitPreview> {
+    use crate::models::{DebtStatus, DebtorType, OccupancyHistoryItem};
+    use crate::services::occupancy_service::accrual_shares;
+    use crate::services::supplementary_charge_service::billed_period;
+    use chrono::{Datelike, Months};
+
+    if effective_date.day() <= 1 {
+        return None;
+    }
+    let proration_enabled = inner
+        .sites
+        .iter()
+        .find(|site| crate::auth::same_id(&site.id, site_id))
+        .is_some_and(|site| site.proration_enabled);
+    if !proration_enabled {
+        return None;
+    }
+    let history = inner.unit_occupancies.get(&unit.id)?;
+    let has_active_tenant = history
+        .iter()
+        .any(|h| h.role == DebtorType::Tenant && h.is_active && h.end_date.is_none());
+    if has_active_tenant {
+        return None;
+    }
+    let effective_str = effective_date.format("%Y-%m-%d").to_string();
+    let seller_idx = history.iter().position(|h| {
+        h.role == DebtorType::Owner
+            && h.is_active
+            && h.end_date.is_none()
+            && NaiveDate::parse_from_str(&h.start_date, "%Y-%m-%d")
+                .is_ok_and(|start| start < effective_date)
+    })?;
+    let period = BillingPeriod::of_date(effective_date);
+    let accrued: Decimal = inner
+        .dues
+        .iter()
+        .filter(|due| {
+            crate::auth::same_id(&due.unit_id, &unit.id)
+                && billed_period(inner, due) == Some(period)
+                && due.expense_type == ExpenseType::OperationalDues
+                && due.status != DebtStatus::Cancelled
+        })
+        .map(|due| due.principal_amount)
+        .sum();
+    if accrued <= Decimal::ZERO {
+        return None;
+    }
+    let seller_person_id = history[seller_idx].person_id;
+    let seller_person_opt = (seller_person_id > 0).then_some(seller_person_id);
+    let buyer_sentinel = if seller_person_id == i64::MAX {
+        i64::MAX - 1
+    } else {
+        i64::MAX
+    };
+    let mut simulated = history.clone();
+    simulated[seller_idx].end_date = Some(effective_str.clone());
+    let mut buyer = simulated[seller_idx].clone();
+    buyer.id = 0;
+    buyer.person_id = buyer_sentinel;
+    buyer.start_date = effective_str;
+    buyer.end_date = None;
+    simulated.push(buyer);
+
+    let shares = accrual_shares(
+        accrued,
+        period,
+        unit.created_on,
+        &simulated,
+        true,
+        period.first_day(),
+    );
+    let old_owner_amount = shares
+        .iter()
+        .find(|(role, _, person)| *role == DebtorType::Owner && *person == seller_person_opt)
+        .map(|(_, amount, _)| *amount)?;
+    let new_owner_amount = shares
+        .iter()
+        .find(|(role, _, person)| *role == DebtorType::Owner && *person == Some(buyer_sentinel))
+        .map(|(_, amount, _)| *amount)?;
+    if old_owner_amount <= Decimal::ZERO || new_owner_amount <= Decimal::ZERO {
+        return None;
+    }
+    let period_start = period.first_day();
+    let period_end = period_start
+        .checked_add_months(Months::new(1))?
+        .pred_opt()?;
+    let mut charge_start = unit.created_on.unwrap_or(period_start).max(period_start);
+    let parsed_starts: Vec<(DebtorType, NaiveDate)> = simulated
+        .iter()
+        .filter_map(|item: &OccupancyHistoryItem| {
+            let start = NaiveDate::parse_from_str(&item.start_date, "%Y-%m-%d").ok()?;
+            Some((item.role, start))
+        })
+        .collect();
+    if let Some(earliest) = parsed_starts.iter().map(|(_, s)| *s).min() {
+        let owner_opens = parsed_starts
+            .iter()
+            .any(|(role, s)| *s == earliest && *role == DebtorType::Owner);
+        if owner_opens {
+            charge_start = charge_start.max(earliest);
+        }
+    }
+    let old_owner_days = (effective_date - charge_start).num_days().max(0);
+    let new_owner_days = (period_end - effective_date).num_days() + 1;
+    if old_owner_days <= 0 || new_owner_days <= 0 {
+        return None;
+    }
+    Some(crate::models::SaleMonthSplitPreview {
+        period: period.key(),
+        total_amount: old_owner_amount + new_owner_amount,
+        old_owner_amount,
+        new_owner_amount,
+        old_owner_days,
+        new_owner_days,
+    })
 }
 
 fn parse_id(kind: &str, raw: &str) -> FinanceResult<i64> {
