@@ -357,8 +357,8 @@ area = "proration"
 operator = "off-by-one"
 risk = "high"
 file = "backend/crates/sitepulse-domain/src/domain/occupancy_proration.rs"
-original = "let chargeable_days = period_end.signed_duration_since(charge_start).num_days() + 1;"
-mutant = "let chargeable_days = period_end.signed_duration_since(charge_start).num_days();"
+original = "    let chargeable_days = period_end.signed_duration_since(charge_start).num_days() + 1;\n    // One share per responsible person"
+mutant = "    let chargeable_days = period_end.signed_duration_since(charge_start).num_days();\n    // One share per responsible person"
 intent = "Proration drops the last day of the month from the chargeable days."
 suites = ["rust-unit", "rust-integration"]
 
@@ -383,14 +383,14 @@ risk = "medium"
 file = "backend/crates/sitepulse-domain/src/domain/occupancy_proration.rs"
 original = '''
     accrued_on: NaiveDate,
-) -> Result<Vec<ProratedShare>, ProrationError> {
+) -> Result<Vec<(ProratedShare, i64)>, ProrationError> {
     if monthly_amount < Decimal::ZERO {
         return Err(ProrationError::NegativeAmount);
     }
 '''
 mutant = '''
     accrued_on: NaiveDate,
-) -> Result<Vec<ProratedShare>, ProrationError> {
+) -> Result<Vec<(ProratedShare, i64)>, ProrationError> {
 '''
 intent = "A negative monthly amount is prorated into negative charges instead of being rejected."
 suites = ["rust-unit", "rust-integration"]
@@ -404,11 +404,13 @@ risk = "high"
 file = "backend/crates/sitepulse-domain/src/domain/occupancy_proration.rs"
 original = '''
             .unwrap_or(ResponsibleParty::Owner);
-        return Ok(vec![ProratedShare {
+        let chargeable_days = period_end.signed_duration_since(charge_start).num_days() + 1;
+        return Ok(vec![(
 '''
 mutant = '''
             .unwrap_or(ResponsibleParty::Tenant);
-        return Ok(vec![ProratedShare {
+        let chargeable_days = period_end.signed_duration_since(charge_start).num_days() + 1;
+        return Ok(vec![(
 '''
 intent = "With proration disabled, a day with no occupant is billed to the tenant instead of the owner."
 suites = ["rust-unit", "rust-integration"]
