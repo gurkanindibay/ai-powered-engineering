@@ -573,16 +573,25 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
             child: Row(
               children: [
                 const SizedBox(width: 44),
-                Expanded(flex: 2, child: Text('DAİRE', style: headerStyle)),
+                Expanded(
+                  flex: 2,
+                  child: Text(AppStrings.unitColumnHeader, style: headerStyle),
+                ),
                 Expanded(
                   flex: 3,
                   child: Text(AppStrings.debtorColumnHeader, style: headerStyle),
                 ),
-                Expanded(flex: 2, child: Text('DURUM', style: headerStyle)),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    AppStrings.statusColumnHeader,
+                    style: headerStyle,
+                  ),
+                ),
                 SizedBox(
                   width: 100,
                   child: Text(
-                    'TUTAR',
+                    AppStrings.amountColumnHeader,
                     textAlign: TextAlign.right,
                     style: headerStyle,
                   ),
@@ -591,7 +600,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 Expanded(
                   flex: 3,
                   child: Text(
-                    'İŞLEMLER',
+                    AppStrings.actionsColumnHeader,
                     textAlign: TextAlign.right,
                     style: headerStyle,
                   ),

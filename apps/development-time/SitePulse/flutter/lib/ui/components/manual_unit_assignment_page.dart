@@ -438,236 +438,236 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                      // Header
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.accentCyan.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(Icons.verified_user_outlined, color: AppColors.accentCyan, size: 24),
+                    // Header
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.accentCyan.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          const SizedBox(width: 12),
+                          child: const Icon(Icons.verified_user_outlined, color: AppColors.accentCyan, size: 24),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Ödeme Eşleştirme Onayı',
+                                style: TextStyle(
+                                  color: AppColors.textPrimary(dialogCtx),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Ödemeyi daire ile eşleştirip onaylayın',
+                                style: TextStyle(
+                                  color: AppColors.textSecondary(dialogCtx),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Host / Unit Info Card
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface(dialogCtx),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.border(dialogCtx)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.apartment, color: AppColors.accentCyan, size: 16),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Daire: ${flat.flatDesc}',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Kat Maliki / Sakin: ${flat.residentLabel}',
+                            style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
+                          ),
+                          MatchedDebtPanel(
+                            quote: _quote,
+                            unitId: flat.id,
+                            paying: txn.amount,
+                            listedFallback: flat.amountDue,
+                            topPadding: 4,
+                            matchId: widget.item.matchId,
+                            payerRoles: payerRolesFuture,
+                            movedTo: movedTo,
+                            onMove: (role) =>
+                                setDialogState(() => movedTo = role),
+                            actionIdPrefix: 'manual_apply_other_',
+                            estimate: (owed) => Text(
+                              'Tahmini: ${describeReconciliationAllocation(widget.item, owed: owed)}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary(dialogCtx),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Payment Info Card
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.accentGreen.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.accentGreen.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Ödeme Eşleştirme Onayı',
-                                  style: TextStyle(
-                                    color: AppColors.textPrimary(dialogCtx),
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  'Eşleştirilecek Ödeme Tutarı',
+                                  style: TextStyle(fontSize: 12, color: AppColors.successText(context), fontWeight: FontWeight.w600),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Ödemeyi daire ile eşleştirip onaylayın',
-                                  style: TextStyle(
-                                    color: AppColors.textSecondary(dialogCtx),
-                                    fontSize: 12,
-                                  ),
+                                  formatTry(txn.amount),
+                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.successText(context)),
                                 ),
+                                if (txn.senderName != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Gönderen: ${txn.senderName ?? 'Bilinmiyor'}',
+                                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary(dialogCtx)),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
+                          const Icon(Icons.link, color: AppColors.accentGreen, size: 28),
                         ],
                       ),
-                      const SizedBox(height: 18),
+                    ),
+                    const SizedBox(height: 14),
 
-                      // Host / Unit Info Card
+                    // Remember Sender IBAN Option for Site Manager
+                    if (txn.senderIban != null && txn.senderIban!.isNotEmpty) ...[
                       Container(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                         decoration: BoxDecoration(
-                          color: AppColors.surface(dialogCtx),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.border(dialogCtx)),
+                          color: rememberIban
+                              ? AppColors.accentCyan.withValues(alpha: 0.08)
+                              : AppColors.surface(dialogCtx),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: rememberIban
+                                ? AppColors.accentCyan.withValues(alpha: 0.35)
+                                : AppColors.border(dialogCtx),
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.apartment, color: AppColors.accentCyan, size: 16),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Daire: ${flat.flatDesc}',
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Kat Maliki / Sakin: ${flat.residentLabel}',
-                              style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
-                            ),
-                            MatchedDebtPanel(
-                              quote: _quote,
-                              unitId: flat.id,
-                              paying: txn.amount,
-                              listedFallback: flat.amountDue,
-                              topPadding: 4,
-                              matchId: widget.item.matchId,
-                              payerRoles: payerRolesFuture,
-                              movedTo: movedTo,
-                              onMove: (role) =>
-                                  setDialogState(() => movedTo = role),
-                              actionIdPrefix: 'manual_apply_other_',
-                              estimate: (owed) => Text(
-                                'Tahmini: ${describeReconciliationAllocation(widget.item, owed: owed)}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary(dialogCtx),
-                                ),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: CheckboxListTile(
+                            value: rememberIban,
+                            activeColor: AppColors.accentCyan,
+                            onChanged: (val) {
+                              setDialogState(() {
+                                rememberIban = val ?? true;
+                              });
+                            },
+                            controlAffinity: ListTileControlAffinity.leading,
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: Text(
+                              'Bu Gönderici IBAN\'ını ${flat.flatDesc} ile Kalıcı Eşle',
+                              style: TextStyle(
+                                color: AppColors.textPrimary(dialogCtx),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Payment Info Card
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.accentGreen.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.accentGreen.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Eşleştirilecek Ödeme Tutarı',
-                                    style: TextStyle(fontSize: 12, color: AppColors.successText(context), fontWeight: FontWeight.w600),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    formatTry(txn.amount),
-                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.successText(context)),
-                                  ),
-                                  if (txn.senderName != null) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Gönderen: ${txn.senderName ?? 'Bilinmiyor'}',
-                                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary(dialogCtx)),
-                                    ),
-                                  ],
-                                ],
+                            subtitle: Text(
+                              'Gelecek ödemelerde bu hesaptan (${txn.senderIban}) yapılan transferler açıklama boş olsa dahi otomatik olarak ${flat.flatDesc} (${flat.residentLabel}) ile eşleştirilecektir.',
+                              style: TextStyle(
+                                color: AppColors.textSecondary(dialogCtx),
+                                fontSize: 12,
+                                height: 1.35,
                               ),
                             ),
-                            const Icon(Icons.link, color: AppColors.accentGreen, size: 28),
-                          ],
+                          ),
                         ),
                       ),
                       const SizedBox(height: 14),
+                    ],
 
-                      // Remember Sender IBAN Option for Site Manager
-                      if (txn.senderIban != null && txn.senderIban!.isNotEmpty) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: rememberIban
-                                ? AppColors.accentCyan.withValues(alpha: 0.08)
-                                : AppColors.surface(dialogCtx),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: rememberIban
-                                  ? AppColors.accentCyan.withValues(alpha: 0.35)
-                                  : AppColors.border(dialogCtx),
-                            ),
-                          ),
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: CheckboxListTile(
-                              value: rememberIban,
-                              activeColor: AppColors.accentCyan,
-                              onChanged: (val) {
-                                setDialogState(() {
-                                  rememberIban = val ?? true;
-                                });
-                              },
-                              controlAffinity: ListTileControlAffinity.leading,
-                              contentPadding: EdgeInsets.zero,
-                              dense: true,
-                              title: Text(
-                                'Bu Gönderici IBAN\'ını ${flat.flatDesc} ile Kalıcı Eşle',
-                                style: TextStyle(
-                                  color: AppColors.textPrimary(dialogCtx),
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              subtitle: Text(
-                                'Gelecek ödemelerde bu hesaptan (${txn.senderIban}) yapılan transferler açıklama boş olsa dahi otomatik olarak ${flat.flatDesc} (${flat.residentLabel}) ile eşleştirilecektir.',
-                                style: TextStyle(
-                                  color: AppColors.textSecondary(dialogCtx),
-                                  fontSize: 12,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-
-                      // Optional Message Request Section
-                      Material(
-                        type: MaterialType.transparency,
-                        child: CheckboxListTile(
-                          value: sendMessage,
-                          activeColor: AppColors.accentCyan,
-                          onChanged: (val) {
-                            setDialogState(() {
-                              sendMessage = val ?? false;
-                            });
-                          },
-                          controlAffinity: ListTileControlAffinity.leading,
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: Text(
-                            'Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)',
-                            style: TextStyle(
-                              color: AppColors.textPrimary(dialogCtx),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+                    // Optional Message Request Section
+                    Material(
+                      type: MaterialType.transparency,
+                      child: CheckboxListTile(
+                        value: sendMessage,
+                        activeColor: AppColors.accentCyan,
+                        onChanged: (val) {
+                          setDialogState(() {
+                            sendMessage = val ?? false;
+                          });
+                        },
+                        controlAffinity: ListTileControlAffinity.leading,
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(
+                          'Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)',
+                          style: TextStyle(
+                            color: AppColors.textPrimary(dialogCtx),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      if (sendMessage) ...[
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          textInputAction: TextInputAction.newline,
-                          controller: messageController,
-                          maxLines: 3,
-                          style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
-                          decoration: InputDecoration(
-                            labelText: 'Mesaj metni',
-                            floatingLabelBehavior: FloatingLabelBehavior.always,
-                            hintText: 'Sakine iletilecek mesaj metnini düzenleyebilirsiniz...',
-                            filled: true,
-                            fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: AppColors.border(dialogCtx)),
-                            ),
-                            contentPadding: const EdgeInsets.all(12),
+                    ),
+                    if (sendMessage) ...[
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        textInputAction: TextInputAction.newline,
+                        controller: messageController,
+                        maxLines: 3,
+                        style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
+                        decoration: InputDecoration(
+                          labelText: 'Mesaj metni',
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
+                          hintText: 'Sakine iletilecek mesaj metnini düzenleyebilirsiniz...',
+                          filled: true,
+                          fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: AppColors.border(dialogCtx)),
                           ),
+                          contentPadding: const EdgeInsets.all(12),
                         ),
-                      ],
-
-                      const SizedBox(height: 8),
+                      ),
                     ],
-                  ),
+
+                    const SizedBox(height: 8),
+                  ],
                 ),
+              ),
             );
           },
         );

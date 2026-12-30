@@ -155,7 +155,11 @@ class AppStrings {
   static const openReceivableAllPeriodsLabel =
       'Toplam Açık Alacak (Tüm Dönemler)';
   static const debtorUnitsLabel = 'Borçlu Daire';
+  static const unitColumnHeader = 'DAİRE';
   static const debtorColumnHeader = 'BORÇLU';
+  static const statusColumnHeader = 'DURUM';
+  static const amountColumnHeader = 'TUTAR';
+  static const actionsColumnHeader = 'İŞLEMLER';
   static String openReceivableIncludesOlderDebt(String formattedAmount) =>
       'Önceki dönemlerden $formattedAmount devreden borç dahil';
   static const tenantOccupied = 'Kiracılı';
