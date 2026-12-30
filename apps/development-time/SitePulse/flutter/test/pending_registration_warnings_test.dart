@@ -88,6 +88,18 @@ void main() {
     );
   });
 
+  // covers: SC-04-05-07
+  test('identifies an application from the recorded resident', () {
+    final request = _req(id: 'r-current');
+    final warnings = registrationQueueWarnings(
+      request: request,
+      allPending: [request],
+      flats: [_flat(residentName: 'Ali Yılmaz')],
+    );
+    expect(warnings.single.code, 'existing_resident');
+    expect(warnings.single.message, contains('e-posta'));
+  });
+
   // covers: SC-04-04-07
   test('an owner application for an owned flat is refused up front', () {
     final req = _req(id: 'r-7', unitNo: 3, isResident: false);

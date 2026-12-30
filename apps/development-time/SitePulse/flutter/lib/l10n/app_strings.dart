@@ -299,8 +299,7 @@ class AppStrings {
   static const auditorReviewIntervalSemiAnnual = '6 ayda bir';
   static const auditorReviewIntervalAnnual = 'Yılda bir';
   static const retry = 'Tekrar Dene';
-  static const reconciliationPreviewLoading =
-      'Borçlu ataması doğrulanıyor…';
+  static const reconciliationPreviewLoading = 'Borçlu ataması doğrulanıyor…';
   static const reconciliationPreviewFailedTitle =
       'Borçlu ataması doğrulanamadı';
   static const reconciliationPreviewFailedMessage =
@@ -388,7 +387,10 @@ class AppStrings {
   static const String registrationWarningMissingUnit =
       'Bu blok ve daire numarası sitede bulunamadı; onay öncesinde daire bilgisini kontrol edin.';
   static String registrationWarningOccupiedUnit(String residentName) =>
-      'Bu dairede zaten kayıtlı sakin var ($residentName). Onaylamak kaydı güncelleyebilir.';
+      'Bu dairede kayıtlı sakin var ($residentName). Farklı bir kiracı için önce Kiracı Değişikliği işlemini yapın.';
+
+  static String registrationWarningExistingResident(String residentName) =>
+      'Kayıtlı sakin $residentName ile başvuru adı eşleşiyor. Onay öncesinde kişinin ve e-posta adresinin doğruluğunu kontrol edin.';
 
   static String registrationWarningOwnerExists(String ownerName) =>
       'Bu dairenin kayıtlı maliki var${ownerName.isEmpty ? '' : ' ($ownerName)'}. '

@@ -102,7 +102,7 @@ class _QueueWithEligibility extends _Queue {
   }
 }
 
-HomeOwnerItem _flat(int unitNo, String landShare, {String? tenant}) =>
+HomeOwnerItem _flat(int unitNo, String landShare, {String? tenant, int? tenantPersonId, String? tenantEmail}) =>
     HomeOwnerItem(
       unitId: '$unitNo',
       siteId: '1',
@@ -117,6 +117,8 @@ HomeOwnerItem _flat(int unitNo, String landShare, {String? tenant}) =>
       isResident: tenant == null,
       occupancyStatus: tenant == null ? 'OWNER_OCCUPIED' : 'TENANT_OCCUPIED',
       tenantFullName: tenant,
+      tenantPersonId: tenantPersonId,
+      tenantEmail: tenantEmail,
       mustChangePassword: false,
       createdAt: DateTime(2026),
     );
@@ -439,4 +441,39 @@ void main() {
     );
     expect(confirm.onPressed, isNull);
   });
+
+  // covers: SC-04-05-07
+  testWidgets(
+    'the current tenant can receive a login without changing occupancy',
+    (tester) async {
+      final request = RegistrationRequestItem(
+        id: 'r3',
+        block: 'A Blok',
+        unitNo: 3,
+        floor: 1,
+        fullName: 'Deniz Ak',
+        email: 'deniz@example.com',
+        phone: '',
+        isResident: true,
+        duesAmount: Decimal.zero,
+        timeAgoStr: '',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TenantApprovalPage(
+            request: request,
+            unit: _flat(3, '1/1', tenant: 'Deniz Ak', tenantPersonId: 42),
+          ),
+        ),
+      );
+      expect(
+        find.textContaining('Mevcut kiracı kaydı korunur'),
+        findsOneWidget,
+      );
+      final confirm = tester.widget<ElevatedButton>(
+        find.byKey(const Key(TenantApprovalPage.confirmId)),
+      );
+      expect(confirm.onPressed, isNotNull);
+    },
+  );
 }

@@ -39,6 +39,8 @@ Registration approval coverage checks that a missing owner returns a typed confl
 
 Registration regression tests cover applications from person cards without logins, approval linking the existing card, refusal of mismatched names, and empty-household invite errors without token consumption. Flutter tests distinguish coded account conflicts from household and other conflicts.
 
+Registration coverage also checks that a recorded tenant without an email can receive a login without changing occupancy. Widget tests cover the matching tenant confirmation and queue guidance.
+
 Budget-based dues accrual tests, including the API system check, keep the budget and due date in the same year across calendar year boundaries.
 
 Public invitation tests cover expired site link cleanup on issuance, the INVALID_INVITATION error code, inline field errors and duplicate co-resident email conflicts (HTTP 409). Invitation URL checks cover web-base precedence, blank values, the local default, and Flutter hash routes for both invite types. The signed-out registration journey opens the generated site link directly.
