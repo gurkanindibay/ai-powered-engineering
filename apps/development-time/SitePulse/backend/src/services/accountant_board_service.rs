@@ -89,14 +89,22 @@ impl<'a> AccountantBoardService<'a> {
                 role: Role::Accountant,
                 unit_id: None,
             };
-            let (settlements, can_self_approve) = AdvanceExitSettlementService::new(self.state)
+            match AdvanceExitSettlementService::new(self.state)
                 .list_with_self_approval(&caller)
-                .await?;
-            row.pending_exit_settlements = Some(awaiting_decision_count(
-                &settlements,
-                &caller.actor(),
-                can_self_approve,
-            ));
+                .await
+            {
+                Ok((settlements, can_self_approve)) => {
+                    row.pending_exit_settlements = Some(awaiting_decision_count(
+                        &settlements,
+                        &caller.actor(),
+                        can_self_approve,
+                    ));
+                }
+                // One site's queue must not take the whole board down: the count stays unknown.
+                Err(error) => {
+                    tracing::warn!(site_id, %error, "Exit settlement queue could not be counted");
+                }
+            }
         }
         let (Some(period_id), Some((month, today))) = (row.period_id.clone(), open_month) else {
             return Ok(row);
@@ -191,8 +199,6 @@ fn add_figures(
     Ok(())
 }
 
-/// Everything of a row that needs no close evaluation, with the open month and
-/// the site's local date when there is a month to evaluate.
 /// Pending requests this actor may decide: their own count only when self-approval applies.
 pub fn awaiting_decision_count(
     settlements: &[AdvanceExitSettlement],
@@ -209,6 +215,8 @@ pub fn awaiting_decision_count(
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
+/// Everything of a row that needs no close evaluation, with the open month and
+/// the site's local date when there is a month to evaluate.
 fn site_row(
     inner: &AppStateInner,
     site_id: &str,
