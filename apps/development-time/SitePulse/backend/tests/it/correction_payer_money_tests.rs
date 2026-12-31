@@ -2,7 +2,7 @@
 //! never to whoever holds the role next (in-memory; the PostgreSQL round trip is in
 //! `db_occupancy_transitions_tests`).
 
-use chrono::{Days, Utc};
+use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sitepulse_backend::authorization::AuthzContext;
 use sitepulse_backend::models::*;
@@ -82,7 +82,7 @@ async fn push_due(
     amount: &str,
     paid: &str,
 ) {
-    let due_date = Utc::now().date_naive() + Days::new(20);
+    let due_date = NaiveDate::from_ymd_opt(2099, 1, 15).expect("fixture date");
     let status = if d(paid) == d(amount) {
         DebtStatus::Paid
     } else {

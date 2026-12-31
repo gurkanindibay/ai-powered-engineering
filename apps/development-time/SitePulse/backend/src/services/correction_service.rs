@@ -21,6 +21,7 @@ use crate::db::correction_repository::{
 use crate::finance_book::col;
 use crate::models::*;
 use crate::services::advance_offset_service::{settle_advances, OffsetScope};
+use crate::services::correction_held_advance::{offset_held_advance, HeldCredit};
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
@@ -464,45 +465,11 @@ impl CorrectionService {
         correction.status = REQUEST_APPROVED.to_string();
         let held = self.apply(&mut correction).await?;
         if let Some(held) = held {
-            self.offset_held_advance(&correction.site_id, &correction.unit_id, held)
-                .await;
+            offset_held_advance(&self.state, &correction.site_id, &correction.unit_id, held).await;
         }
         self.offset_advance(&correction.site_id, &correction.unit_id)
             .await;
         Ok(correction)
-    }
-
-    /// Settles a departed payer's own open liabilities from the money just held
-    /// for them. The correction stands even if this fails: the money stays held.
-    async fn offset_held_advance(&self, site_id: &str, unit_id: &str, held: HeldCredit) {
-        let has_open_due = self.state.inner.read().await.dues.iter().any(|due| {
-            crate::auth::same_id(&due.unit_id, unit_id)
-                && due.status.is_collectable()
-                && due.debtor_type == held.debtor_type
-                && due.liable_person_id == Some(held.person_id)
-        });
-        if !has_open_due {
-            return;
-        }
-        let role = held.debtor_type.as_str().to_string();
-        let request = crate::models::InterLedgerTransferRequest {
-            site_id: Some(site_id.to_string()),
-            unit_id: unit_id.to_string(),
-            amount: held.amount,
-            note: Some(
-                "Avans mahsubu (otomatik): ayrılan kişinin avansı kendi borcuna mahsup edildi"
-                    .to_string(),
-            ),
-            operator_user_id: None,
-            source_debtor: Some(role.clone()),
-            target_debtor: Some(role),
-        };
-        if let Err(error) = crate::services::PaymentTrackingService::new(self.state.clone())
-            .transfer_from_hold(request, held.person_id)
-            .await
-        {
-            tracing::warn!(site_id, unit_id, %error, "held advance offset after a correction failed");
-        }
     }
 
     /// Offsets the advance the correction created against the debtor's other
@@ -822,13 +789,6 @@ impl CorrectionService {
                 amount: plan.advance_credit,
             }))
     }
-}
-
-/// An advance credit held for a payer who has left the role.
-struct HeldCredit {
-    person_id: i64,
-    debtor_type: DebtorType,
-    amount: Decimal,
 }
 
 fn already_decided(id: i64) -> FinanceError {

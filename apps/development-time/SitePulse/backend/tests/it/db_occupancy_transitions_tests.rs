@@ -22,7 +22,7 @@ use sitepulse_backend::authorization::AuthzContext;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::advance_exit_settlement_service::AdvanceExitSettlementService;
 use sitepulse_backend::services::correction_service::CorrectionService;
-use sitepulse_backend::services::finance_common::Caller;
+use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::services::PaymentTrackingService;
 use sitepulse_backend::{app::build_router, auth, state::AppState};
 use tower::ServiceExt;
@@ -1529,10 +1529,12 @@ async fn when_a_paid_month_is_split_after_a_tenant_change_then_each_persons_mone
         amount: "609.00".parse().expect("amount"),
         note: None,
     };
-    assert!(settlements
-        .create(&first, &unit.to_string(), claim(incoming, "newcomer"))
-        .await
-        .is_err());
+    assert!(matches!(
+        settlements
+            .create(&first, &unit.to_string(), claim(incoming, "newcomer"))
+            .await,
+        Err(FinanceError::Conflict(_))
+    ));
     let refund = settlements
         .create(&first, &unit.to_string(), claim(departed, "departed"))
         .await
