@@ -38,3 +38,9 @@ Feature: Advance payment allocation, surplus balance and auto-offset
     Given a flat has an owner advance and an open debt
     When the advance is automatically offset
     Then the receipt note identifies the owner in Turkish
+
+  @SC-07-05-07 @layer:flutter @linked @core @role_manager
+  Scenario: The prefilled collection amount is readable
+    Given a flat has a collection amount of 1500.00
+    When the amount is prefilled
+    Then it is displayed as 1.500,00 and remains a valid amount

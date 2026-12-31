@@ -441,11 +441,12 @@ void main() {
         .onChanged(today.subtract(const Duration(days: 20)));
     await tester.pump();
     await settlePreview();
-    expect(find.text('1500,00'), findsOneWidget);
+    // covers: SC-07-05-07
+    expect(find.text('1.500,00'), findsOneWidget);
 
     await tester.tap(find.text('Tahsilatı Kaydet & Makbuz Üret'));
     await tester.pumpAndSettle();
-    expect(find.text('1500,00'), findsOneWidget);
+    expect(find.text('1.500,00'), findsOneWidget);
     expect(find.textContaining('seçili borcun tahsilat'), findsOneWidget);
   });
 }

@@ -20,5 +20,4 @@ class _FlatDebts {
 }
 
 /// How the collection form writes an amount into its input.
-String _amountInput(Decimal amount) =>
-    amount.toStringAsFixed(2).replaceAll('.', ',');
+String _amountInput(Decimal amount) => MoneyFormatter.formatPlain(amount);

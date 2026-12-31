@@ -491,7 +491,7 @@ void main() {
         final amountField = tester.widget<SpMoneyFormField>(
           find.byType(SpMoneyFormField),
         );
-        expect(amountField.controller?.text, '5000,00');
+        expect(amountField.controller?.text, '5.000,00');
 
         // Wait for preview debounce.
         await tester.pump(const Duration(milliseconds: 500));

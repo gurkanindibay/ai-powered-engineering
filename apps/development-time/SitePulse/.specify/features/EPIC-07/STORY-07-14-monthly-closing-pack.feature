@@ -126,3 +126,11 @@ Feature: Monthly closing pack
     When the accountant opens the month details
     Then a closing history action appears near the top
     And activating it scrolls to the closing history
+
+  # Pending: the unit regression is covered; end-to-end pack evidence is not automated.
+  @SC-07-14-17 @pending @edge @role_auditor
+  Scenario: Reconciliation explains only a nonzero difference
+    Given a closing pack with an account 120 balance and the flat open total
+    When the pack is rendered
+    Then a nonzero difference shows its arithmetic and explanation
+    And a zero difference is shown without an explanation of discrepancies

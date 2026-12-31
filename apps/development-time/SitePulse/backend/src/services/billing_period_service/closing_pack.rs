@@ -581,10 +581,18 @@ fn trial_balance_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
                 try_amount(snapshot.outstanding - receivable.balance),
             ),
         ]);
-        paragraphs.push(
+        if snapshot.outstanding != receivable.balance {
+            paragraphs.push(format!(
+                "Hesap: {} - ({}) = {}",
+                try_amount(snapshot.outstanding),
+                try_amount(receivable.balance),
+                try_amount(snapshot.outstanding - receivable.balance),
+            ));
+            paragraphs.push(
             "Mutabakat farkı: mizan yalnızca bu ay tarihli kayıtları gösterir. Tahakkuktan önce alınan ödemeler (avans), sonradan işlenen gecikme bedelleri ve başka aya tarihlenen kayıtlar farkı oluşturur."
                 .to_string(),
-        );
+            );
+        }
     }
     DocSection {
         heading: Some("Mizan".into()),
@@ -610,7 +618,7 @@ fn journal_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{DuesPeriodStatus, DuesPeriodSummary, TrialBalance};
+    use crate::models::{DuesPeriodStatus, DuesPeriodSummary, TrialBalance, TrialBalanceRowView};
 
     fn entry(reference: &str) -> JournalEntryView {
         JournalEntryView {
@@ -663,6 +671,42 @@ mod tests {
             accepted_warnings: Vec::new(),
             change_note: None,
         }
+    }
+
+    #[test]
+    // covers: SC-07-14-17
+    fn reconciliation_explanation_is_shown_only_for_a_difference() {
+        let mut snapshot = snapshot(&[]);
+        snapshot.trial_balance.rows.push(TrialBalanceRowView {
+            account_code: "120".into(),
+            account_name: "Receivables".into(),
+            debit: Decimal::from(100),
+            credit: Decimal::ZERO,
+            balance: Decimal::from(100),
+        });
+        snapshot.outstanding = Decimal::from(100);
+        let balanced = trial_balance_section(&snapshot);
+        assert!(balanced
+            .rows
+            .contains(&("Mutabakat farkı".into(), "₺0,00".into())));
+        assert!(balanced.paragraphs.is_empty());
+
+        snapshot.outstanding = Decimal::from(110);
+        let different = trial_balance_section(&snapshot);
+        assert!(different
+            .rows
+            .contains(&("Mutabakat farkı".into(), "₺10,00".into())));
+        assert_eq!(different.paragraphs.len(), 2);
+        assert_eq!(
+            different.paragraphs[0],
+            "Hesap: ₺110,00 - (₺100,00) = ₺10,00"
+        );
+        snapshot.trial_balance.rows[0].balance = Decimal::from(-100);
+        let credit_balance = trial_balance_section(&snapshot);
+        assert_eq!(
+            credit_balance.paragraphs[0],
+            "Hesap: ₺110,00 - (-₺100,00) = ₺210,00"
+        );
     }
 
     #[test]
