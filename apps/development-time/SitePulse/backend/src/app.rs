@@ -224,6 +224,7 @@ routes! {
     post "/api/v1/payments/record-manual/preview" => handlers::preview_manual_payment, Require(PaymentRecordManual);
     post "/api/v1/payments/inter-ledger-transfer" => handlers::inter_ledger_transfer, Require(LedgerManageAll);
     post "/api/v1/payments/reverse" => handlers::reverse_payment, Require(PaymentReverse);
+    post "/api/v1/payments/reassignments/preview" => handlers::preview_payment_reassignment, Require(PaymentReverse);
     post "/api/v1/payments/reassignments" => handlers::request_payment_reassignment, Require(PaymentReverse);
     post "/api/v1/payments/reassignments/{id}/decide" => handlers::decide_payment_reassignment, Require(PaymentReassignmentApprove);
     // The queue uses the non-sensitive permission to avoid step-up on a read.

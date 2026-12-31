@@ -774,6 +774,52 @@ pub async fn reverse_payment(
     Ok((StatusCode::CREATED, Json(reversal)))
 }
 
+fn reassignment_preview_error(
+    error: crate::services::PaymentError,
+) -> (StatusCode, Json<serde_json::Value>) {
+    use crate::services::PaymentError;
+    let code = match &error {
+        PaymentError::Invalid(_) => "INVALID_REASSIGNMENT",
+        PaymentError::NotFound(_) => "REASSIGNMENT_RESOURCE_NOT_FOUND",
+        PaymentError::Conflict(_) => "REASSIGNMENT_CONFLICT",
+        PaymentError::Forbidden(_) => "FORBIDDEN",
+        PaymentError::StepUp(_) => "STEP_UP_REQUIRED",
+        PaymentError::Unavailable(_) => "PAYMENT_STORAGE_UNAVAILABLE",
+    };
+    let (status, message) = payment_error_status(error);
+    (
+        status,
+        Json(serde_json::json!({"status": "ERROR", "code": code, "message": message})),
+    )
+}
+
+/// Estimate a reassignment without creating a request or changing the ledger.
+pub async fn preview_payment_reassignment(
+    State(state): State<AppState>,
+    ctx: crate::authorization::AuthzContext,
+    Json(mut payload): Json<crate::models::RequestPaymentReassignmentRequest>,
+) -> Result<Json<crate::models::PaymentReassignmentPreview>, (StatusCode, Json<serde_json::Value>)>
+{
+    crate::tenancy::TenantScope::from_claims(&ctx.claims)
+        .pin_opt(&mut payload.site_id)
+        .map_err(|denied| {
+            (
+                denied.status,
+                Json(serde_json::json!({
+                    "status": "ERROR", "code": "FORBIDDEN", "message": denied.message
+                })),
+            )
+        })?;
+    if payload.site_id.is_none() {
+        payload.site_id = Some(ctx.claims.site_id.clone());
+    }
+    crate::services::PaymentTrackingService::new(state)
+        .preview_payment_reassignment(payload, &ctx)
+        .await
+        .map(Json)
+        .map_err(reassignment_preview_error)
+}
+
 /// Requests a four-eyes payment reassignment (CR-5, PY-2).
 pub async fn request_payment_reassignment(
     State(state): State<AppState>,

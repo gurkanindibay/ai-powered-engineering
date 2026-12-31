@@ -933,3 +933,179 @@ async fn a_reassignment_whose_advance_was_already_used_is_refused_at_request() {
         .payment_reassignments
         .is_empty());
 }
+
+#[tokio::test]
+async fn reassignment_preview_is_scoped_read_only_and_matches_approval() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();
+    let state = setup_two_period_fixture(now).await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut older = inner
+            .dues
+            .iter()
+            .find(|d| d.id == "due-dec-b")
+            .unwrap()
+            .clone();
+        older.id = "due-nov-b".into();
+        older.period = "2026-11".into();
+        older.due_date = date("2026-11-15");
+        older.principal_amount = d("1000.00");
+        older.delay_penalty = d("100.00");
+        older.total_amount = d("1100.00");
+        older.penalty_accrued_through = Some(now.date_naive());
+        inner.dues.push(older);
+        let mut foreign = inner.units.iter().find(|u| u.id == UNIT_B).unwrap().clone();
+        foreign.id = "foreign-unit".into();
+        foreign.site_id = "site-2".into();
+        inner.units.push(foreign);
+        let mut foreign_due = inner
+            .dues
+            .iter()
+            .find(|d| d.id == "due-dec-b")
+            .unwrap()
+            .clone();
+        foreign_due.id = "foreign-due".into();
+        foreign_due.unit_id = "foreign-unit".into();
+        inner.dues.push(foreign_due);
+    }
+    let payments = PaymentTrackingService::new(state.clone());
+    let original = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.into()),
+            unit_id: UNIT_A.into(),
+            amount: d("1700.00"),
+            payer_name: "Owner A".into(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let request = RequestPaymentReassignmentRequest {
+        site_id: Some(SITE.into()),
+        receipt: original.receipt_number.clone(),
+        target_unit_id: UNIT_B.into(),
+        target_payer_role: DebtorType::Owner,
+        target_payer_name: None,
+        target_due_ids: vec!["due-dec-b".into()],
+        reason: "Wrong unit".into(),
+    };
+    let auth = manager_authz("usr-site-manager-1");
+    let mut unprivileged = auth.clone();
+    unprivileged
+        .permissions
+        .retain(|p| *p != Permission::PaymentReverse);
+    assert!(matches!(
+        payments
+            .preview_payment_reassignment(request.clone(), &unprivileged)
+            .await,
+        Err(PaymentError::Forbidden(_))
+    ));
+    let mut foreign_site = request.clone();
+    foreign_site.site_id = Some("site-2".into());
+    assert!(matches!(
+        payments
+            .preview_payment_reassignment(foreign_site, &auth)
+            .await,
+        Err(PaymentError::Forbidden(_))
+    ));
+    let mut foreign_payload = request.clone();
+    foreign_payload.site_id = Some("site-2".into());
+    let (status, axum::Json(body)) = sitepulse_backend::handlers::preview_payment_reassignment(
+        axum::extract::State(state.clone()),
+        auth.clone(),
+        axum::Json(foreign_payload),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "FORBIDDEN");
+    let mut foreign_target = request.clone();
+    foreign_target.target_unit_id = "foreign-unit".into();
+    assert!(matches!(
+        payments
+            .preview_payment_reassignment(foreign_target, &auth)
+            .await,
+        Err(PaymentError::NotFound(_))
+    ));
+    let mut foreign_due = request.clone();
+    foreign_due.target_due_ids = vec!["foreign-due".into()];
+    assert!(matches!(
+        payments
+            .preview_payment_reassignment(foreign_due, &auth)
+            .await,
+        Err(PaymentError::NotFound(_))
+    ));
+    let mut wrong_role = request.clone();
+    wrong_role.target_payer_role = DebtorType::Tenant;
+    assert!(matches!(
+        payments
+            .preview_payment_reassignment(wrong_role, &auth)
+            .await,
+        Err(PaymentError::Invalid(_))
+    ));
+    let (receipt_count, entry_count, due_state) = {
+        let inner = state.inner.read().await;
+        (
+            inner.payment_receipts.len(),
+            inner.payment_entries.len(),
+            serde_json::to_value(&inner.dues).unwrap(),
+        )
+    };
+    let preview = payments
+        .preview_payment_reassignment(request.clone(), &auth)
+        .await
+        .unwrap();
+    assert!(preview.may_change);
+    let dec = preview
+        .allocation
+        .items
+        .iter()
+        .find(|i| i.due_id == "due-dec-b")
+        .unwrap();
+    let nov = preview
+        .allocation
+        .items
+        .iter()
+        .find(|i| i.due_id == "due-nov-b")
+        .unwrap();
+    assert_eq!(dec.applied_principal, d("1500.00"));
+    assert_eq!(nov.applied_penalty, d("100.00"));
+    assert_eq!(nov.applied_principal, d("100.00"));
+    assert_eq!(preview.allocation.advance, Decimal::ZERO);
+    {
+        let inner = state.inner.read().await;
+        assert_eq!(inner.payment_receipts.len(), receipt_count);
+        assert_eq!(inner.payment_entries.len(), entry_count);
+        assert_eq!(serde_json::to_value(&inner.dues).unwrap(), due_state);
+        assert!(inner.finance.payment_reassignments.is_empty());
+    }
+    let pending = payments
+        .request_payment_reassignment(request.clone(), &auth)
+        .await
+        .unwrap();
+    payments
+        .decide_payment_reassignment(
+            SITE,
+            &pending.id,
+            DecidePaymentReassignmentRequest {
+                site_id: Some(SITE.into()),
+                approve: true,
+                decision_note: None,
+            },
+            &manager_authz("usr-site-manager-2"),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        payments.preview_payment_reassignment(request, &auth).await,
+        Err(PaymentError::Conflict(_))
+    ));
+    let inner = state.inner.read().await;
+    let dec_due = inner.dues.iter().find(|d| d.id == "due-dec-b").unwrap();
+    let nov_due = inner.dues.iter().find(|d| d.id == "due-nov-b").unwrap();
+    assert_eq!(dec_due.paid_principal, dec.applied_principal);
+    assert_eq!(nov_due.paid_principal, nov.applied_principal);
+    assert_eq!(nov_due.paid_penalty, nov.applied_penalty);
+}
