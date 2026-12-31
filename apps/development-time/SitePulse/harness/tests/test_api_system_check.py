@@ -3,8 +3,9 @@ import importlib.util
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
@@ -18,6 +19,29 @@ def _load(name: str):
 
 
 api_check = _load("api_system_check")
+
+
+class BillingPeriodLifecycleTests(unittest.TestCase):
+    def test_accrual_uses_a_due_date_within_the_seeded_period(self):
+        context = SimpleNamespace(
+            backend=SimpleNamespace(db_name="test", base="http://example.test"),
+            accrual_check_period_id="12", accrual_check_period_key="2026-11",
+            site_id="1", manager="manager", second_site_manager="second",
+            write_denied_user="resident",
+            psql=SimpleNamespace(run=Mock(side_effect=["CLOSED", "REOPENED"])),
+        )
+        responses = [
+            (200, '{"period_key":"2026-11"}'), (409, ''),
+            (201, '{"id":"1"}'), (403, ''), (200, '{"status":"APPROVED"}'),
+            (403, ''), (403, ''), (403, ''), (403, ''),
+        ]
+        with patch.object(api_check, "http", side_effect=responses) as http:
+            passed, _ = api_check.check_billing_period_lifecycle_http(context)
+        self.assertTrue(passed)
+        requests = [call.kwargs["body"] for call in http.call_args_list
+                    if call.args[1].endswith("/accrue-period")]
+        self.assertEqual([request["due_date"] for request in requests],
+                         ["2026-11-01", "2026-11-01"])
 
 
 class BackendTargetDirTests(unittest.TestCase):
