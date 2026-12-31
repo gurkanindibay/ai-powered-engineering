@@ -12,7 +12,8 @@ import '../datasources/payments_phase3_remote_datasource.dart';
 import '../datasources/sitepulse_api_client.dart';
 
 /// Concrete [PaymentsPhase3Repository] backed by [PaymentsPhase3RemoteDatasource].
-class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
+class ApiPaymentsPhase3Repository
+    implements PaymentsPhase3Repository, PaymentReassignmentPreviewRepository {
   final PaymentsPhase3RemoteDatasource _datasource;
 
   ApiPaymentsPhase3Repository({
@@ -240,6 +241,23 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   @override
   Future<void> decideVirman(int id, bool approve, {String? note}) =>
       _datasource.decideVirman(id, approve, note: note);
+
+  @override
+  Future<PaymentReassignmentPreview> previewPaymentReassignment({
+    required String siteId,
+    required String receipt,
+    required String targetUnitId,
+    required String targetPayerRole,
+    required String targetPayerName,
+    required String reason,
+  }) => _datasource.previewPaymentReassignment(
+    siteId: siteId,
+    receipt: receipt,
+    targetUnitId: targetUnitId,
+    targetPayerRole: targetPayerRole,
+    targetPayerName: targetPayerName,
+    reason: reason,
+  );
 
   @override
   Future<PaymentReassignment> requestPaymentReassignment({

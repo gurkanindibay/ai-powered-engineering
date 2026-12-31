@@ -183,6 +183,34 @@ async fn approval_rolls_back_all_ledger_writes_and_serializes_competing_decision
             .await,
         Err(sitepulse_backend::services::PaymentError::Forbidden(_))
     ));
+    let footprint = ledger_footprint(&db.owner).await;
+    let preview = service
+        .preview_payment_reassignment(request.clone(), &requester)
+        .await
+        .expect("preview reassignment");
+    assert!(preview.may_change);
+    assert_eq!(
+        preview
+            .allocation
+            .items
+            .iter()
+            .find(|item| item.due_id == target_due.to_string())
+            .expect("target preview")
+            .applied_principal,
+        Decimal::new(10000, 2)
+    );
+    assert_eq!(ledger_footprint(&db.owner).await, footprint);
+    assert!(service
+        .list_payment_reassignments(&site.to_string())
+        .await
+        .expect("queue")
+        .is_empty());
+    assert!(matches!(
+        service
+            .preview_payment_reassignment(request.clone(), &manager(other_site, "other"))
+            .await,
+        Err(sitepulse_backend::services::PaymentError::Forbidden(_))
+    ));
     let pending = service
         .request_payment_reassignment(request.clone(), &requester)
         .await

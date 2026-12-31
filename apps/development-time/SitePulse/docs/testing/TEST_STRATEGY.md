@@ -42,6 +42,10 @@ Reconciliation assignment tests cover a manager overriding an automatic flat mat
 
 Resident debt visibility tests cover the waiting, captured and refused card payment on the statement, joint debt named beside own totals, the flat an owner of several flats opens on, and the refusal of an unknown Google account.
 
+Money readability tests cover grouped prefilled collection amounts, the annual statement context, and reconciliation arithmetic for zero and nonzero differences.
+
+Reassignment preview tests cover permission and tenant isolation, a read-only estimate matching approval, exact per-period amounts, step-up verification, and clearing stale or failed previews. Mobile bank-import journeys expand the compact dues actions before opening import. PostgreSQL coverage exercises the preview without persisting a request and checks scoped numeric and receipt-number lookups; the nightly tenant contract checks same-site and foreign-site preview requests.
+
 Payment reassignment widget tests cover request validation, target selection, requester cancellation, review decisions and step-up handling for requests and decisions. Queue eligibility reads share the decision roster rules without taking the roster lock. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.
 
 Reassignment widget tests also cover defaulting to the source debtor role on a target with both parties, preserving or clearing an explicit role selection when the target changes, and blocking submission with an unknown source role until a debtor is selected.

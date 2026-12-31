@@ -316,3 +316,65 @@ async fn self_approval_checks_current_roster_and_step_up() {
     drop(owner);
     database.drop_db().await;
 }
+
+// covers: SC-07-27-08
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn receipt_lookup_scopes_numeric_and_number_identifiers_to_the_site() {
+    let database = crate::test_db::create("receipt_lookup_scope").await;
+    let client = database.owner.get().await.expect("fixture connection");
+    let unit = client
+        .query_one(
+            "SELECT id, site_id FROM units WHERE site_id IS NOT NULL ORDER BY id LIMIT 1",
+            &[],
+        )
+        .await
+        .expect("seeded unit");
+    let unit_id: i64 = unit.get("id");
+    let site: i64 = unit.get("site_id");
+    let other_site: i64 = client.query_one(
+        "INSERT INTO sites (name, slug) VALUES ('Other site', 'receipt-lookup-other') RETURNING id",
+        &[],
+    ).await.expect("other site").get(0);
+    let receipt: i64 = client
+        .query_one(
+            "INSERT INTO payment_receipts
+         (site_id, unit_id, receipt_number, sequence_number, payer_name, payer_role,
+          total_amount, payment_channel, allocated_principal, verification_hash)
+         VALUES ($1, $2, 'TAH-LOOKUP-SCOPE', 999999999, 'Test Payer', 'OWNER',
+                 100, 'MANUAL_CASH', 100, 'test') RETURNING id",
+            &[&site, &unit_id],
+        )
+        .await
+        .expect("seed receipt")
+        .get(0);
+    drop(client);
+
+    for identifier in [receipt.to_string(), "TAH-LOOKUP-SCOPE".to_string()] {
+        let own = db::find_payment_receipt(&database.pool, site, &identifier)
+            .await
+            .expect("own receipt lookup")
+            .expect("own receipt");
+        assert_eq!(own.id, receipt);
+        assert!(
+            db::find_payment_receipt(&database.pool, other_site, &identifier)
+                .await
+                .expect("foreign receipt lookup")
+                .is_none()
+        );
+        // The explicit platform sentinel retains its existing cross-site semantics.
+        let platform = db::find_payment_receipt(&database.pool, 0, &identifier)
+            .await
+            .expect("platform receipt lookup")
+            .expect("platform receipt");
+        assert_eq!(platform.id, receipt);
+    }
+    for site_id in [site, other_site, 0] {
+        assert!(
+            db::find_payment_receipt(&database.pool, site_id, "-999999999")
+                .await
+                .expect("missing receipt lookup")
+                .is_none()
+        );
+    }
+}

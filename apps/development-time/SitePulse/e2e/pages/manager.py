@@ -254,8 +254,17 @@ class DuesManagement:
         return period, text
 
     # -- bank statement import (STORY-07-02) -------------------------------
+    def open_bank_import(self) -> "DuesManagement":
+        """Open the bank import action, expanding the compact menu if present."""
+        action = by_id(self.page, "btn_open_bank_import")
+        compact_menu = by_id(self.page, "dues_compact_actions")
+        if not action.count() and compact_menu.count():
+            compact_menu.click()
+        action.click()
+        return self
+
     def upload_statement(self, path: Path) -> "ImportSummary":
-        by_id(self.page, "btn_open_bank_import").click()
+        self.open_bank_import()
         with self.page.expect_file_chooser() as chooser:
             by_id(self.page, "btn_import_pick_file").click()
         chooser.value.set_files(str(path))

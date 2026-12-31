@@ -57,7 +57,7 @@ void main() {
       )));
       await tester.tap(find.text('Collect'));
       await tester.pumpAndSettle();
-      expect(find.text('3797,50'), findsWidgets);
+      expect(find.text('3.797,50'), findsWidgets);
       expect(find.text('Former Owner'), findsWidgets);
       expect(flat.hasOpenDebt, isTrue);
       expect(flat.debtorLabel, 'Former Owner');

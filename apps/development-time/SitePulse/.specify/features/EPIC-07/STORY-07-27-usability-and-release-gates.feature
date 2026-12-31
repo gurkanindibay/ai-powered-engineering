@@ -62,3 +62,17 @@ Feature: Usability release gates
     Given a phone 320 px wide
     Then the bottom navigation shows short labels and the header names the site
     And a bar with three actions stacks them
+
+  @SC-07-27-08 @layer:backend @linked @core @role_manager
+  Scenario: Reassignment preview is scoped and leaves the ledger unchanged
+    Given an eligible receipt and target debtor with open liabilities
+    When an authorized manager previews its reassignment
+    Then the estimate uses the approval allocation and does not change the ledger
+    And foreign-site resources and unauthorized callers are refused
+
+  @SC-07-27-09 @layer:flutter @linked @core @role_manager
+  Scenario: A reassignment preview identifies its provisional period allocations
+    Given the manager entered a valid reassignment request
+    When they preview the allocation
+    Then the periods, principal, late fee and advance are displayed with exact money amounts
+    And the estimate is identified as subject to change before approval

@@ -89,8 +89,57 @@ class _Statements extends Fake implements AccrualCorrectionRepository {
   }
 }
 
-class _Payments extends Fake implements PaymentsPhase3Repository {
+PaymentReassignmentPreview _preview() => PaymentReassignmentPreview.fromJson({
+  'items': [
+    {
+      'due_id': 'due-1',
+      'period': '2026-09',
+      'expense_type': 'OPERATIONAL_DUES',
+      'debtor_type': 'OWNER',
+      'applied_principal': '100.01',
+      'applied_penalty': '0.09',
+      'remaining': '25.45',
+    },
+    {
+      'due_id': 'due-2',
+      'period': '2026-10',
+      'expense_type': 'CAPITAL_DUES',
+      'debtor_type': 'OWNER',
+      'applied_principal': '0.00',
+      'applied_penalty': '0.00',
+      'remaining': '12.00',
+    },
+  ],
+  'advance': '23.35',
+  'excess': '0.00',
+  'may_change': true,
+});
+
+class _Payments extends Fake
+    implements PaymentsPhase3Repository, PaymentReassignmentPreviewRepository {
   int requests = 0;
+  int previews = 0;
+  Future<PaymentReassignmentPreview> Function()? previewResult;
+
+  @override
+  Future<PaymentReassignmentPreview> previewPaymentReassignment({
+    required String siteId,
+    required String receipt,
+    required String targetUnitId,
+    required String targetPayerRole,
+    required String targetPayerName,
+    required String reason,
+  }) async {
+    expect(siteId, 'site-1');
+    expect(receipt, 'TAH-1');
+    expect(targetUnitId, '2');
+    expect(targetPayerRole, 'OWNER');
+    expect(targetPayerName, 'Owner 2');
+    expect(reason, 'Wrong flat');
+    previews++;
+    return previewResult != null ? await previewResult!() : _preview();
+  }
+
   int decisionCount = 0;
   bool stepUp = false;
   bool stepUpOnce = false;
@@ -218,6 +267,240 @@ void main() {
       'decision_note': 'Mismatch',
     });
   });
+
+  test(
+    'preview API sends the proposed request and preserves decimal amounts',
+    () async {
+      late http.Request call;
+      final repo = ApiPaymentsPhase3Repository(
+        client: SitePulseApiClient(
+          transport: MockClient((request) async {
+            call = request;
+            return http.Response(
+              jsonEncode({
+                'items': [
+                  {
+                    'due_id': 'due-1',
+                    'period': '2026-09',
+                    'expense_type': 'OPERATIONAL_DUES',
+                    'debtor_type': 'OWNER',
+                    'applied_principal': '1234567890123.01',
+                    'applied_penalty': '0.09',
+                    'remaining': '25.45',
+                  },
+                ],
+                'advance': '0.01',
+                'excess': '0.00',
+                'may_change': true,
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        ),
+      );
+      final result = await repo.previewPaymentReassignment(
+        siteId: 'site-1',
+        receipt: 'TAH-1',
+        targetUnitId: '2',
+        targetPayerRole: 'OWNER',
+        targetPayerName: 'Owner 2',
+        reason: 'Wrong flat',
+      );
+      expect(call.method, 'POST');
+      expect(call.url.path, '/api/v1/payments/reassignments/preview');
+      expect(jsonDecode(call.body), {
+        'site_id': 'site-1',
+        'receipt': 'TAH-1',
+        'target_unit_id': '2',
+        'target_payer_role': 'OWNER',
+        'target_payer_name': 'Owner 2',
+        'target_due_ids': <String>[],
+        'reason': 'Wrong flat',
+      });
+      expect(result.items.single.applied, Decimal.parse('1234567890123.10'));
+      expect(result.advance, Decimal.parse('0.01'));
+      expect(result.mayChange, isTrue);
+    },
+  );
+
+  // covers: SC-07-27-09
+  testWidgets(
+    'preview requires valid input and shows indicative allocation precisely',
+    (tester) async {
+      final repo = _Payments();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PaymentReassignmentRequestPage(
+            receipt: PaymentReceiptDto.fromJson({
+              'site_id': 'site-1',
+              'unit_id': '1',
+              'receipt_number': 'TAH-1',
+              'payer_role': 'OWNER',
+              'total_amount': '123.45',
+            }),
+            repository: repo,
+            residents: _Residents(),
+            statements: _Statements(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.byKey(const Key('reassignment_preview_load'));
+      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+      await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(repo.previews, 1);
+      expect(find.text('Tahmini dağılım'), findsOneWidget);
+      expect(
+        find.textContaining('Dağılım onaydan önce değişebilir'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Ana para:'), findsOneWidget);
+      expect(find.textContaining('100,01'), findsOneWidget);
+      expect(find.textContaining('0,09'), findsOneWidget);
+      expect(find.textContaining('25,45'), findsOneWidget);
+      expect(find.textContaining('23,35'), findsOneWidget);
+      expect(find.textContaining('Ekim 2026'), findsNothing);
+      final target = find.byKey(const Key('reassignment_target_unit'));
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reassignment_unit_3')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tahmini dağılım'), findsNothing);
+    },
+  );
+
+  testWidgets('preview retries only after successful step-up', (tester) async {
+    final repo = _Payments();
+    var verified = 0;
+    repo.previewResult = () async {
+      if (repo.previews == 1) {
+        throw ApiException(statusCode: 403, code: 'STEP_UP_REQUIRED', message: 'Verification required');
+      }
+      return _preview();
+    };
+    await tester.pumpWidget(MaterialApp(home: PaymentReassignmentRequestPage(
+      receipt: PaymentReceiptDto.fromJson({
+        'site_id': 'site-1', 'unit_id': '1', 'receipt_number': 'TAH-1',
+        'payer_role': 'OWNER', 'total_amount': '123.45',
+      }),
+      repository: repo, residents: _Residents(), statements: _Statements(),
+      verifyStepUp: (_) async { verified++; return true; },
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('reassignment_preview_load'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(verified, 1);
+    expect(repo.previews, 2);
+    expect(find.text('Tahmini dağılım'), findsOneWidget);
+  });
+
+  testWidgets('preview does not retry if input changes during step-up', (tester) async {
+    final repo = _Payments();
+    final verification = Completer<bool>();
+    repo.previewResult = () async => throw const ApiException(
+      statusCode: 403, code: 'STEP_UP_REQUIRED', message: 'Verification required',
+    );
+    await tester.pumpWidget(MaterialApp(home: PaymentReassignmentRequestPage(
+      receipt: PaymentReceiptDto.fromJson({
+        'site_id': 'site-1', 'unit_id': '1', 'receipt_number': 'TAH-1',
+        'payer_role': 'OWNER', 'total_amount': '123.45',
+      }),
+      repository: repo, residents: _Residents(), statements: _Statements(),
+      verifyStepUp: (_) => verification.future,
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('reassignment_preview_load'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.enterText(find.byType(TextFormField).last, 'Changed reason');
+    verification.complete(true);
+    await tester.pumpAndSettle();
+    expect(repo.previews, 1);
+    expect(find.text('Tahmini dağılım'), findsNothing);
+  });
+
+  testWidgets(
+    'changing input discards in-flight previews and errors can be retried',
+    (tester) async {
+      final pending = Completer<PaymentReassignmentPreview>();
+      final repo = _Payments()..previewResult = () => pending.future;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PaymentReassignmentRequestPage(
+            receipt: PaymentReceiptDto.fromJson({
+              'site_id': 'site-1',
+              'unit_id': '1',
+              'receipt_number': 'TAH-1',
+              'payer_role': 'OWNER',
+              'total_amount': '123.45',
+            }),
+            repository: repo,
+            residents: _Residents(),
+            statements: _Statements(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+      await tester.pumpAndSettle();
+      final button = find.byKey(const Key('reassignment_preview_load'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).last, 'New reason');
+      await tester.pump();
+      pending.complete(_preview());
+      await tester.pumpAndSettle();
+      expect(find.text('Tahmini dağılım'), findsNothing);
+      await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+      repo.previewResult = () async => throw Exception('Unavailable');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Önizleme alınamadı'), findsOneWidget);
+      repo.previewResult = null;
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Önizleme alınamadı'), findsNothing);
+      expect(find.text('Tahmini dağılım'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).last, 'Changed');
+      await tester.pumpAndSettle();
+      expect(find.text('Tahmini dağılım'), findsNothing);
+    },
+  );
 
   for (final role in ['OWNER', 'TENANT']) {
     testWidgets('defaults to the source $role when both target parties exist', (

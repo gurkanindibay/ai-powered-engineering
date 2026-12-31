@@ -80,6 +80,7 @@ void main() {
       expect(find.text('+₺496,25'), findsOneWidget);
       expect(find.text('Toplam Açık Alacak (Anapara + Zam)'), findsOneWidget);
       expect(find.text('₺11.746,25'), findsNWidgets(2));
+      expect(find.text('Gecikme zammı dahil: ₺496,25'), findsOneWidget);
 
       // Aging boxes size to their content on desktop width (single row, compact height)
       final bucketTitles = [

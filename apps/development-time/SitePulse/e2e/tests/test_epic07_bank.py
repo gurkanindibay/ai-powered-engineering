@@ -188,7 +188,7 @@ def test_wrong_statement_format_is_rejected_and_excel_accepted(login_as, page, t
     ManagerCockpit(page).wait()
     dues = DuesManagement(page).open()
 
-    by_id(page, "btn_open_bank_import").click()
+    DuesManagement(page).open_bank_import()
     with page.expect_file_chooser() as chooser:
         by_id(page, "btn_import_pick_file").click()
     chooser.value.set_files(str(mt940))
@@ -210,7 +210,7 @@ def test_excel_bank_samples_download_as_parser_compatible_workbooks(login_as, pa
     login_as("manager")
     ManagerCockpit(page).wait()
     DuesManagement(page).open()
-    by_id(page, "btn_open_bank_import").click()
+    DuesManagement(page).open_bank_import()
 
     payments_before = stack.sql("SELECT count(*) FROM payment_entries;")
     paid_before = stack.sql("SELECT coalesce(sum(paid_amount), 0) FROM dues_liabilities;")
@@ -257,7 +257,7 @@ def test_non_excel_banks_have_no_excel_sample_download(login_as, page):
     login_as("manager")
     ManagerCockpit(page).wait()
     DuesManagement(page).open()
-    by_id(page, "btn_open_bank_import").click()
+    DuesManagement(page).open_bank_import()
 
     for bank_code in (
         "is_bankasi", "ziraat_bankasi", "garanti_bbva", "akbank",

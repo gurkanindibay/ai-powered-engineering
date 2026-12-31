@@ -654,7 +654,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
                   ),
                   if (bracket.accruedDelayPenalty > Decimal.zero)
                     Text(
-                      '+${formatTry(bracket.accruedDelayPenalty)} Gecikme zammı dahil',
+                      'Gecikme zammı dahil: ${formatTry(bracket.accruedDelayPenalty)}',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.dangerText(context),

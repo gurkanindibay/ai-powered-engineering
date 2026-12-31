@@ -21,6 +21,7 @@ import '../components/sp_dialog_pages.dart';
 import '../components/step_up_prompt.dart';
 import '../design_system/sp_feedback.dart';
 import '../components/audit_labels.dart';
+import '../components/tr_formats.dart';
 
 /// Request a full receipt reassignment. The ledger changes only on approval.
 class PaymentReassignmentRequestPage extends StatefulWidget {
@@ -69,6 +70,16 @@ class _PaymentReassignmentRequestPageState
   bool _debtLoading = false;
   bool _busy = false;
   String? _error;
+  PaymentReassignmentPreview? _preview;
+  String? _previewError;
+  bool _previewLoading = false;
+  int _previewVersion = 0;
+
+  bool get _validInput =>
+      _target != null &&
+      _role != null &&
+      _name.text.trim().isNotEmpty &&
+      _reason.text.trim().length >= 3;
 
   PaymentsPhase3Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase3();
@@ -82,6 +93,8 @@ class _PaymentReassignmentRequestPageState
   void initState() {
     super.initState();
     _units = _loadUnits();
+    _name.addListener(_inputChanged);
+    _reason.addListener(_inputChanged);
   }
 
   @override
@@ -89,6 +102,73 @@ class _PaymentReassignmentRequestPageState
     _name.dispose();
     _reason.dispose();
     super.dispose();
+  }
+
+  void _inputChanged() {
+    if (!mounted) return;
+    setState(_invalidatePreview);
+  }
+
+  void _invalidatePreview() {
+    _previewVersion++;
+    _preview = null;
+    _previewError = null;
+    _previewLoading = false;
+  }
+
+  Future<void> _loadPreview() async {
+    if (!_validInput || _debtLoading || _busy || _previewLoading) return;
+    final version = ++_previewVersion;
+    setState(() {
+      _preview = null;
+      _previewError = null;
+      _previewLoading = true;
+    });
+    try {
+      final repository = _repo;
+      if (repository is! PaymentReassignmentPreviewRepository) {
+        throw StateError('Reassignment preview is unavailable');
+      }
+      final targetUnitId = _target!.unitId;
+      final targetRole = _role!;
+      final payerName = _name.text.trim();
+      final reason = _reason.text.trim();
+      Future<PaymentReassignmentPreview> request() =>
+          (repository as PaymentReassignmentPreviewRepository)
+              .previewPaymentReassignment(
+                siteId: widget.receipt.siteId,
+                receipt: widget.receipt.receiptNumber,
+                targetUnitId: targetUnitId,
+                targetPayerRole: targetRole,
+                targetPayerName: payerName,
+                reason: reason,
+              );
+      PaymentReassignmentPreview preview;
+      try {
+        preview = await request();
+      } on ApiException catch (error) {
+        if (error.code != 'STEP_UP_REQUIRED' || !mounted || version != _previewVersion) {
+          rethrow;
+        }
+        final verified = widget.verifyStepUp != null
+            ? await widget.verifyStepUp!(context)
+            : await showStepUpPrompt(
+                context,
+                reason: 'Bu ödeme aktarımı için şifrenizi doğrulayın.',
+              );
+        if (!verified || !mounted || version != _previewVersion) return;
+        preview = await request();
+      }
+      if (!mounted || version != _previewVersion) return;
+      setState(() => _preview = preview);
+    } catch (error) {
+      if (!mounted || version != _previewVersion) return;
+      setState(() => _previewError = AppStrings.userErrorMessage(error));
+    } finally {
+      if (mounted && version == _previewVersion) {
+        setState(() => _previewLoading = false);
+      }
+    }
   }
 
   void _setName() {
@@ -158,6 +238,7 @@ class _PaymentReassignmentRequestPageState
     if (!mounted || selected == null) return;
     final pick = ++_targetPick;
     setState(() {
+      _invalidatePreview();
       _openDebt = null;
       _debtLoading = true;
       _target = selected;
@@ -308,6 +389,7 @@ class _PaymentReassignmentRequestPageState
                         );
                         if (!mounted || role == null) return;
                         setState(() {
+                          _invalidatePreview();
                           _role = role;
                           _roleChosen = true;
                           _setName();
@@ -343,6 +425,26 @@ class _PaymentReassignmentRequestPageState
               maxLines: 3,
               decoration: const InputDecoration(labelText: 'Aktarım gerekçesi'),
             ),
+            const SizedBox(height: 12),
+            testId(
+              'reassignment_preview_load',
+              OutlinedButton.icon(
+                key: const Key('reassignment_preview_load'),
+                onPressed:
+                    !_validInput || _busy || _debtLoading || _previewLoading
+                    ? null
+                    : _loadPreview,
+                icon: const Icon(Icons.visibility_outlined),
+                label: const Text('Dağılımı önizle'),
+              ),
+            ),
+            if (_previewLoading) const LinearProgressIndicator(),
+            if (_previewError != null)
+              Text(
+                'Önizleme alınamadı: $_previewError',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (_preview != null) _ReassignmentPreviewView(preview: _preview!),
             if (_error != null)
               Text(
                 _error!,
@@ -353,6 +455,53 @@ class _PaymentReassignmentRequestPageState
       },
     ),
   );
+}
+
+/// The server calculates this allocation without posting a ledger entry.
+class _ReassignmentPreviewView extends StatelessWidget {
+  final PaymentReassignmentPreview preview;
+
+  const _ReassignmentPreviewView({required this.preview});
+
+  @override
+  Widget build(BuildContext context) {
+    final applied = preview.items.where((item) => item.applied > Decimal.zero);
+    return testId(
+      'reassignment_preview_result',
+      Column(
+        key: const Key('reassignment_preview_result'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 12),
+          Text(
+            'Tahmini dağılım',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const Text(
+            'Bu önizleme bilgilendirme amaçlıdır. Dağılım onaydan önce değişebilir.',
+          ),
+          if (applied.isEmpty) const Text('Borçlara uygulanacak tutar yok.'),
+          for (final item in applied)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                '${trMonthLabel(item.period)} · ${expenseTypeLabel(item.expenseType)}',
+              ),
+              subtitle: Text(
+                '${debtorLabel(item.debtorType)}\n'
+                'Ana para: ${formatTry(item.appliedPrincipal)} · '
+                'Gecikme: ${formatTry(item.appliedPenalty)}\n'
+                'Kalan: ${formatTry(item.remaining)}',
+              ),
+              trailing: Text(formatTry(item.applied)),
+            ),
+          Text('Avans: ${formatTry(preview.advance)}'),
+          if (preview.excess > Decimal.zero)
+            Text('Fazla tutar: ${formatTry(preview.excess)}'),
+        ],
+      ),
+    );
+  }
 }
 
 /// Site managers review pending reassignment requests here.

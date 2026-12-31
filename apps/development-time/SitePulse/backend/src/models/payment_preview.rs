@@ -43,6 +43,14 @@ pub struct ManualPaymentPreview {
     pub excess: Decimal,
 }
 
+/// Read-only estimate of the replacement payment. Allocation may change before approval.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PaymentReassignmentPreview {
+    #[serde(flatten)]
+    pub allocation: ManualPaymentPreview,
+    pub may_change: bool,
+}
+
 impl PaymentReceipt {
     /// The role the payer actually has on the unit. `payer_role` names the
     /// debtor whose liabilities were settled; when the receipt was paid on behalf

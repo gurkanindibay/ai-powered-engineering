@@ -87,6 +87,11 @@ class _ResidentYearStatementsState extends State<ResidentYearStatements> {
                 fontWeight: FontWeight.w700,
               ),
             ),
+            Text(
+              'Yıl sonu bakiyesi, o yılın kapanışındaki tutardır. '
+              'Aşağıdaki güncel borç, sonraki tahakkuk ve ödemelerle değişebilir.',
+              style: TextStyle(color: AppColors.textSecondary(context)),
+            ),
             for (final statement in statements) ...[
               const SizedBox(height: 8),
               _card(context, statement),

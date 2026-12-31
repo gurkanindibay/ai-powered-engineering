@@ -172,7 +172,7 @@ void main() {
       tester,
       _controller(tester, previews, owedOnEarlierDate: '1500.00'),
     );
-    expect(_amount(tester), '1522,50');
+    expect(_amount(tester), '1.522,50');
 
     tester
         .widget<SpEffectiveDateField>(find.byType(SpEffectiveDateField))
@@ -180,7 +180,7 @@ void main() {
     await _preview(tester);
     await _preview(tester); // the lowered amount previews again
 
-    expect(_amount(tester), '1500,00');
+    expect(_amount(tester), '1.500,00');
     expect(find.textContaining('genel tahsilat kullanın'), findsNothing);
   });
 

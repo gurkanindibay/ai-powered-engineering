@@ -2210,7 +2210,7 @@ def test_accountant_access_and_grants_follow_tenant_scope(api, two_sites):
         status, _ = get_response(api, path, first.token, method=method, body=body)
         assert status in (403, 404), f"{method} {path} unexpectedly returned {status}"
 
-def test_payment_reassignment_is_site_scoped(api, stack, two_sites):
+def test_payment_reassignment_is_site_scoped(api, stack, two_sites, actors):
     """Reassignment request, list, decision and the in-place edit check stay in one site."""
     first, second, ids = two_sites
     # Four-eyes: the decision comes from a second manager of the same site.
@@ -2240,6 +2240,18 @@ def test_payment_reassignment_is_site_scoped(api, stack, two_sites):
         "target_unit_id": target,
         "reason": "Nightly tenant-scope reassignment",
     }
+    api.call("POST", "/api/v1/auth/step-up", first.token, body={"password": actors["manager"]["password"]})
+    preview_path = "/api/v1/payments/reassignments/preview"
+    foreign_preview, _ = get_response(
+        api, preview_path, first.token, method="POST", body=body,
+    )
+    assert foreign_preview in {403, 404}
+    owner_preview, preview_body = get_response(
+        api, preview_path, second.token, method="POST", body=body,
+    )
+    assert owner_preview == 200, f"Same-site preview returned {owner_preview}: {preview_body[:300]}"
+    assert json.loads(preview_body)["may_change"] is True
+
     foreign_named_status, _ = get_response(
         api, "/api/v1/payments/reassignments", first.token,
         method="POST", body={**body, "site_id": ids["site"]},

@@ -48,6 +48,7 @@ void main() {
     ]);
 
     expect(find.text('Yıllık ekstre'), findsOneWidget);
+    expect(find.textContaining('Aşağıdaki güncel borç'), findsOneWidget);
     expect(find.text('2027 · Kat maliki · Kesinleşti'), findsOneWidget);
     expect(find.textContaining('462,50'), findsOneWidget);
     expect(find.text('Avans bakiyesi'), findsNothing);

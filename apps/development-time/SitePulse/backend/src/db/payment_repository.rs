@@ -717,7 +717,7 @@ pub async fn find_payment_receipt(
     let row = client
         .query_opt(
             &format!(
-                "SELECT {} FROM payment_receipts WHERE ($1 = 0 OR site_id = $1) AND (receipt_number = $2 OR id = $3) \
+                "SELECT {} FROM payment_receipts WHERE ($1::bigint = 0 OR site_id = $1) AND (receipt_number = $2 OR id = $3) \
                  ORDER BY (receipt_number = $2) DESC LIMIT 1",
                 RECEIPT_COLUMNS
             ),
