@@ -4,9 +4,8 @@
 @Tags(['ui'])
 library;
 
-import 'dart:ui' show SemanticsFlag;
-
 import 'dart:convert';
+import 'dart:ui' show SemanticsFlag;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
