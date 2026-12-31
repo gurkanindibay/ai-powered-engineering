@@ -127,3 +127,17 @@ Feature: Collections workspace for late payers
     Given the manager has the debt aging tab open
     When a page that covered it closes
     Then the flat figures and the collections workspace are requested again
+
+  @SC-11-15-18 @layer:flutter @linked @core @role_manager
+  Scenario: An existing debtor case opens the selected legal file
+    Given a debtor row has an existing collection case
+    When the manager opens case management on that row
+    Then the selected case identifier is passed to the case view
+    And the case view shows the selected file before other collections tools
+
+  @SC-11-15-19 @layer:flutter @linked @role_manager
+  Scenario: The first dues action is visible on a phone
+    Given the manager opens the dues screen on a phone
+    When the unit list is available
+    Then the first unit's collection action is visible without scrolling
+    And the manager can expand the other dues operations

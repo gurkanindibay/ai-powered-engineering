@@ -148,6 +148,12 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         ? unit.siteName
         : '${unit.siteName} • ${unit.displayLabel}';
     final primary = <Widget>[
+      _buildStatementEntryCard(
+        context,
+        unit.id,
+        statementSubtitle,
+      ),
+      const SizedBox(height: 16),
       if (isHistorical) ...[
         SpGuidanceCard(
           icon: Icons.history,
@@ -207,12 +213,6 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         testId('resident_dashboard_ready', const SizedBox(width: 1, height: 1)),
     ];
     final secondary = <Widget>[
-      _buildStatementEntryCard(
-        context,
-        unit.id,
-        statementSubtitle,
-      ),
-      const SizedBox(height: 16),
       AccountActivitySection(controller: controller),
       if (!isHistorical) ...[
         const SizedBox(height: 16),

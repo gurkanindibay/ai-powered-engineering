@@ -75,6 +75,52 @@ void main() {
       controller.switchSessionRole(UserRole.siteManager);
     });
 
+    // covers: SC-11-15-19
+    testWidgets('phone shows the first dues action without scrolling', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(title: const Text('Yönetici')),
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: DuesManagementView(controller: controller),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final first = [...controller.currentMonthFlats]
+        ..sort((a, b) {
+          final debt = (a.isDebtFree ? 1 : 0).compareTo(b.isDebtFree ? 1 : 0);
+          if (debt != 0) return debt;
+          final overdue = b.daysOverdue.compareTo(a.daysOverdue);
+          if (overdue != 0) return overdue;
+          final block = a.block.compareTo(b.block);
+          return block != 0 ? block : a.unitNo.compareTo(b.unitNo);
+        });
+      final action = find.byKey(Key('dues_collect_${first.first.id}'));
+      expect(action, findsOneWidget);
+      expect(tester.getBottomRight(action).dy, lessThan(812));
+      expect(find.text('Tahakkuk'), findsOneWidget);
+      await tester.tap(find.byTooltip('İşlemler'));
+      await tester.pumpAndSettle();
+      expect(find.text('Excel / Ekstre Yükle'), findsOneWidget);
+      await tester.tap(find.byTooltip('İşlemleri kapat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Excel / Ekstre Yükle'), findsNothing);
+      await tester.tap(find.byKey(const Key('btn_open_accrual_dialog')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tahakkuk Ettir'), findsOneWidget);
+    });
+
     test('when switching dues month then recalculates and displays monthly paid and overdue counts', () {
       expect(controller.selectedDuesMonth, 'Eylül 2026');
       final sepSummary = controller.currentMonthSummary;

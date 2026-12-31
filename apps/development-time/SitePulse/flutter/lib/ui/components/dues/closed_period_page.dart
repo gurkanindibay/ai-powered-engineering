@@ -162,6 +162,7 @@ class ClosedPeriodDetails extends StatefulWidget {
 
 class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
   late final ClosedPeriodController controller;
+  final _historyKey = GlobalKey();
   late String _reviewStatus = widget.period.reviewStatus;
   bool _submitting = false;
   List<PeriodReopenRequest> _pendingReopens = const [];
@@ -373,6 +374,14 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          TextButton.icon(
+            onPressed: () {
+              final target = _historyKey.currentContext;
+              if (target != null) Scrollable.ensureVisible(target);
+            },
+            icon: const Icon(Icons.history),
+            label: const Text('Kapanış geçmişine git'),
+          ),
           Text(
             'Kapanış kaydı · v${latest.version}',
             style: Theme.of(context).textTheme.titleLarge,
@@ -517,6 +526,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
           const SizedBox(height: 24),
           Text(
             'Kapanış geçmişi',
+            key: _historyKey,
             style: Theme.of(context).textTheme.titleLarge,
           ),
           for (var i = snapshots.length - 1; i >= 0; i--)

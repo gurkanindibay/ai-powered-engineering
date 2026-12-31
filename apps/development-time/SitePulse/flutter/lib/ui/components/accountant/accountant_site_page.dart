@@ -18,6 +18,8 @@ import '../../../testing/test_id.dart';
 import '../../design_system/sp_filter_chip.dart';
 import '../../navigation/sub_view.dart';
 import '../../payments/finance_hub_page.dart';
+import '../../payments/advance_exit_settlement_queue.dart';
+import '../../payments/payment_reassignment_page.dart';
 import '../app_fullscreen_page.dart';
 import 'accountant_contacts_page.dart';
 import '../dues/auto_close_attention_card.dart';
@@ -218,6 +220,27 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
               ),
             ),
           ),
+          Text(
+            'İşlem bekleyen talepler',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => AdvanceExitSettlementQueuePage.open(context),
+                icon: const Icon(Icons.account_balance_wallet_outlined),
+                label: const Text('Çıkış avans talepleri'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => PaymentReassignmentQueuePage.open(context),
+                icon: const Icon(Icons.swap_horiz),
+                label: const Text('Ödeme aktarım talepleri'),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
           _body(),
         ],
       ),

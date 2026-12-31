@@ -143,3 +143,11 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given an overdue flat that was reminded
     When the accountant views the overdue list
     Then the reminder date reads dd.MM.yyyy
+
+  # Pending: A widget test for this navigation placement has not been implemented.
+  @SC-11-07-14 @pending @core @role_manager
+  Scenario: Manager home exposes waiting approvals before finance navigation
+    Given a site manager has requests waiting for a decision
+    When the manager opens the home screen
+    Then the waiting approvals card appears before the finance desk entry
+    And selecting a queue opens the corresponding decision section

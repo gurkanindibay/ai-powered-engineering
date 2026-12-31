@@ -11,6 +11,7 @@ class SpPageHeader extends StatelessWidget {
     required this.icon,
     this.subtitle,
     this.actions = const [],
+    this.compactTrailing,
   });
 
   final String title;
@@ -18,8 +19,21 @@ class SpPageHeader extends StatelessWidget {
   final String? subtitle;
   final List<Widget> actions;
 
+  /// Inline actions for space-constrained module headers.
+  final Widget? compactTrailing;
+
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => compactTrailing != null
+      ? ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Semantics(
+            header: true,
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          ),
+          subtitle: subtitle == null || subtitle!.isEmpty ? null : Text(subtitle!),
+          trailing: compactTrailing,
+        )
+      : Container(
     width: double.infinity,
     padding: const EdgeInsets.all(AppSpacing.lg),
     decoration: BoxDecoration(

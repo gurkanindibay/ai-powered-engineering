@@ -366,18 +366,6 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                   ),
                 ),
               ),
-            testId(
-              'open_privacy',
-              TextButton.icon(
-                key: const Key('open_privacy'),
-                icon: const Icon(Icons.privacy_tip_outlined),
-                label: const Text('Gizlilik ve izinler'),
-                onPressed: () => AppFullscreenPage.push<Object?>(
-                  context: context,
-                  builder: (_) => const ResidentPrivacyPage(),
-                ),
-              ),
-            ),
           ],
         ),
       ],
@@ -694,5 +682,24 @@ class _VirmanRequestListState extends State<VirmanRequestList> {
         ],
       );
     },
+  );
+}
+
+/// Privacy settings are available at the top of the resident statement.
+class ResidentPrivacyButton extends StatelessWidget {
+  const ResidentPrivacyButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => testId(
+    'open_privacy',
+    TextButton.icon(
+      key: const Key('open_privacy'),
+      icon: const Icon(Icons.privacy_tip_outlined),
+      label: const Text('Gizlilik ve izinler'),
+      onPressed: () => AppFullscreenPage.push<Object?>(
+        context: context,
+        builder: (_) => const ResidentPrivacyPage(),
+      ),
+    ),
   );
 }

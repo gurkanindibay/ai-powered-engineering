@@ -234,11 +234,21 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        residentsButton,
-        const SizedBox(height: AppSpacing.sm),
-        chips,
-        const SizedBox(height: AppSpacing.sm),
         searchField,
+        const SizedBox(height: AppSpacing.xs),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final chip in chips.children)
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.sm),
+                  child: chip,
+                ),
+              residentsButton,
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -764,20 +774,20 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.xs,
             children: [
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.xs,
+                children: [
+                  _buildCollectAction(context, flat),
+                  _buildRemindAction(context, flat),
+                  _buildResidentModuleButton(context, flat, compact: false),
+                ],
+              ),
               _buildStatusBadge(flat),
               if (flat.hasOlderDebt) _buildOlderDebt(context, flat),
               if (flat.advanceBalance > Decimal.zero) _buildAdvance(flat),
               if (_balances?.remindedToday(flat.id) ?? false)
                 remindedTodayBadge(flat),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: AppSpacing.xs,
-                children: [
-                  _buildRemindAction(context, flat),
-                  _buildCollectAction(context, flat),
-                  _buildResidentModuleButton(context, flat, compact: false),
-                ],
-              ),
             ],
           ),
         ],

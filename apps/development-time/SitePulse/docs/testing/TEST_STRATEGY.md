@@ -1,9 +1,16 @@
 # SitePulse Test Strategy and Report (single source)
 
+Compact page-header widget tests cover inline action callbacks in both themes at 2× text scale and phone and desktop widths.
+
 Year-end PDF section tests verify Turkish budget and governance labels while
 preserving custom descriptions. Flutter session security tests verify localized
 HTTP 429 sign-in feedback for empty and JSON responses. These cover SC-07-20-24
 and SC-06-05-13.
+
+Navigation regression widget tests verify that resident privacy settings precede
+statement details and remain hidden from read-only staff, and that ownership
+transfer precedes unit history and is visible above fixed phone navigation, and case links open the selected file. Journey experience scores require a fresh
+browser run on the delivered build.
 
 Resident import regression tests verify that a flat without a configured tariff
 reports the missing tariff and has no amount for tariff-based accrual. Flutter
@@ -117,6 +124,9 @@ Role visibility tests cover household request permissions, bulk tariff actions, 
 Journey regressions cover localized advance role messages and offset notes, duplicate flat refusals, and clearing project and announcement validation errors while editing.
 
 Collection regressions cover all-period flat balances and exact multi-period allocation, former-owner reminder recipients, partial delivery, primary-recipient and due-date ordering, and installment advance-offset disclosure. An authenticated PostgreSQL route test covers multiple liable people across periods. Flutter coverage checks collection at desktop and phone widths.
+
+The dues screen widget test checks that the first collection action fits on a
+375 × 812 phone viewport without scrolling and that other operations can be expanded.
 
 An authenticated HTTP security test checks that capital unit-share tables reject owners, tenants, auditors and accountants, allow the site's manager, and hide projects from other sites.
 

@@ -15,6 +15,7 @@ import '../features/payments/widgets/collections_workspace_panel.dart';
 import '../payments/finance_hub_page.dart';
 import 'app_fullscreen_page.dart';
 import 'dues/dues_accrual_dialog.dart';
+import 'dues/dues_compact_header.dart';
 import 'dues/dues_flats_section.dart';
 import 'dues/dues_month_summary_card.dart';
 import 'dues/dues_period_management_page.dart';
@@ -44,6 +45,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
   // 0: Daire Aidat Durumları, 1: Canlı Kasa & Tahsilat, 2: Borç Yaşlandırma, 3: Eşleşmeyenler
   late int _activeSegment;
   String _searchQuery = '';
+  bool _showCompactActions = false;
 
   /// Period the collections workspace opens filtered to (set by the period table link).
   String? _workspacePeriod;
@@ -287,6 +289,14 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               revision:
                   _workspaceRevision +
                   widget.controller.paymentsController.ledgerRevision,
+              onLegalCaseFocused: (caseId) => AppFullscreenPage.push<Object?>(
+                context: context,
+                builder: (ctx) => FinanceHubPage(
+                  siteName: widget.controller.currentManagedSite?.name ?? '',
+                  initialSection: FinanceSection.collections,
+                  initialCaseId: caseId,
+                ),
+              ),
               onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
                 context: context,
                 builder: (ctx) => FinanceHubPage(
@@ -342,11 +352,11 @@ class _DuesManagementViewState extends State<DuesManagementView> {
       child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (findDuesPeriod(
+        if ((!compact || _showCompactActions) && (findDuesPeriod(
               widget.controller.duesPeriods,
               selectedMonth,
             )?.isFullyAccrued ??
-            false)
+            false))
           testId(
             'accrual_complete_hint',
             Text(
@@ -359,11 +369,25 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               ),
             ),
           ),
+        if (compact)
+          DuesCompactHeader(
+            siteName: widget.controller.userSession.siteName,
+            showActions: _showCompactActions,
+            onToggleActions: () => setState(
+              () => _showCompactActions = !_showCompactActions,
+            ),
+            onAccrue: widget.controller.monthFlats.isEmpty ||
+                    !widget.controller.canAccrueSelectedDuesPeriod
+                ? null
+                : () => showAccrueDuesDialog(context, widget.controller),
+          ),
+        if (!compact || _showCompactActions)
         SpPageHeader(
-          title: 'Aidat ve Tahsilat Yönetimi',
-          icon: Icons.account_balance_wallet_outlined,
-          subtitle: widget.controller.userSession.siteName,
+          title: compact ? 'İşlemler' : 'Aidat ve Tahsilat Yönetimi',
+          icon: compact ? Icons.more_horiz : Icons.account_balance_wallet_outlined,
+          subtitle: compact ? null : widget.controller.userSession.siteName,
           actions: [
+            if (!compact)
             testId(
               'btn_open_accrual_dialog',
               ElevatedButton.icon(
@@ -558,9 +582,25 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final columns = constraints.maxWidth >= AppBreakpoints.medium
-                  ? 5
-                  : 2;
+              if (compact) {
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildSegmentTab(0, 'Daire Aidat Durumları'),
+                      _buildSegmentTab(1, 'Canlı Kasa'),
+                      _buildSegmentTab(2, 'Yaşlandırma'),
+                      _buildSegmentTab(
+                        3,
+                        'Eşleşmeyenler',
+                        count: unmatchedItems.length,
+                      ),
+                      _buildSegmentTab(4, 'Demirbaş & Yatırım'),
+                    ],
+                  ),
+                );
+              }
+              const columns = 5;
               final tabWidth =
                   (constraints.maxWidth - AppSpacing.xs * (columns - 1)) /
                   columns;
@@ -604,7 +644,6 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           monthSelector,
           if (compact) const SizedBox(height: AppSpacing.md),
         ],
-        if (!compact && _activeSegment == 0) ...summaries,
         SizedBox(height: (!compact && _activeSegment != 0) ? AppSpacing.sm : 18),
 
         // Alert banner while unmatched transfers wait outside their segment
@@ -614,6 +653,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               onTap: () => setState(() => _activeSegment = 3),
               borderRadius: BorderRadius.circular(12),
               child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 10,
@@ -663,6 +703,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           key: ValueKey('dues_segment_$_activeSegment'),
           child: segmentContent,
         ),
+        if (!compact && _activeSegment == 0) ...summaries,
         if (compact) ...[
           const SizedBox(height: AppSpacing.lg),
           if (_activeSegment != 0) monthSelector,
@@ -684,6 +725,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           onTap: () => _selectSegment(index),
           borderRadius: BorderRadius.circular(10),
           child: Container(
+            constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
             decoration: BoxDecoration(
               color: isSelected ? AppColors.primaryFill : Colors.transparent,
