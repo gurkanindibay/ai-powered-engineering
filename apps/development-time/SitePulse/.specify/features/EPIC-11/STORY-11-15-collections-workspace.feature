@@ -147,3 +147,10 @@ Feature: Collections workspace for late payers
     Given overdue dues of September, October and November
     When the collections workspace is read
     Then the periods are listed by date
+
+  @SC-11-15-21 @layer:backend @linked @core @role_manager
+  Scenario: The workspace splits open debt by the person liable for each charge
+    Given a former owner and a current owner each have open charges on the same unit
+    When the collections workspace is read
+    Then the owner row lists each person's share separately
+    And the shares add up to the row's total outstanding

@@ -4576,6 +4576,47 @@ async fn when_sole_manager_also_has_a_person_card_then_expense_and_waiver_self_a
 }
 
 #[tokio::test]
+// covers: SC-11-15-21
+async fn when_owners_change_then_workspace_splits_open_debt_by_liable_person() {
+    let state = fixture().await;
+    let mut former = oper("split-former", "d-14", "Ekim 2026", "1250.25", days_ago(12));
+    former.liable_person_id = Some(9001);
+    let mut current = oper("split-current", "d-14", "Kasım 2026", "300.50", days_ago(5));
+    current.liable_person_id = Some(9002);
+    let calc = sitepulse_backend::services::DuesCalculationService::new();
+    let seller_total = sitepulse_backend::services::dues_ledger::outstanding(
+        &calc.calculate_delay_penalty(former.clone(), today()),
+    );
+    let buyer_total = sitepulse_backend::services::dues_ledger::outstanding(
+        &calc.calculate_delay_penalty(current.clone(), today()),
+    );
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.extend([former, current]);
+    }
+    let rows = workspace(&state, WorkspaceFilter::default()).await;
+    let row = rows
+        .rows
+        .iter()
+        .find(|r| r.unit_id == "d-14" && r.debtor_type == "OWNER")
+        .unwrap();
+    let seller = row
+        .person_balances
+        .iter()
+        .find(|b| b.person_id == Some(9001))
+        .expect("former owner's share is listed");
+    let buyer = row
+        .person_balances
+        .iter()
+        .find(|b| b.person_id == Some(9002))
+        .expect("current owner's share is listed");
+    assert_eq!(seller.total_outstanding, seller_total);
+    assert_eq!(buyer.total_outstanding, buyer_total);
+    assert_eq!(seller_total + buyer_total, row.total_outstanding);
+    assert!(seller.total_outstanding > buyer.total_outstanding);
+}
+
+#[tokio::test]
 // covers: SC-11-15-15
 async fn when_ownership_changes_then_reminders_address_each_liable_person() {
     let state = fixture().await;

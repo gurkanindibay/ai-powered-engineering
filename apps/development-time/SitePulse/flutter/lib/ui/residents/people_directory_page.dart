@@ -185,15 +185,26 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
     if (mounted && balances != null) setState(() => _balances = balances);
   }
 
-  String _flatLine(int personId) =>
-      (widget.flatsOf?.call(personId) ?? const <PersonFlat>[])
-          .map((flat) {
-            final owed = _balances?.forRelation(flat.unitId, flat.relation);
-            return owed == null || owed <= Decimal.zero
-                ? flat.label
-                : '${flat.label} · Borç ${formatTry(owed)}';
-          })
-          .join(', ');
+  String _flatLine(int personId) {
+    final flats = widget.flatsOf?.call(personId) ?? const <PersonFlat>[];
+    final shown = <String>{};
+    final parts = <String>[];
+    for (final flat in flats) {
+      shown.add(flat.unitId);
+      final owed = _balances?.forPerson(flat.unitId, personId, flat.relation);
+      parts.add(
+        owed == null || owed <= Decimal.zero
+            ? flat.label
+            : '${flat.label} · Borç ${formatTry(owed)}',
+      );
+    }
+    for (final debt
+        in _balances?.outstandingUnitsForPerson(personId) ?? const []) {
+      if (!shown.add(debt.unitId)) continue;
+      parts.add('${debt.label} · Borç ${formatTry(debt.owed)}');
+    }
+    return parts.join(', ');
+  }
 
   final RestorableTextEditingController _search =
       RestorableTextEditingController();

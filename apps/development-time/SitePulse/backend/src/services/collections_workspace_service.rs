@@ -90,10 +90,13 @@ pub fn build_workspace(
             continue;
         }
         let mut per_period: BTreeMap<String, Decimal> = BTreeMap::new();
+        let mut per_person: BTreeMap<Option<i64>, Decimal> = BTreeMap::new();
         let mut principal = Decimal::ZERO;
         let mut penalty = Decimal::ZERO;
         for due in &dues {
-            *per_period.entry(due.period.clone()).or_default() += dues_ledger::outstanding(due);
+            let outstanding = dues_ledger::outstanding(due);
+            *per_period.entry(due.period.clone()).or_default() += outstanding;
+            *per_person.entry(due.liable_person_id).or_default() += outstanding;
             principal += dues_ledger::outstanding_principal(due);
             penalty += dues_ledger::outstanding_penalty(due);
         }
@@ -151,6 +154,13 @@ pub fn build_workspace(
             principal_outstanding: principal,
             accrued_penalty: penalty,
             total_outstanding: principal + penalty,
+            person_balances: per_person
+                .into_iter()
+                .map(|(person_id, total_outstanding)| WorkspacePersonBalance {
+                    person_id,
+                    total_outstanding,
+                })
+                .collect(),
             overdue_outstanding: dues
                 .iter()
                 .filter(|d| d.fee_due_date() < today)

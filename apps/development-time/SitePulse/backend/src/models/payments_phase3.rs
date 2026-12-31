@@ -2204,6 +2204,18 @@ pub struct WorkspacePeriodAmount {
     pub outstanding: Decimal,
 }
 
+/// One person's share of a workspace row's open debt (#2255).
+///
+/// The row aggregates a unit and debtor role for collections; people screens
+/// need the part each liable person owes so a sale does not move the former
+/// owner's debt to the buyer.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WorkspacePersonBalance {
+    /// The person recorded on the liabilities, or `None` for unattributed charges.
+    pub person_id: Option<i64>,
+    pub total_outstanding: Decimal,
+}
+
 /// One unit that owes money, with everything the collector needs on one row (STORY-11-15).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CollectionsWorkspaceRow {
@@ -2220,6 +2232,9 @@ pub struct CollectionsWorkspaceRow {
     pub principal_outstanding: Decimal,
     pub accrued_penalty: Decimal,
     pub total_outstanding: Decimal,
+    /// Per-person split of this row's open debt; empty when no liabilities exist.
+    #[serde(default)]
+    pub person_balances: Vec<WorkspacePersonBalance>,
     pub overdue_outstanding: Decimal,
     /// Stored balance used by `PlanService::create_plan` before unposted fees.
     pub plan_outstanding: Decimal,
