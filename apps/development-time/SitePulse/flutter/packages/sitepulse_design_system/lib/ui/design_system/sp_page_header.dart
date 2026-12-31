@@ -19,7 +19,8 @@ class SpPageHeader extends StatelessWidget {
   final String? subtitle;
   final List<Widget> actions;
 
-  /// Inline actions for space-constrained module headers.
+  /// Inline actions for space-constrained module headers. The compact layout
+  /// omits [icon] to reserve room for these actions.
   final Widget? compactTrailing;
 
   @override

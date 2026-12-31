@@ -40,7 +40,7 @@ class DuesCompactHeader extends StatelessWidget {
                   onPressed: onAccrue,
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.successFill,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.onFill,
                     padding: EdgeInsets.zero,
                   ),
                   child: Column(
@@ -54,7 +54,7 @@ class DuesCompactHeader extends StatelessWidget {
                             'Tahakkuk',
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
-                                  color: onAccrue == null ? null : Colors.white,
+                                  color: onAccrue == null ? null : AppColors.onFill,
                                 ),
                           ),
                         ),
