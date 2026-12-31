@@ -47,6 +47,10 @@ Reassignment widget tests also cover defaulting to the source debtor role on a t
 
 Move-in and move-out widget tests cover server-day defaults, inline date refusals, completion summaries, settlement retries preserving saved occupancy dates, and the manager’s site registration invitation. The invitation remains subject to registration approval. Browser journey helpers dismiss the transition summary before returning to the unit workspace.
 
+Receipt verification tests cover escaped values, the responsive page style, and a style-specific content-security policy that leaves other routes unchanged.
+
+Resident report widget tests cover the visible description minimum and mutually exclusive category semantics. Auditor and payment widget tests cover the closing-pack action label and payer-role field label.
+
 Audit detail widget tests cover distinct Turkish field labels and status transitions, hidden internal and unlabelled fields, and narrow and wide layouts. Approval-card and reopen integration tests cover resolving requester and decider actor references to names without changing approval eligibility.
 
 Security-center pagination compares every displayed event with the site audit

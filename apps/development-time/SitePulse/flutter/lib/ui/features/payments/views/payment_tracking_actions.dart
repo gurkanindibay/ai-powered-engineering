@@ -387,11 +387,6 @@ class PaymentTrackingActions {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                targeted ? 'Borçlu Rolü' : 'Ödeyen Rolü',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 6),
                               KeyedSubtree(
                                 key: ValueKey(unitId),
                                 child: testId(
@@ -407,8 +402,11 @@ class PaymentTrackingActions {
                                         isExpanded: true,
                                         initialValue: role,
                                         hint: const Text('Rol seçin'),
-                                        decoration: const InputDecoration(
-                                          border: OutlineInputBorder(),
+                                        decoration: InputDecoration(
+                                          labelText: targeted
+                                              ? 'Borçlu Rolü'
+                                              : 'Ödeyen Rolü',
+                                          border: const OutlineInputBorder(),
                                         ),
                                         items: [
                                           if (targeted

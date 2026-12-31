@@ -37,7 +37,7 @@ void showReceiptsDialog(
   AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
-      title: 'Ödeme Makbuzları & Dekontlar',
+      title: 'Makbuzlar',
       subtitle: unitDesc.isEmpty ? siteName : '$siteName • $unitDesc',
       icon: Container(
         padding: const EdgeInsets.all(8),

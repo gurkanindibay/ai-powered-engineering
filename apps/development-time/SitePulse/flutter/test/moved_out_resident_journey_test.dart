@@ -86,7 +86,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Ödeme Makbuzları & Dekontlar'), findsOneWidget);
+    expect(find.text('Makbuzlar'), findsOneWidget);
     expect(find.textContaining('D:0'), findsNothing);
     controller.dispose();
   });

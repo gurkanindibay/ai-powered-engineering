@@ -629,7 +629,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       activeIcon: _navIcon(d, active: true),
                       label:
                           MediaQuery.sizeOf(context).width <
-                              AppBreakpoints.narrowPhone
+                              AppBreakpoints.phone
                           ? d.shortLabel ?? d.label
                           : d.label,
                       tooltip: d.badgeSemantics ?? d.label,

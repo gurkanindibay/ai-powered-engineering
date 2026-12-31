@@ -361,7 +361,7 @@ void main() {
       await tester.tap(receiptsBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('Ödeme Makbuzları & Dekontlar'), findsOneWidget);
+      expect(find.text('Makbuzlar'), findsOneWidget);
       await tester.ensureVisible(find.text('Kapat'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kapat'));

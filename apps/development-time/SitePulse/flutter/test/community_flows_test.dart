@@ -4,6 +4,8 @@
 @Tags(['ui'])
 library;
 
+import 'dart:ui' show SemanticsFlag;
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -163,6 +165,12 @@ void main() {
     }));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+
+    // covers: SC-01-04-14
+    expect(find.text('En az 5 karakter girin.'), findsOneWidget);
+    final category = tester.getSemantics(find.bySemanticsLabel('Asansör'));
+    expect(category.hasFlag(SemanticsFlag.isInMutuallyExclusiveGroup), isTrue);
+    expect(category.hasFlag(SemanticsFlag.isChecked), isTrue);
 
     await tester.enterText(find.byKey(const Key('issue_report_description')), 'Asansör 3. katta takılıyor');
     await tester.tap(find.text('Talebi Gönder'));

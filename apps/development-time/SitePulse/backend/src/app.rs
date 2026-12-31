@@ -596,6 +596,7 @@ async fn security_headers(
         req.uri().path(),
         "/swagger-ui" | "/swagger-ui/" | "/swagger-ui/index.html" | "/docs" | "/scalar"
     );
+    let is_receipt_verification = req.uri().path() == "/api/v1/public/receipts/verify";
     let mut res = next.run(req).await;
     let h = res.headers_mut();
     h.insert(
@@ -620,6 +621,8 @@ async fn security_headers(
          style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https:; \
          font-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self'; \
          frame-ancestors 'none'; base-uri 'none'"
+    } else if is_receipt_verification {
+        crate::services::receipt_document::VERIFICATION_CSP
     } else {
         "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
     };
