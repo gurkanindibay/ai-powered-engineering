@@ -44,7 +44,9 @@ fn second_manager() -> Caller {
 }
 
 async fn closed_nov_open_dec_fixture() -> AppState {
-    let state = AppState::new_with_test_fixtures();
+    // November closed, December open: "today" must be in December 2026.
+    let state =
+        AppState::new_with_test_fixtures().with_clock(crate::support::clock_at(2026, 12, 10));
     let mut inner = state.inner.write().await;
     inner.dues.clear();
     inner.advance_balances.clear();

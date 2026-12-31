@@ -75,7 +75,7 @@ pub async fn parse_bank_statement(
 
     let today = {
         let inner = state.inner.read().await;
-        crate::services::finance_common::site_today(&inner, &payload.site_id)
+        crate::services::finance_common::site_today_at(&inner, &payload.site_id, state.now())
     };
     let report = parser
         .parse_statement_report(&payload.content, effective_format, today)

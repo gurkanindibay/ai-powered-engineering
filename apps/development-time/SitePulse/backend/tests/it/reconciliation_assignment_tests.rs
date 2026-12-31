@@ -626,7 +626,10 @@ async fn when_confirm_reconciliation_runs_then_suggested_matched_due_id_is_overw
     later_due.due_date = chrono::NaiveDate::from_ymd_opt(2027, 2, 10).unwrap();
     later_due.period = "2027-02".to_string();
 
-    let state = state_with(vec![earlier_due, later_due]).await;
+    // Both debts are not yet due, so no late fee takes part of the payment.
+    let state = state_with(vec![earlier_due, later_due])
+        .await
+        .with_clock(crate::support::clock_at(2026, 12, 1));
     let match_id = import_unmatched(&state, "TXN-SUGGEST-1", "500.00").await;
     assign(&state, &match_id, SITE, UNIT, DebtorType::Owner)
         .await

@@ -1184,7 +1184,10 @@ async fn successor_owner_payment_does_not_settle_predecessor_charges() {
     );
     ben_mar.liable_person_id = Some(102); // Ben (successor owner)
 
-    let state = state_with(vec![ada_feb, ben_mar]).await;
+    // Both debts are not yet due, so no late fee takes part of the payment.
+    let state = state_with(vec![ada_feb, ben_mar])
+        .await
+        .with_clock(crate::support::clock_at(2026, 12, 1));
     {
         let mut inner = state.inner.write().await;
         // Register Ben as current owner with person_id 102
@@ -1218,7 +1221,7 @@ async fn successor_owner_payment_does_not_settle_predecessor_charges() {
             payer_role: DebtorType::Owner,
             payment_channel: PaymentChannel::ManualCash,
             description: Some("Mart 2027 kısmi ödeme".to_string()),
-            payment_date: Some(Utc::now()),
+            payment_date: Some(state.now()),
             value_date: None,
             idempotency_key: Some("ben-pay-mar".to_string()),
             designation: None,

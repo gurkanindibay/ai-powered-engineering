@@ -22,7 +22,10 @@ async fn bearer(state: &AppState, user_id: &str, role: Role, unit_id: Option<&st
 }
 
 pub(crate) async fn year_fixture() -> AppState {
-    let state = fixture(DuesPeriodStatus::Closed, "250.00", "50.00").await;
+    // FY-2026 is being closed: "now" stays inside it, after every dated event.
+    let state = fixture(DuesPeriodStatus::Closed, "250.00", "50.00")
+        .await
+        .with_clock(crate::support::clock_at(2026, 12, 20));
     let now = state.now();
     let mut inner = state.inner.write().await;
     inner.fiscal_years.push(FiscalYearRecord {

@@ -120,10 +120,12 @@ async fn settle_in_memory(state: &AppState, scope: OffsetScope<'_>) -> OffsetSum
                 .find(|u| crate::auth::same_id(&u.id, unit_id))
                 .map(|u| u.id.clone())
                 .unwrap_or_else(|| unit_id.to_string());
-            apply_advance_payments_offset(&mut inner, Some(&key))
+            apply_advance_payments_offset(&mut inner, Some(&key), state.now())
         }
-        OffsetScope::Site(site_id) => apply_advance_payments_offset_for_site(&mut inner, site_id),
-        OffsetScope::Platform => apply_advance_payments_offset(&mut inner, None),
+        OffsetScope::Site(site_id) => {
+            apply_advance_payments_offset_for_site(&mut inner, site_id, state.now())
+        }
+        OffsetScope::Platform => apply_advance_payments_offset(&mut inner, None, state.now()),
     };
     let lines = before
         .into_iter()
