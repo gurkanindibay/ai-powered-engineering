@@ -78,7 +78,7 @@ SC-04-07-03 checks that a home resident is offered no household action the serve
 
 Proration mutation scenarios track the shared day-count calculation, negative amount guard, and owner fallback after the split preview refactor.
 
-The API system check regression test keeps the closed-period accrual due date within the seeded month, including at month and year boundaries.
+The API system check regression test derives the closed-period accrual due date from the seeded period, including December.
 
 Harness stack tests cover fetching the current master revision for service restarts and rejecting modified runtime checkouts.
 Console dispatcher tests isolate runtime checkout preparation so supervisor behavior is tested without a network or remote repository.
