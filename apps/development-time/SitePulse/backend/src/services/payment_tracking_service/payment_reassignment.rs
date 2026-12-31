@@ -16,6 +16,9 @@ pub(super) struct ReassignmentApproval {
     pub self_approved: bool,
 }
 
+pub(super) const ACTIVE_REASSIGNMENT_MESSAGE: &str =
+    "Bu makbuz için bekleyen veya onaylanmış bir aktarım talebi zaten var.";
+
 pub(super) const VIRMAN_REASSIGNMENT_REFUSAL: &str =
     "Avans mahsup makbuzları başka daireye aktarılamaz. Bunun yerine mahsup işlemini ters kaydedin.";
 
@@ -116,8 +119,7 @@ impl PaymentTrackingService {
                 .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
             if active {
                 return Err(PaymentError::Conflict(
-                    "Bu makbuz için bekleyen veya onaylanmış bir aktarım talebi zaten var."
-                        .to_string(),
+                    ACTIVE_REASSIGNMENT_MESSAGE.to_string(),
                 ));
             }
             original
@@ -233,10 +235,7 @@ impl PaymentTrackingService {
                         .and_then(|e| e.constraint())
                         == Some("uq_payment_reassignments_active_receipt")
                     {
-                        PaymentError::Conflict(
-                            "Bu makbuz için bekleyen veya onaylanmış bir aktarım talebi zaten var."
-                                .to_string(),
-                        )
+                        PaymentError::Conflict(ACTIVE_REASSIGNMENT_MESSAGE.to_string())
                     } else {
                         PaymentError::Unavailable(error.to_string())
                     }

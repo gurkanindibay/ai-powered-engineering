@@ -817,10 +817,10 @@ extension DashboardControllerAuth on DashboardController {
     return true;
   }
 
-  /// Updates existing site information and manager details.
   /// The server's reason for refusing the last site edit, shown in the form.
   String? get lastSiteUpdateError => _lastSiteUpdateError;
 
+  /// Updates existing site information and manager details.
   Future<bool> updateSite({
     required String siteId,
     String? name,
@@ -833,6 +833,7 @@ extension DashboardControllerAuth on DashboardController {
     String? adminPhone,
     List<String>? blocks,
   }) async {
+    _lastSiteUpdateError = null;
     final index = _saasSites.indexWhere((s) => s.id == siteId);
     if (index == -1) return false;
     final currentSite = _saasSites[index];
@@ -853,7 +854,6 @@ extension DashboardControllerAuth on DashboardController {
     if (_currentManagedSite?.id == siteId) {
       _currentManagedSite = updatedSite;
     }
-    _lastSiteUpdateError = null;
     final savedMessage = '${updatedSite.name} bilgileri başarıyla güncellendi.';
     if (isTestMode) _authMessage = savedMessage;
     notify();
