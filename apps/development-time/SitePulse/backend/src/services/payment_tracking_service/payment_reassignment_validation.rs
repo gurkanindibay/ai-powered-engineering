@@ -60,13 +60,14 @@ pub(super) fn check_active_reassignment(
     Ok(())
 }
 
-/// Recheck the original under the same tenant-bound ledger locks used by requests.
-pub(super) async fn locked_reassignment_source(
+/// Recheck the original in a tenant-bound transaction: writers pass `lock`, previews do not.
+pub(super) async fn reassignment_source(
     tx: &deadpool_postgres::Transaction<'_>,
     site_num: i64,
     identifier: &str,
+    lock: bool,
 ) -> PaymentResult<PaymentReceipt> {
-    let target = crate::db::tx_lock_entry_of_receipt(tx, site_num, identifier)
+    let target = crate::db::tx_entry_of_receipt(tx, site_num, identifier, lock)
         .await
         .map_err(|e| PaymentError::Unavailable(e.to_string()))?
         .ok_or_else(|| PaymentError::NotFound("Original payment not found".to_string()))?;
@@ -85,7 +86,7 @@ pub(super) async fn locked_reassignment_source(
     check_reversible(&target.receipt, target.settlement_status)?;
     if target.receipt.allocated_advance > Decimal::ZERO {
         let debtor = advance_debtor_of(&target.receipt);
-        let have = crate::db::tx_lock_advance(tx, target.unit_id, &debtor)
+        let have = crate::db::tx_advance_balance(tx, target.unit_id, &debtor, lock)
             .await
             .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
         let reserved = crate::db::payment_ops_repository::tx_pending_exit_advance_reserved(
@@ -215,4 +216,20 @@ pub(super) fn reassignment_payer_name(
                 .map(|user| user.full_name.clone())
         })
         .unwrap_or_else(|| original.payer_name.clone())
+}
+
+/// The request a stored reassignment was made with, for re-validation at approval.
+pub(super) fn as_request(
+    item: &PaymentReassignment,
+    site_id: &str,
+) -> RequestPaymentReassignmentRequest {
+    RequestPaymentReassignmentRequest {
+        site_id: Some(site_id.to_string()),
+        receipt: item.original_receipt_number.clone(),
+        target_unit_id: item.target_unit_id.clone(),
+        target_payer_role: item.target_payer_role,
+        target_payer_name: item.target_payer_name.clone(),
+        target_due_ids: item.target_due_ids.clone(),
+        reason: item.reason.clone(),
+    }
 }

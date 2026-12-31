@@ -103,16 +103,18 @@ impl PaymentTrackingService {
             crate::db::tx_bind_tenant(&tx, site_num)
                 .await
                 .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
-            let original = locked_reassignment_source(&tx, site_num, req.receipt.trim()).await?;
+            let original = reassignment_source(&tx, site_num, req.receipt.trim(), false).await?;
+            let active = crate::db::payment_reassignment_repository::tx_has_active(
+                &tx,
+                site_num,
+                original.id,
+            )
+            .await
+            .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
             tx.rollback()
                 .await
                 .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
-            drop(client);
-            let items = self.list_payment_reassignments(&site_id).await?;
-            if items.iter().any(|item| {
-                item.original_receipt_id == original.id
-                    && (item.status == REQUEST_PENDING || item.status == REQUEST_APPROVED)
-            }) {
+            if active {
                 return Err(PaymentError::Conflict(
                     "The receipt already has an active reassignment".to_string(),
                 ));
@@ -208,7 +210,7 @@ impl PaymentTrackingService {
                 .await
                 .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
             let original =
-                locked_reassignment_source(&tx, site_num, &reassignment.original_receipt_number)
+                reassignment_source(&tx, site_num, &reassignment.original_receipt_number, true)
                     .await?;
             if crate::auth::same_id(&original.unit_id, &reassignment.target_unit_id) {
                 return Err(PaymentError::Invalid(
@@ -346,15 +348,7 @@ impl PaymentTrackingService {
                     FourEyesApprovalError::StepUpRequired => PaymentError::StepUp(err.to_string()),
                 })?
             };
-            let target = RequestPaymentReassignmentRequest {
-                site_id: Some(site_id.to_string()),
-                target_unit_id: current.target_unit_id.clone(),
-                target_payer_role: current.target_payer_role,
-                target_payer_name: current.target_payer_name.clone(),
-                target_due_ids: current.target_due_ids.clone(),
-                reason: current.reason.clone(),
-                receipt: current.original_receipt_number.clone(),
-            };
+            let target = as_request(&current, site_id);
             let payer_name = reassignment_payer_name(&inner, &target, &original);
             (current, payer_name, self_approved)
         };
@@ -439,15 +433,7 @@ impl PaymentTrackingService {
                 "Original payment amount changed".to_string(),
             ));
         }
-        let target = RequestPaymentReassignmentRequest {
-            site_id: Some(site_id.to_string()),
-            receipt: reassignment.original_receipt_number.clone(),
-            target_unit_id: reassignment.target_unit_id.clone(),
-            target_payer_role: reassignment.target_payer_role,
-            target_payer_name: reassignment.target_payer_name.clone(),
-            target_due_ids: reassignment.target_due_ids.clone(),
-            reason: reassignment.reason.clone(),
-        };
+        let target = as_request(&reassignment, site_id);
         let record = replacement_record(&target, &original, resolved_payer_name, now);
         if self.state.db_pool().is_some() {
             let mut approval = ReassignmentApproval {

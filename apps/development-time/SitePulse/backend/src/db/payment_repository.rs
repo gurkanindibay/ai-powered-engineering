@@ -734,9 +734,22 @@ pub async fn tx_lock_advance(
     unit_id: i64,
     debtor_type: &str,
 ) -> DbResult<Decimal> {
+    tx_advance_balance(tx, unit_id, debtor_type, true).await
+}
+
+/// An advance balance, row-locked only when the caller is going to change it.
+pub async fn tx_advance_balance(
+    tx: &deadpool_postgres::Transaction<'_>,
+    unit_id: i64,
+    debtor_type: &str,
+    lock: bool,
+) -> DbResult<Decimal> {
+    let for_update = if lock { " FOR UPDATE" } else { "" };
     Ok(tx
         .query_opt(
-            "SELECT balance FROM advance_balances WHERE unit_id = $1 AND debtor_type = $2 FOR UPDATE",
+            &format!(
+                "SELECT balance FROM advance_balances WHERE unit_id = $1 AND debtor_type = $2{for_update}"
+            ),
             &[&unit_id, &debtor_type],
         )
         .await?
@@ -791,6 +804,17 @@ pub async fn tx_lock_entry_of_receipt(
     site_id: i64,
     identifier: &str,
 ) -> DbResult<Option<ReversibleEntry>> {
+    tx_entry_of_receipt(tx, site_id, identifier, true).await
+}
+
+/// The same lookup for writers (`lock`) and read-only estimates, which must not block payments.
+pub async fn tx_entry_of_receipt(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site_id: i64,
+    identifier: &str,
+    lock: bool,
+) -> DbResult<Option<ReversibleEntry>> {
+    let for_update = if lock { " FOR UPDATE" } else { "" };
     let num: Option<i64> = identifier.parse().ok();
     let receipt_row = tx
         .query_opt(
@@ -808,7 +832,9 @@ pub async fn tx_lock_entry_of_receipt(
     let receipt = receipt_from_row(&receipt_row)?;
     let entry = tx
         .query_opt(
-            "SELECT id, unit_id, settlement_status, entry_type FROM payment_entries WHERE receipt_id = $1 FOR UPDATE",
+            &format!(
+                "SELECT id, unit_id, settlement_status, entry_type FROM payment_entries WHERE receipt_id = $1{for_update}"
+            ),
             &[&receipt.id],
         )
         .await?;

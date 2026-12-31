@@ -10,7 +10,7 @@ use sitepulse_domain::domain::self_approval::{
 use tokio_postgres::Row;
 
 use super::{begin_tenant_read, require_id, tx_bind_tenant, DbResult, RepositoryError};
-use crate::models::{DebtorType, PaymentReassignment, Role, REQUEST_PENDING};
+use crate::models::{DebtorType, PaymentReassignment, Role, REQUEST_APPROVED, REQUEST_PENDING};
 
 const COLUMNS: &str = "id, site_id, original_receipt_id, original_receipt_number, \
     original_unit_id, original_payer_role, amount, target_unit_id, target_payer_role, \
@@ -164,6 +164,18 @@ pub async fn tx_list(tx: &Transaction<'_>, site: i64) -> DbResult<Vec<PaymentRea
         &[&site],
     ).await?;
     rows.iter().map(from_row).collect()
+}
+
+/// Whether a receipt already has a pending or approved reassignment at this site.
+pub async fn tx_has_active(tx: &Transaction<'_>, site: i64, receipt_id: i64) -> DbResult<bool> {
+    let row = tx
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM payment_reassignments
+             WHERE site_id = $1 AND original_receipt_id = $2 AND status IN ($3, $4))",
+            &[&site, &receipt_id, &REQUEST_PENDING, &REQUEST_APPROVED],
+        )
+        .await?;
+    Ok(row.get(0))
 }
 
 /// Load the complete read model in the platform startup transaction.
