@@ -109,7 +109,6 @@ void main() {
     );
   });
 
-  // covers: SC-11-02-07
   // covers: SC-07-16-07
   testWidgets('the read-only statement offers receipt PDFs but no statement export', (
     tester,

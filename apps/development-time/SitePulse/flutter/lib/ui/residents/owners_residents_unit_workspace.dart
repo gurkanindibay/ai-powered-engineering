@@ -242,7 +242,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
         final subtitle = 'Kat ${ho.floor} • Arsa Payı: ${ho.landShare}';
         final availableActions = widget.actionsFor(ho);
         final promoteTransfer =
-            MediaQuery.sizeOf(context).width < 420 &&
+            MediaQuery.sizeOf(context).width < AppBreakpoints.compactCard &&
             _mode == UnitWorkspaceMode.actions;
         final body = Column(
           crossAxisAlignment: CrossAxisAlignment.start,

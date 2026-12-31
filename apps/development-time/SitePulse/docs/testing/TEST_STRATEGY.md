@@ -9,7 +9,8 @@ and SC-06-05-13.
 
 Navigation regression widget tests verify that resident privacy settings precede
 statement details and remain hidden from read-only staff, and that ownership
-transfer precedes unit history and is visible above fixed phone navigation, and case links open the selected file. Journey experience scores require a fresh
+transfer precedes unit history and is visible above fixed phone navigation, and
+case links open the selected file. Journey experience scores require a fresh
 browser run on the delivered build.
 
 Resident import regression tests verify that a flat without a configured tariff
