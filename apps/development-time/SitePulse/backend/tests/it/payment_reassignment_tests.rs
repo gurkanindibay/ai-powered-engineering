@@ -1110,3 +1110,46 @@ async fn reassignment_preview_is_scoped_read_only_and_matches_approval() {
     assert_eq!(nov_due.paid_principal, nov.applied_principal);
     assert_eq!(nov_due.paid_penalty, nov.applied_penalty);
 }
+
+// covers: SC-09-09-90
+#[tokio::test]
+async fn a_second_request_on_one_receipt_says_one_is_already_pending() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();
+    let state = setup_two_period_fixture(now).await;
+    let payments = PaymentTrackingService::new(state.clone());
+    let original = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("500.00"),
+            payer_name: "Payer".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let request = RequestPaymentReassignmentRequest {
+        site_id: Some(SITE.to_string()),
+        receipt: original.receipt_number,
+        target_unit_id: UNIT_B.to_string(),
+        target_payer_role: DebtorType::Owner,
+        target_payer_name: Some("Payer".to_string()),
+        reason: "Wrong unit".to_string(),
+        ..Default::default()
+    };
+    payments
+        .request_payment_reassignment(request.clone(), &manager_authz("requester"))
+        .await
+        .unwrap();
+
+    let refused = payments
+        .request_payment_reassignment(request, &manager_authz("requester"))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&refused, PaymentError::Conflict(message) if message.contains("zaten var")),
+        "{refused:?}"
+    );
+}

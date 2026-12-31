@@ -86,4 +86,43 @@ void main() {
       },
     );
   }
+
+  // covers: SC-07-27-90
+  testWidgets('a required error clears once its field is filled', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RecordDisbursementModal(
+            activeProject: null,
+            projectId: 'project-1',
+            recordCapitalDisbursement:
+                (
+                  id, {
+                  required milestoneName,
+                  invoiceNumber,
+                  required amount,
+                  disbursementDate,
+                  required recipientName,
+                  required recipientIban,
+                  paymentReference,
+                  disbursementMethod,
+                  notes,
+                }) async => null,
+          ),
+        ),
+      ),
+    );
+    final submit = find.byKey(const Key('btn_submit_disbursement'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Aşama tanımı zorunludur'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('input_disbursement_milestone')),
+      'First milestone',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Aşama tanımı zorunludur'), findsNothing);
+    expect(find.text('Alıcı zorunludur'), findsOneWidget);
+  });
 }

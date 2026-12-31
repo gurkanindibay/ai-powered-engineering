@@ -4,7 +4,7 @@
 /// message, or `null` when the value is acceptable.
 library;
 
-final _email = RegExp(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$');
+final _email = RegExp(r'^[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}$');
 
 String? validatePersonEmail(String? value, {bool required = true}) {
   final v = (value ?? '').trim();

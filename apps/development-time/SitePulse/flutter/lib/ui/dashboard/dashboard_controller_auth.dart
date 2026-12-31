@@ -818,6 +818,9 @@ extension DashboardControllerAuth on DashboardController {
   }
 
   /// Updates existing site information and manager details.
+  /// The server's reason for refusing the last site edit, shown in the form.
+  String? get lastSiteUpdateError => _lastSiteUpdateError;
+
   Future<bool> updateSite({
     required String siteId,
     String? name,
@@ -850,7 +853,9 @@ extension DashboardControllerAuth on DashboardController {
     if (_currentManagedSite?.id == siteId) {
       _currentManagedSite = updatedSite;
     }
-    _authMessage = '${updatedSite.name} bilgileri başarıyla güncellendi.';
+    _lastSiteUpdateError = null;
+    final savedMessage = '${updatedSite.name} bilgileri başarıyla güncellendi.';
+    if (isTestMode) _authMessage = savedMessage;
     notify();
 
     if (!isTestMode) {
@@ -890,6 +895,7 @@ extension DashboardControllerAuth on DashboardController {
           if (_currentManagedSite?.id == siteId) {
             _currentManagedSite = _saasSites[index];
           }
+          _authMessage = savedMessage;
           notify();
           return true;
         }
@@ -915,6 +921,7 @@ extension DashboardControllerAuth on DashboardController {
     if (_currentManagedSite?.id == previous.id) {
       _currentManagedSite = previous;
     }
+    _lastSiteUpdateError = reason;
     final detail = (reason == null || reason.isEmpty) ? '' : ' ($reason)';
     _authMessage = '${previous.name} bilgileri kaydedilemedi$detail.';
     notify();

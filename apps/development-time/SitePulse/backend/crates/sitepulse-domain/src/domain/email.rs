@@ -79,6 +79,18 @@ pub fn same_email(a: &str, b: &str) -> bool {
     NormalizedEmail::normalize(a) == NormalizedEmail::normalize(b)
 }
 
+/// An address as it may be written to an audit entry: first letter and domain only.
+pub fn mask_email(address: &str) -> String {
+    let address = address.trim();
+    match address.split_once('@') {
+        Some((local, domain)) => {
+            let first: String = local.chars().take(1).collect();
+            format!("{first}***@{domain}")
+        }
+        None => "***".to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

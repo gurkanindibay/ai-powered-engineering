@@ -240,6 +240,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                       borderSide: BorderSide.none,
                     ),
                   ),
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   validator: (v) => (v == null || v.trim().isEmpty)
                       ? 'Aşama tanımı zorunludur'
                       : null,
@@ -249,6 +250,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
               testId(
                 'input_disbursement_amount',
                 SpMoneyFormField(
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   key: const Key('input_disbursement_amount'),
                   controller: _amountController,
                   requiredMessage: 'Geçerli tutar girin',
@@ -298,6 +300,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                       borderSide: BorderSide.none,
                     ),
                   ),
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   validator: (v) => (v == null || v.trim().isEmpty)
                       ? 'Alıcı zorunludur'
                       : null,
@@ -322,6 +325,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                       borderSide: BorderSide.none,
                     ),
                   ),
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   validator: (v) => validateTrIban(v),
                 ),
               ),

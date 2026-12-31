@@ -31,7 +31,7 @@ pub const WARNING_DUES_TARIFF_MISSING: &str = "DUES_TARIFF_MISSING";
 /// Response warning: no land share was given; the site's most common share was used.
 pub const WARNING_LAND_SHARE_DEFAULTED: &str = "LAND_SHARE_DEFAULTED";
 static EMAIL_PATTERN: LazyLock<Result<Regex, regex::Error>> =
-    LazyLock::new(|| Regex::new(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"));
+    LazyLock::new(|| Regex::new(r"^[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}$"));
 
 /// A land share that is not a positive whole number.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -388,6 +388,13 @@ impl From<crate::db::SaveUnitMemberError> for SiteAdminError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // covers: SC-01-01-91
+    #[test]
+    fn a_double_dot_in_the_domain_is_refused() {
+        assert!(validate_email("ad@ornek..com").is_err());
+        assert!(validate_email("ad@alt.ornek.com").is_ok());
+    }
 
     #[tokio::test]
     async fn when_registering_home_owner_then_does_not_create_due_liability() {

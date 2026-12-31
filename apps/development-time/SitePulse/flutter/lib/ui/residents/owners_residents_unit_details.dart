@@ -2,6 +2,31 @@ part of 'owners_residents_module_page.dart';
 
 /// Who is in the unit, and its read-only information view.
 extension _UnitDetails on _UnitWorkspacePageState {
+  Future<void> _changeHouseType(HomeOwnerItem ho) async {
+    final type = await showSpSelection(
+      context: context,
+      title: 'Daire tipi seçin',
+      options: widget.controller.houseTypes,
+      labelOf: (t) => '${t.typeName} · ${formatTry(t.duesAmount)}',
+      selected: widget.controller.houseTypes
+          .where((t) => t.typeName == ho.houseType)
+          .firstOrNull,
+      idOf: (t) => 'house_type_option_${t.typeName}',
+    );
+    if (type == null || !mounted) return;
+    final saved = await widget.controller.updateHomeOwner(
+      unitId: ho.unitId,
+      houseType: type.typeName,
+    );
+    if (!mounted) return;
+    if (!saved) {
+      SpToast.error(context, 'Daire tipi kaydedilemedi. Tekrar deneyin.');
+      return;
+    }
+    await widget.controller.fetchHomeOwners();
+    if (mounted) SpToast.success(context, 'Daire tipi güncellendi.');
+  }
+
   Widget _identity(BuildContext context, HomeOwnerItem ho) {
     final occupant = ho.isTenantOccupied
         ? (ho.tenantFullName ?? '')
@@ -439,6 +464,21 @@ extension _UnitDetails on _UnitWorkspacePageState {
             row('Aylık Aidat', formatTry(ho.monthlyDues)),
             if (ho.houseType != null && ho.houseType!.isNotEmpty)
               row('Daire Tipi', ho.houseType!),
+            if (widget.controller.userSession.hasPermission('PERSON_MANAGE') &&
+                widget.controller.houseTypes.isNotEmpty)
+              testId(
+                'btn_change_house_type',
+                TextButton.icon(
+                  key: const Key('btn_change_house_type'),
+                  onPressed: () => _changeHouseType(ho),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(
+                    ho.houseType == null || ho.houseType!.isEmpty
+                        ? 'Daire tipi ata'
+                        : 'Daire tipini değiştir',
+                  ),
+                ),
+              ),
           ]),
           // Operating and capital ledgers stay separate.
           section('Cari Hesaplar', [
