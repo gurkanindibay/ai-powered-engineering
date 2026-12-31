@@ -58,6 +58,8 @@ pub(super) fn joint_items_for_owner(
                 principal_outstanding: principal,
                 penalty_outstanding: penalty,
                 total_outstanding: principal + penalty,
+                paid_total: due.paid_principal + due.paid_penalty,
+                charged_penalty: due.delay_penalty,
                 operating_budget_id: inner.dues_budget_basis.get(&due.id).cloned(),
                 limitation_warning: days_overdue > limitation_days,
                 is_jointly_liable: true,

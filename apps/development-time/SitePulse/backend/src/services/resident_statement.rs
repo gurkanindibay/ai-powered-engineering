@@ -99,8 +99,7 @@ fn owed_roles(inner: &AppStateInner, unit: &IndependentUnit, person_id: i64) -> 
             .iter()
             .any(|(_, held_role, _)| held_role == role.as_str())
     };
-    // A joint owner owes alongside the charge's own debtor, and their share is
-    // reported under the owner section, so joint liability always names `OWNER`.
+    // A joint owner's share is reported under the owner section: it always names `OWNER`.
     let is_joint_owner = inner.dues.iter().any(|due| {
         crate::auth::same_id(&due.unit_id, &unit.id)
             && due.status.is_collectable()
@@ -559,6 +558,8 @@ fn debtor_sections(
                 principal_outstanding: principal,
                 penalty_outstanding: penalty,
                 total_outstanding: principal + penalty,
+                paid_total: d.paid_principal + d.paid_penalty,
+                charged_penalty: d.delay_penalty,
                 operating_budget_id: inner.dues_budget_basis.get(&d.id).cloned(),
                 limitation_warning: (today - d.due_date).num_days() > LIMITATION_DAYS,
                 is_jointly_liable: d.debtor_type.as_str() == DEBTOR_TENANT
@@ -575,8 +576,7 @@ fn debtor_sections(
             }
         }
 
-        // A section for every joint owner of the unit's tenant dues keeps their
-        // joint obligations reachable; the final retain scopes to the caller.
+        // Every joint owner of the unit's tenant dues gets a section (scoped at the end).
         if debtor == DEBTOR_OWNER {
             for due in inner.dues.iter().filter(|d| {
                 crate::auth::same_id(&d.unit_id, &unit.id)

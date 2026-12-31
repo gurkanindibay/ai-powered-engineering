@@ -359,6 +359,12 @@ pub struct StatementOpenItem {
     pub principal_outstanding: Decimal,
     pub penalty_outstanding: Decimal,
     pub total_outstanding: Decimal,
+    /// Already paid (principal and late fee): what a cancellation moves to advance.
+    #[serde(default)]
+    pub paid_total: Decimal,
+    /// Whole late fee charged, paid or not: what a cancellation reverses.
+    #[serde(default)]
+    pub charged_penalty: Decimal,
     /// The operating budget the liability was accrued from (its legal basis).
     pub operating_budget_id: Option<String>,
     /// Older than five years: the claim may be time-barred (TBK 147/1).

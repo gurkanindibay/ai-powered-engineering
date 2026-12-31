@@ -40,7 +40,13 @@ String? correctionImpactText({
     _ => Decimal.zero,
   };
   if (after == null) return null;
-  final cancels = kind == AccrualCorrectionKind.cancel;
+  // As the server plans it: every kind but a credit note cancels the due, and a
+  // transfer of less than the principal is booked as a credit note.
+  final cancels =
+      kind != AccrualCorrectionKind.creditNote &&
+      !(kind == AccrualCorrectionKind.responsibilityTransfer &&
+          creditLimit != null &&
+          after < creditLimit);
   // A cancellation also returns what was already paid and drops the late fee.
   final advance = cancels
       ? (paid ?? Decimal.zero)
