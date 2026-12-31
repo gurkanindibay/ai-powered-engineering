@@ -43,6 +43,7 @@ class AccountantBoardRow {
     this.waitingPeriods = const [],
     this.closeDueDate,
     this.closeAvailable = false,
+    this.pendingExitSettlements,
   }) : outstanding = outstanding ?? Decimal.zero,
        advanceBalance = advanceBalance ?? Decimal.zero;
 
@@ -76,9 +77,11 @@ class AccountantBoardRow {
     monthOutstanding: readDecimalOrNull(json, 'month_outstanding'),
     advanceBalance: readDecimal(json, 'advance_balance'),
     monthsAwaitingClose: json['months_awaiting_close'] as int? ?? 0,
-    waitingPeriods: (json['waiting_periods'] as List? ?? const []).cast<String>(),
+    waitingPeriods: (json['waiting_periods'] as List? ?? const [])
+        .cast<String>(),
     closeDueDate: DateTime.tryParse(json['close_due_date']?.toString() ?? ''),
     closeAvailable: json['close_available'] == true,
+    pendingExitSettlements: json['pending_exit_settlements'] as int?,
   );
 
   final String siteId;
@@ -115,4 +118,7 @@ class AccountantBoardRow {
   final List<String> waitingPeriods;
   final DateTime? closeDueDate;
   final bool closeAvailable;
+
+  /// Null when the server cannot load the approval queue.
+  final int? pendingExitSettlements;
 }

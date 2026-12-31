@@ -18,6 +18,7 @@ import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -121,6 +122,16 @@ class _FakePeriodRepository implements PaymentsPhase3Repository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ExitQueueRepository extends _FakePeriodRepository {
+  int loads = 0;
+
+  @override
+  Future<List<AdvanceExitSettlement>> advanceExitSettlements() async {
+    loads++;
+    return [];
+  }
 }
 
 class _BankBlockedRepository extends _FakePeriodRepository {
@@ -395,6 +406,52 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
     expect(view.value, isNull);
+  });
+
+  // covers: SC-07-18-27
+  testWidgets('waiting exit requests open the assigned site queue', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _FakeAccountantRepository()
+      ..rows = [
+        AccountantBoardRow.fromJson({
+          'site_id': '2',
+          'site_name': 'Begonya',
+          'checklist_status': 'UP_TO_DATE',
+          'pending_exit_settlements': 2,
+        }),
+        AccountantBoardRow.fromJson({
+          'site_id': '3',
+          'site_name': 'Akasya',
+          'checklist_status': 'UP_TO_DATE',
+          'pending_exit_settlements': 0,
+        }),
+      ];
+    final payments = _ExitQueueRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AccountantBoardView(
+              repository: repository,
+              periodRepository: payments,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Begonya · 2 talep'), findsOneWidget);
+    expect(find.byKey(const Key('accountant_pending_exit_3')), findsNothing);
+    await tester.tap(find.byKey(const Key('accountant_pending_exit_2')));
+    await tester.pumpAndSettle();
+    expect(repository.opened, ['2']);
+    expect(payments.loads, 1);
+    expect(find.text('Çıkış avans talepleri'), findsOneWidget);
   });
 
   testWidgets('filters the board and opens a site', (tester) async {

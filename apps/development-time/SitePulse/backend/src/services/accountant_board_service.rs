@@ -11,12 +11,16 @@ use sitepulse_domain::domain::{parse_id_to_i64, FiscalYearState, PeriodReviewSta
 use crate::authorization::same_site;
 use crate::domain::billing_period::BillingPeriod;
 use crate::models::{
-    AccountantBoardRow, AccountantChecklistStatus, CloseCheckStatus, DuesPeriodStatus, Role, User,
+    AccountantBoardRow, AccountantChecklistStatus, AdvanceExitSettlement, CloseCheckStatus,
+    DuesPeriodStatus, Role, User, REQUEST_PENDING,
 };
 use crate::services::accountant_service::assigned_sites_for_user;
+use crate::services::advance_exit_settlement_service::AdvanceExitSettlementService;
 use crate::services::billing_period_service::{summary_for, BillingPeriodService};
 use crate::services::dues_ledger;
-use crate::services::finance_common::{is_open, site_today_at, FinanceError, FinanceResult};
+use crate::services::finance_common::{
+    is_open, same_actor, site_today_at, Caller, FinanceError, FinanceResult,
+};
 use crate::services::site_mode_service;
 use crate::services::DuesCalculationService;
 use crate::state::{AppState, AppStateInner};
@@ -58,13 +62,13 @@ impl<'a> AccountantBoardService<'a> {
             .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
         let mut rows = Vec::with_capacity(sites.len());
         for site_id in sites {
-            rows.push(self.row(&site_id).await?);
+            rows.push(self.row(&site_id, user).await?);
         }
         rows.sort_by(|a, b| urgency(a).cmp(&urgency(b)));
         Ok(rows)
     }
 
-    async fn row(&self, site_id: &str) -> FinanceResult<AccountantBoardRow> {
+    async fn row(&self, site_id: &str, user: &User) -> FinanceResult<AccountantBoardRow> {
         let (mut row, open_month, close_is_a_task) = {
             let inner = self.state.inner.read().await;
             let (mut row, open_month) = site_row(&inner, site_id, self.state.now());
@@ -77,6 +81,23 @@ impl<'a> AccountantBoardService<'a> {
             }) && site_mode_service::period_task_due(&inner, site_id);
             (row, open_month, close_is_a_task)
         };
+        if self.state.db_pool().is_some() {
+            let caller = Caller {
+                site_id: site_id.to_string(),
+                user_id: user.id.clone(),
+                email: user.email.clone(),
+                role: Role::Accountant,
+                unit_id: None,
+            };
+            let (settlements, can_self_approve) = AdvanceExitSettlementService::new(self.state)
+                .list_with_self_approval(&caller)
+                .await?;
+            row.pending_exit_settlements = Some(awaiting_decision_count(
+                &settlements,
+                &caller.actor(),
+                can_self_approve,
+            ));
+        }
         let (Some(period_id), Some((month, today))) = (row.period_id.clone(), open_month) else {
             return Ok(row);
         };
@@ -172,6 +193,22 @@ fn add_figures(
 
 /// Everything of a row that needs no close evaluation, with the open month and
 /// the site's local date when there is a month to evaluate.
+/// Pending requests this actor may decide: their own count only when self-approval applies.
+pub fn awaiting_decision_count(
+    settlements: &[AdvanceExitSettlement],
+    actor: &str,
+    can_self_approve: bool,
+) -> u32 {
+    let count = settlements
+        .iter()
+        .filter(|item| {
+            item.status == REQUEST_PENDING
+                && (can_self_approve || !same_actor(&item.requested_by, actor))
+        })
+        .count();
+    u32::try_from(count).unwrap_or(u32::MAX)
+}
+
 fn site_row(
     inner: &AppStateInner,
     site_id: &str,
@@ -286,6 +323,7 @@ fn site_row(
         waiting_periods: waiting.into_iter().map(|(_, name)| name).collect(),
         close_due_date: deadline,
         close_available: false,
+        pending_exit_settlements: None,
     };
     (row, open.map(|(month, _)| (month, today)))
 }

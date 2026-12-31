@@ -10,7 +10,9 @@ use sitepulse_backend::app::build_router;
 use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::models::*;
 use sitepulse_backend::security;
-use sitepulse_backend::services::accountant_board_service::AccountantBoardService;
+use sitepulse_backend::services::accountant_board_service::{
+    awaiting_decision_count, AccountantBoardService,
+};
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::finance_common::FinanceError;
 use sitepulse_backend::state::AppState;
@@ -539,4 +541,45 @@ async fn the_open_total_includes_the_late_fee_evaluated_up_to_today() {
     let board = rows(&state, &accountant).await;
 
     assert_eq!(row(&board, "71").outstanding, Decimal::new(10_600, 2));
+}
+
+// covers: SC-07-18-26
+#[test]
+fn only_pending_requests_the_accountant_may_decide_are_counted() {
+    let request = |id: i64, requested_by: &str, status: &str| AdvanceExitSettlement {
+        id,
+        site_id: "71".to_string(),
+        unit_id: "1".to_string(),
+        unit_label: String::new(),
+        request_key: id.to_string(),
+        kind: "PAYOUT".to_string(),
+        source_debtor: "TENANT".to_string(),
+        target_debtor: None,
+        amount: Decimal::ONE,
+        beneficiary_name: "Departing Resident".to_string(),
+        beneficiary_person_id: None,
+        note: None,
+        requested_by: requested_by.to_string(),
+        status: status.to_string(),
+        decided_by: None,
+        decided_at: None,
+        decision_note: None,
+        payment_reference: None,
+        self_approved: false,
+        created_at: Utc.with_ymd_and_hms(2026, 11, 20, 9, 0, 0).unwrap(),
+    };
+    let settlements = [
+        request(1, "manager@site.test", REQUEST_PENDING),
+        request(2, "accountant@site.test", REQUEST_PENDING),
+        request(3, "manager@site.test", "APPROVED"),
+    ];
+
+    assert_eq!(
+        awaiting_decision_count(&settlements, "accountant@site.test", false),
+        1
+    );
+    assert_eq!(
+        awaiting_decision_count(&settlements, "accountant@site.test", true),
+        2
+    );
 }

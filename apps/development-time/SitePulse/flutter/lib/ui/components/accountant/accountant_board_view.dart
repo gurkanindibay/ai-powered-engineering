@@ -10,6 +10,7 @@ import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
 import '../../navigation/sub_view.dart';
+import '../../payments/advance_exit_settlement_queue.dart';
 import '../app_fullscreen_page.dart';
 import '../dues/billing_period_close_controller.dart';
 import '../dues/dues_close_wizard.dart';
@@ -153,6 +154,31 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
     }
   }
 
+  Future<void> _openExitSettlements(AccountantBoardRow row) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    try {
+      await _repository.openSite(row.siteId);
+      if (!mounted) return;
+      await AppFullscreenPage.push<void>(
+        context: context,
+        builder: (_) =>
+            AdvanceExitSettlementQueuePage(repository: widget.periodRepository),
+      );
+      if (mounted) await _load();
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Accountant approval queue could not be opened',
+        tag: 'AccountantBoard',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) SpToast.error(context, 'Talepler açılamadı.');
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
   Future<void> _close(AccountantBoardRow row) async {
     if (_opening) return;
     setState(() => _opening = true);
@@ -213,6 +239,26 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
           open: () => _open(row),
           builder: (_, _) => const SizedBox.shrink(),
         ),
+      if (_rows.any((row) => (row.pendingExitSettlements ?? 0) > 0)) ...[
+        Text(
+          'Onayınızı bekleyen çıkış avans talepleri',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        for (final row in _rows)
+          if ((row.pendingExitSettlements ?? 0) > 0)
+            testId(
+              'accountant_pending_exit_${row.siteId}',
+              OutlinedButton.icon(
+                key: Key('accountant_pending_exit_${row.siteId}'),
+                onPressed: _opening ? null : () => _openExitSettlements(row),
+                icon: const Icon(Icons.assignment_turned_in_outlined),
+                label: Text(
+                  '${row.siteName} · ${row.pendingExitSettlements} talep',
+                ),
+              ),
+            ),
+        const SizedBox(height: AppSpacing.lg),
+      ],
       AccountantBoardSummary(rows: _rows),
       const SizedBox(height: AppSpacing.lg),
       Wrap(

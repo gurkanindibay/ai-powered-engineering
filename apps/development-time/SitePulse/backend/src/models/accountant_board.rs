@@ -58,4 +58,7 @@ pub struct AccountantBoardRow {
     pub close_due_date: Option<NaiveDate>,
     /// The month can be closed and the site screen offers it as a task.
     pub close_available: bool,
+    /// Pending exit-advance requests this accountant may approve, or unknown without storage.
+    #[serde(default)]
+    pub pending_exit_settlements: Option<u32>,
 }
