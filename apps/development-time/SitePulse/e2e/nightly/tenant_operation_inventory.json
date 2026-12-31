@@ -2463,6 +2463,16 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/payments/reassignments/preview",
+      "applicability": "tenant_reference",
+      "reason": "The preview accepts a receipt, a target unit and an optional site ID.",
+      "evidence": "backend/src/app.rs: handlers::preview_payment_reassignment (Require(PaymentReverse))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_payment_reassignment_is_site_scoped"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/payments/reassignments/{id}/decide",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter id.",
