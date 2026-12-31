@@ -1,8 +1,5 @@
-use std::sync::Arc;
-
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use chrono::{NaiveDate, TimeZone, Utc};
 use rust_decimal::Decimal;
-use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::models::{
     BulkTariffCorrectionRequest, DebtStatus, DebtorType, DecideRequest, DuesLiability, DuesPeriod,
     DuesPeriodStatus, ExpenseType, RequestCorrectionRequest, Role, CORRECTION_CREDIT_NOTE,
@@ -14,15 +11,6 @@ use sitepulse_backend::services::finance_common::Caller;
 use sitepulse_backend::state::AppState;
 
 const SITE: &str = "site-1";
-
-#[derive(Debug)]
-struct FixedClock(DateTime<Utc>);
-
-impl Clock for FixedClock {
-    fn now(&self) -> DateTime<Utc> {
-        self.0
-    }
-}
 
 fn d(s: &str) -> Decimal {
     Decimal::from_str_exact(s).unwrap()
@@ -44,9 +32,7 @@ fn manager(user: &str) -> Caller {
 
 async fn setup_bulk_tariff_fixture() -> AppState {
     let mut state = AppState::new_with_test_fixtures();
-    state.clock = Arc::new(FixedClock(
-        Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap(),
-    ));
+    state.clock = crate::support::clock_at(2026, 12, 10);
     let mut inner = state.inner.write().await;
     inner.dues.clear();
     inner.finance.corrections.clear();

@@ -2,7 +2,7 @@
 //! posted is edited: a correction records the old and the new figure, and the
 //! books post a reversal and a new line from it.
 
-use chrono::{Datelike, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use sitepulse_domain::domain::opening_balance::{
     check_amount, check_debt, check_money, OpeningMoney,
@@ -18,7 +18,12 @@ use crate::state::{AppState, AppStateInner};
 
 /// OB-12: dated on the opening date while the first month and year are open,
 /// otherwise today, in the first month that still takes entries.
-fn correction_date(inner: &AppStateInner, site_id: &str, opening_date: NaiveDate) -> NaiveDate {
+fn correction_date(
+    inner: &AppStateInner,
+    site_id: &str,
+    opening_date: NaiveDate,
+    now: DateTime<Utc>,
+) -> NaiveDate {
     let closed = |date: NaiveDate| {
         let key = BillingPeriod::of_date(date).key();
         inner.dues_periods.iter().any(|period| {
@@ -38,7 +43,7 @@ fn correction_date(inner: &AppStateInner, site_id: &str, opening_date: NaiveDate
     if !closed(opening_date) && !year_locked {
         return opening_date;
     }
-    let mut date = site_today(inner, site_id).max(opening_date);
+    let mut date = site_today_at(inner, site_id, now).max(opening_date);
     while closed(date) {
         let next = NaiveDate::from_ymd_opt(date.year(), date.month(), 1)
             .and_then(|first| first.checked_add_months(chrono::Months::new(1)));
@@ -395,7 +400,7 @@ pub async fn correct(
             .and_then(|id| inner.dues.iter().find(|d| d.id == id))
             .cloned();
         (
-            correction_date(&inner, &caller.site_id, opening.opening_date),
+            correction_date(&inner, &caller.site_id, opening.opening_date, state.now()),
             current_due,
             opening,
         )

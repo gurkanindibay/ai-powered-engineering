@@ -67,7 +67,8 @@ def test_receipt_shows_number_and_penalty_principal_advance_split(login_as, page
     by_id(page, "receipt_number").wait_for(timeout=10_000)
 
     assert text_of(by_id(page, "receipt_number")) == overdue_payment["receipt_number"]
-    assert overdue_payment["receipt_number"].startswith("TAH-2026-")
+    issued_year = overdue_payment["issued_at"][:4]  # the number carries the issue year
+    assert overdue_payment["receipt_number"].startswith(f"TAH-{issued_year}-")
     penalty = _amount(text_of(by_id(page, "receipt_allocated_penalty")))
     principal = _amount(text_of(by_id(page, "receipt_allocated_principal")))
     advance = _amount(text_of(by_id(page, "receipt_allocated_advance")))

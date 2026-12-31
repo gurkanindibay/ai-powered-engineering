@@ -255,7 +255,9 @@ async fn when_catch_up_reaches_the_limit_then_older_periods_are_reported_not_acc
 // covers: SC-07-10-05, SC-13-12-04
 #[tokio::test]
 async fn when_paid_inside_the_grace_period_then_the_late_fee_is_zero() {
-    let state = AppState::new_with_test_fixtures();
+    // Back-dating is limited to 90 days, so "today" sits next to the payment date.
+    let state =
+        AppState::new_with_test_fixtures().with_clock(crate::support::clock_at(2026, 10, 19));
     {
         let mut inner = state.inner.write().await;
         inner.dues.clear();

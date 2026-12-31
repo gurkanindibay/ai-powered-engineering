@@ -377,6 +377,8 @@ async fn close_month(state: &AppState, period: &str) {
 #[tokio::test]
 async fn a_correction_after_the_first_month_closed_is_reversed_and_replaced_today() {
     let (state, unit) = new_site().await;
+    // Pinned so the late fee accrued by "today" stays below the amounts compared below.
+    let state = state.with_clock(crate::support::clock_at(2026, 7, 15));
     let view = confirmed(&state, vec![debt(&unit)]).await;
     let due_id = view.opening.expect("opening").lines[0]
         .due_id

@@ -960,7 +960,9 @@ async fn dev_quick_login_routes_return_404_when_dev_routes_disabled() {
 
 #[tokio::test]
 async fn dev_quick_login_lists_active_users_and_rejects_unknown_or_suspended_sites() {
+    // Inside the fixture sites' license term: an expired site has no quick-login users.
     let mut state = AppState::new_with_test_fixtures();
+    state.clock = crate::support::clock_at(2026, 12, 1);
     state.settings.dev_routes_enabled = true;
     {
         let mut inner = state.inner.write().await;
