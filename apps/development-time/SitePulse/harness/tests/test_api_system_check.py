@@ -23,25 +23,37 @@ api_check = _load("api_system_check")
 
 class BillingPeriodLifecycleTests(unittest.TestCase):
     def test_accrual_uses_a_due_date_within_the_seeded_period(self):
-        context = SimpleNamespace(
-            backend=SimpleNamespace(db_name="test", base="http://example.test"),
-            accrual_check_period_id="12", accrual_check_period_key="2026-11",
-            site_id="1", manager="manager", second_site_manager="second",
-            write_denied_user="resident",
-            psql=SimpleNamespace(run=Mock(side_effect=["CLOSED", "REOPENED"])),
-        )
-        responses = [
-            (200, '{"period_key":"2026-11"}'), (409, ''),
-            (201, '{"id":"1"}'), (403, ''), (200, '{"status":"APPROVED"}'),
-            (403, ''), (403, ''), (403, ''), (403, ''),
-        ]
-        with patch.object(api_check, "http", side_effect=responses) as http:
-            passed, _ = api_check.check_billing_period_lifecycle_http(context)
-        self.assertTrue(passed)
-        requests = [call.kwargs["body"] for call in http.call_args_list
-                    if call.args[1].endswith("/accrue-period")]
-        self.assertEqual([request["due_date"] for request in requests],
-                         ["2026-11-01", "2026-11-01"])
+        for period in ("2026-11", "2026-12"):
+            with self.subTest(period=period):
+                context = SimpleNamespace(
+                    backend=SimpleNamespace(db_name="test", base="http://example.test"),
+                    accrual_check_period_id="12", accrual_check_period_key=period,
+                    site_id="1", manager="manager", second_site_manager="second",
+                    write_denied_user="resident",
+                    psql=SimpleNamespace(run=Mock(side_effect=["CLOSED", "REOPENED"])),
+                )
+
+                def respond(method, url, *, token, body=None):
+                    self.assertEqual(method, "POST")
+                    if token == "resident":
+                        return 403, ""
+                    if url.endswith("/close"):
+                        return 200, f'{{"period_key":"{period}"}}'
+                    if url.endswith("/accrue-period"):
+                        return 409, ""
+                    if url.endswith("/reopen"):
+                        return 201, '{"id":"1"}'
+                    if url.endswith("/decide"):
+                        return (200, '{"status":"APPROVED"}') if token == "second" else (403, "")
+                    self.fail(f"Unexpected request: {method} {url}")
+
+                with patch.object(api_check, "http", side_effect=respond) as http:
+                    passed, _ = api_check.check_billing_period_lifecycle_http(context)
+                self.assertTrue(passed)
+                requests = [call.kwargs["body"] for call in http.call_args_list
+                            if call.args[1].endswith("/accrue-period")]
+                self.assertEqual([request["due_date"] for request in requests],
+                                 [f"{period}-01", f"{period}-01"])
 
 
 class BackendTargetDirTests(unittest.TestCase):
