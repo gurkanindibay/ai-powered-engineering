@@ -21,3 +21,9 @@ Feature: Account movement ledger and payment receipts
     When the tenant opens the listed receipt and downloads its PDF
     Then both requests succeed for that tenant
     And another site's reader cannot open the receipt
+
+  @SC-01-05-04 @layer:backend @linked @edge @role_resident
+  Scenario: A public receipt verification page is styled without relaxing other routes
+    When a browser opens a receipt verification link
+    Then the response includes responsive styling and a policy allowing only that style
+    And the receipt values remain escaped and the response is not cached

@@ -48,9 +48,9 @@ void main() {
                 )
               : find.descendant(
                   of: find.byType(BottomNavigationBar),
-                  // The smallest phones show the short labels (#1844).
+                  // Phone navigation shows short labels that fit without truncation.
                   matching: find.text(
-                    width < 360
+                    width < AppBreakpoints.phone
                         ? const {
                                 'Aidat Yönetimi': 'Aidat',
                                 'Sakinler & Malikler': 'Sakinler',

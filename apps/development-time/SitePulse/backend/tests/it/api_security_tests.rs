@@ -1261,3 +1261,45 @@ fn predictable_passwords_are_refused() {
     }
     assert!(validate_password_for_account("mavi-kapi-27-ev", "a@x.com", "A").is_ok());
 }
+
+// covers: SC-01-05-04
+#[tokio::test]
+async fn public_receipt_page_has_a_scoped_style_policy() {
+    let app = build_router(AppState::new_with_test_fixtures());
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/public/receipts/verify?no=missing&h=invalid")
+                .header("accept", "text/html")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get("content-security-policy").unwrap(),
+        sitepulse_backend::services::receipt_document::VERIFICATION_CSP
+    );
+    assert_eq!(response.headers().get("cache-control").unwrap(), "no-store");
+    let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let page = std::str::from_utf8(&body).unwrap();
+    assert!(page.contains("<style>"));
+    assert!(page.contains("Makbuz doğrulanamadı"));
+    assert!(page.contains("<dd>missing</dd>"));
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/health")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        response.headers().get("content-security-policy").unwrap(),
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+    );
+}

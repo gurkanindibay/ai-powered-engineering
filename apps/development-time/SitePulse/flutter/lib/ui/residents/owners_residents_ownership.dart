@@ -267,7 +267,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                               strokeWidth: 2,
                             ),
                           )
-                        : const Text('Tapu Devrini Onayla'),
+                        : const Text('Devri Onayla'),
                   ),
                 ),
               ],

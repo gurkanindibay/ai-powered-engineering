@@ -277,6 +277,7 @@ void main() {
     // The row shows the status, the month totals and a pack shortcut.
     expect(find.textContaining('Tahsil:'), findsOneWidget);
     expect(find.byKey(const Key('auditor_pack_p1')), findsOneWidget);
+    expect(find.text('Kapanış paketi (PDF)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('auditor_finding_p1')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Missing invoice');

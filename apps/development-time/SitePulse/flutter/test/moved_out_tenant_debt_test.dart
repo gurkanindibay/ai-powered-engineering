@@ -298,7 +298,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tümü'));
       await tester.pumpAndSettle();
-      expect(find.text('Ödeme Makbuzları & Dekontlar'), findsOneWidget);
+      expect(find.text('Makbuzlar'), findsOneWidget);
       expect(find.textContaining('D:0'), findsNothing);
       await tester.tap(find.text('Kapat'));
       await tester.pumpAndSettle();

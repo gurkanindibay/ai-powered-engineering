@@ -255,7 +255,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify receipts dialog title and that it displays credit transactions from accountTransactions
-    expect(find.text('Ödeme Makbuzları & Dekontlar'), findsOneWidget);
+    expect(find.text('Makbuzlar'), findsOneWidget);
     final firstCreditTx = controller.accountTransactions.firstWhere((t) => t.isCredit);
     expect(find.text(firstCreditTx.title), findsWidgets);
     expect(find.text(firstCreditTx.amountStr), findsWidgets);

@@ -335,6 +335,10 @@ void main() {
         await tester.tap(find.byTooltip('Manuel Tahsilat Girişi'));
         await tester.pumpAndSettle();
         expect(find.text('Manuel Tahsilat Girişi'), findsOneWidget);
+        final role = tester.widget<DropdownButtonFormField<String>>(
+          find.byKey(const Key('payment_manual_role')),
+        );
+        expect(role.decoration.labelText, 'Ödeyen Rolü');
         await tester.tap(find.text('Tahsilatı Kaydet & Makbuz Üret'));
         await tester.pumpAndSettle();
         expect(find.text('Tutar zorunludur'), findsOneWidget);

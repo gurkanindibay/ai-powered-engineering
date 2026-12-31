@@ -82,3 +82,9 @@ Feature: Material 3 resident dashboard screens
     When the owner opens the home screen
     Then the account statement entry appears before the balance cards
     And the entry opens the active unit statement
+
+  @SC-01-04-14 @layer:flutter @linked @edge @role_resident
+  Scenario: Issue reports communicate the description minimum and category selection
+    When a resident opens the issue report form
+    Then the description minimum is visible before submission
+    And the category choices expose mutually exclusive selection semantics

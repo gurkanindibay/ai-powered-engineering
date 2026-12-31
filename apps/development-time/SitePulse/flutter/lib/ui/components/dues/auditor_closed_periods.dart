@@ -323,10 +323,10 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                         children: [
                           testId(
                             'auditor_pack_${period.id}',
-                            IconButton(
+                            OutlinedButton.icon(
                               key: Key('auditor_pack_${period.id}'),
-                              tooltip: 'Kapanış paketi (PDF)',
                               icon: const Icon(Icons.picture_as_pdf_outlined),
+                              label: const Text('Kapanış paketi (PDF)'),
                               onPressed: () => downloadClosingPack(
                                 context,
                                 repository:

@@ -70,13 +70,33 @@ fn html_escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// What a third party sees after scanning a receipt's QR code. No styles: the
-/// API's content security policy blocks them, and no payer data is disclosed.
+// The CSP hash must match these exact bytes. The security tests verify the policy.
+const VERIFICATION_STYLE: &str = r#"
+:root { color-scheme: light; font-family: system-ui, sans-serif; color: #172b40; background: #eef3f8; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+main { width: min(100%, 36rem); background: #fff; border: 1px solid #cbd5e1; border-radius: 1rem; overflow: hidden; box-shadow: 0 0.5rem 2rem #172b4014; }
+header { padding: 1.5rem; background: #f8fafc; border-bottom: 1px solid #cbd5e1; }
+.brand { margin: 0 0 0.5rem; font-size: 0.875rem; font-weight: 700; color: #42566d; }
+h1 { margin: 0; font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.2; }
+.valid h1 { color: #14613d; }
+.invalid h1, .reversed h1 { color: #943b13; }
+section { padding: 1.5rem; }
+dl { margin: 0; }
+dt { color: #42566d; font-size: 0.875rem; font-weight: 600; }
+dd { margin: 0.25rem 0 1rem; overflow-wrap: anywhere; }
+dd:last-child { margin-bottom: 0; }
+p { line-height: 1.5; }
+"#;
+
+pub const VERIFICATION_CSP: &str = "default-src 'none'; style-src 'sha256-ccBOA0A+5UvgJblYFM54GD9p+CCr4gG8bP1dqawLsxY='; frame-ancestors 'none'; base-uri 'none'";
+
+/// What a third party sees after scanning a receipt's QR code. No payer data is disclosed.
 pub fn verification_page(check: &ReceiptVerification) -> String {
-    let heading = match (check.valid, check.reversed) {
-        (false, _) => "Makbuz doğrulanamadı",
-        (true, true) => "Makbuz iptal edilmiş",
-        (true, false) => "Makbuz geçerli",
+    let (heading, status) = match (check.valid, check.reversed) {
+        (false, _) => ("Makbuz doğrulanamadı", "invalid"),
+        (true, true) => ("Makbuz iptal edilmiş", "reversed"),
+        (true, false) => ("Makbuz geçerli", "valid"),
     };
     let mut rows = vec![("Makbuz no", check.receipt_number.clone())];
     if let Some(kind) = &check.receipt_type {
@@ -111,7 +131,9 @@ pub fn verification_page(check: &ReceiptVerification) -> String {
     format!(
         "<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-         <title>{heading}</title></head><body><h1>{heading}</h1>{note}<dl>{list}</dl></body></html>"
+         <title>{heading}</title><style>{VERIFICATION_STYLE}</style></head>\
+         <body><main class=\"{status}\"><header><p class=\"brand\">SitePulse · Makbuz doğrulama</p>\
+         <h1>{heading}</h1></header><section>{note}<dl>{list}</dl></section></main></body></html>"
     )
 }
 
@@ -578,6 +600,51 @@ pub fn render_text_document(document: &TextDocument) -> Result<Vec<u8>, Document
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verification_style_is_pinned_to_the_csp() {
+        use base64::Engine;
+        use sha2::{Digest, Sha256};
+
+        let digest =
+            base64::engine::general_purpose::STANDARD.encode(Sha256::digest(VERIFICATION_STYLE));
+        assert_eq!(
+            VERIFICATION_CSP,
+            format!("default-src 'none'; style-src 'sha256-{digest}'; frame-ancestors 'none'; base-uri 'none'")
+        );
+    }
+
+    #[test]
+    fn verification_page_escapes_values_and_preserves_status_details() {
+        let mut check = ReceiptVerification {
+            valid: true,
+            receipt_number: "<script>bad</script>".to_string(),
+            receipt_type: None,
+            issued_at: None,
+            total_amount: Some(Decimal::new(12345, 2)),
+            issuer_name: Some("A & B \"Site\"".to_string()),
+            reversed: false,
+        };
+        let page = verification_page(&check);
+        assert!(page.contains("class=\"valid\""));
+        assert!(page.contains("&lt;script&gt;bad&lt;/script&gt;"));
+        assert!(page.contains("A &amp; B &quot;Site&quot;"));
+        assert!(page.contains("₺123,45"));
+        assert!(!page.contains("<script>"));
+
+        check.reversed = true;
+        let page = verification_page(&check);
+        assert!(page.contains("class=\"reversed\""));
+        assert!(page.contains("Makbuz iptal edilmiş"));
+
+        check.valid = false;
+        let page = verification_page(&check);
+        assert!(page.contains("class=\"invalid\""));
+        assert!(page.contains("&lt;script&gt;bad&lt;/script&gt;"));
+        assert!(page.contains("A &amp; B &quot;Site&quot;"));
+        assert!(page.contains("123,45"));
+        assert!(!page.contains("İptal edildi mi"));
+    }
 
     #[test]
     fn long_642_income_label_fits_in_label_column_without_crossing_value_column() {

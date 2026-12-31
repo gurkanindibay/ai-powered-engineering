@@ -14,6 +14,7 @@ import '../../components/app_fullscreen_page.dart';
 import '../../design_system/sp_clipboard.dart';
 import '../../design_system/sp_feedback.dart';
 import '../../design_system/sp_share.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../dashboard_controller.dart';
@@ -129,10 +130,15 @@ void showIssueReportDialog(
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children:
-                  kIssueReportCategories.map((cat) {
-                    final isSelected = selectedCategory == cat;
-                    return ChoiceChip(
+              children: kIssueReportCategories.map((cat) {
+                final isSelected = selectedCategory == cat;
+                return Semantics(
+                  label: cat,
+                  inMutuallyExclusiveGroup: true,
+                  checked: isSelected,
+                  onTap: () => setDlgState(() => selectedCategory = cat),
+                  child: ExcludeSemantics(
+                    child: ChoiceChip(
                       label: Text(
                         cat,
                         style: TextStyle(
@@ -152,8 +158,10 @@ void showIssueReportDialog(
                       ),
                       onSelected: (_) =>
                           setDlgState(() => selectedCategory = cat),
-                    );
-                  }).toList(),
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
             const SizedBox(height: 16),
             Text(
@@ -178,6 +186,7 @@ void showIssueReportDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Açıklama',
+                  helperText: 'En az 5 karakter girin.',
                   hintText: 'Sorunun yerini ve detayını kısaca yazın...',
                   hintStyle: TextStyle(
                     color: AppColors.textSecondary(context),
