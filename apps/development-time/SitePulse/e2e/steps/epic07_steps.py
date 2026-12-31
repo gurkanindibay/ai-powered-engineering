@@ -36,8 +36,7 @@ def supported_bank_catalogue(bank_code: str, statement_format: str) -> None:
 def open_statement_upload(login_as, page) -> None:
     login_as("manager")
     ManagerCockpit(page).wait()
-    DuesManagement(page).open()
-    by_id(page, "btn_open_bank_import").click()
+    DuesManagement(page).open().open_bank_import()
 
 
 @when("the sample workbook options are displayed")
