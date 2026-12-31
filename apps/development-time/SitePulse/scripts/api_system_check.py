@@ -887,7 +887,7 @@ def check_billing_period_lifecycle_http(ctx: Context) -> Tuple[bool, str]:
     snapshot = json.loads(close_body)
     accrual_status = http("POST", f"{b}/api/v1/dues/accrue-period", token=ctx.manager, body={
         "site_id": ctx.site_id, "period": ctx.accrual_check_period_key,
-        "due_date": time.strftime("%Y-%m-%d"),
+        "due_date": f"{ctx.accrual_check_period_key}-01",
     })[0]
     request_status, request_body = http("POST", f"{b}/api/v1/dues/periods/{period}/reopen", token=ctx.manager,
                                         body={"reason": "missed invoice API check"})
@@ -908,7 +908,7 @@ def check_billing_period_lifecycle_http(ctx: Context) -> Tuple[bool, str]:
                            token=ctx.write_denied_user, body={"approve": False})[0]
     resident_accrual = http("POST", f"{b}/api/v1/dues/accrue-period", token=ctx.write_denied_user, body={
         "site_id": ctx.site_id, "period": ctx.accrual_check_period_key,
-        "due_date": time.strftime("%Y-%m-%d"),
+        "due_date": f"{ctx.accrual_check_period_key}-01",
     })[0]
     ok = (snapshot.get("period_key") == ctx.accrual_check_period_key and accrual_status == 409
           and request_status == 201 and stayed_closed and self_approval == 403
