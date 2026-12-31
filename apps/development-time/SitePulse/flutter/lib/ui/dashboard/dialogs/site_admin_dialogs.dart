@@ -81,7 +81,7 @@ Future<void> showEditSiteDialog(
         : cityCtrl.text.trim();
     final address = addressCtrl.text.trim();
     if (saving) return;
-    saving = true;
+    setDialogState(() => saving = true);
     final saved = await controller.updateSite(
       siteId: site.id,
       name: siteName,
@@ -94,8 +94,8 @@ Future<void> showEditSiteDialog(
       planType: selectedPlanType,
       blocks: blocks,
     );
-    saving = false;
     if (!ctx.mounted) return;
+    setDialogState(() => saving = false);
     if (saved) {
       Navigator.pop(ctx);
       return;
@@ -150,7 +150,9 @@ Future<void> showEditSiteDialog(
               'btn_save_site_edit',
               ElevatedButton(
                 key: const Key('btn_save_site_edit'),
-                onPressed: () => submitSiteChanges(ctx, setDialogState),
+                onPressed: saving
+                    ? null
+                    : () => submitSiteChanges(ctx, setDialogState),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.successFill,
                   foregroundColor: Colors.white,
@@ -159,10 +161,15 @@ Future<void> showEditSiteDialog(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: const Text(
-                  'Değişiklikleri Kaydet',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
+                child: saving
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text(
+                        'Değişiklikleri Kaydet',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
               ),
             ),
           ],
