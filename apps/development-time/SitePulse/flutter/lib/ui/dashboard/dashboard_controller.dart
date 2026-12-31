@@ -596,6 +596,11 @@ class DashboardController extends ChangeNotifier {
     _collectionSummary = summarizeFlats(_monthlyFlats[month] ?? _flatsList);
   }
 
+  /// The loaded flats of [month]; empty when that month was not opened.
+  List<FlatPaymentStatus> flatsOfMonth(String month) =>
+      _monthlyFlats[month] ??
+      (month == _selectedDuesMonth ? _flatsList : const []);
+
   /// Every unit of the selected month, whatever the status filter is.
   List<FlatPaymentStatus> get monthFlats =>
       _monthlyFlats[_selectedDuesMonth] ?? _flatsList;

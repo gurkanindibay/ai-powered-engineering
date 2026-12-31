@@ -531,7 +531,11 @@ class SaleMonthSplitPreview {
     required this.newOwnerAmount,
     required this.oldOwnerDays,
     required this.newOwnerDays,
+    this.oldOwnerFee,
   });
+
+  /// Late fee the seller keeps on their share; absent from older servers.
+  final Decimal? oldOwnerFee;
 
   factory SaleMonthSplitPreview.fromJson(Map<String, dynamic> j) =>
       SaleMonthSplitPreview(
@@ -541,6 +545,9 @@ class SaleMonthSplitPreview {
         newOwnerAmount: readDecimal(j, 'new_owner_amount'),
         oldOwnerDays: _i(j, 'old_owner_days'),
         newOwnerDays: _i(j, 'new_owner_days'),
+        oldOwnerFee: j['old_owner_fee'] == null
+            ? null
+            : readDecimal(j, 'old_owner_fee'),
       );
 }
 

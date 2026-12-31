@@ -66,10 +66,19 @@ String accrualTariffSummary(
   List<HouseTypeTariff> houseTypes,
   DuesPeriodItem? period, {
   bool prorationEnabled = false,
+  List<FlatPaymentStatus> monthFlats = const [],
 }) {
+  // A second run of a month adds only the flats it has not billed yet.
+  final billed = {
+    for (final flat in monthFlats)
+      if (flat.billedAmount > Decimal.zero) (flat.block, flat.unitNo),
+  };
+  final partial = period != null && period.accruedUnitsCount > 0;
   final chargeableUnits = units
       .where(
-        (unit) => isUnitChargeable(unit, prorationEnabled: prorationEnabled),
+        (unit) =>
+            isUnitChargeable(unit, prorationEnabled: prorationEnabled) &&
+            !billed.contains((unit.block, unit.unitNo)),
       )
       .toList();
   final counts = <(String, Decimal), int>{};
@@ -106,7 +115,9 @@ String accrualTariffSummary(
       'Tarifeler daire tipine göre uygulanır.',
     for (final entry in counts.entries)
       '${entry.key.$1}: ${formatTry(entry.key.$2)} × ${entry.value} daire',
-    if (counts.isNotEmpty) 'Tahmini toplam: ${formatTry(total)}',
+    // Without the month's flats the billed ones cannot be left out of a total.
+    if (counts.isNotEmpty && !(partial && billed.isEmpty))
+      'Tahmini toplam: ${formatTry(total)}',
     if (untariffedCount > 0)
       '$untariffedCount dairede tarife tanımlı değil; tahakkukta atlanacak.',
     if (overrideCount > 0)
@@ -207,10 +218,7 @@ Future<void> showAccrueDuesDialog(
     initialPeriod = firstMonth;
     selectedMonth = _formatTurkishMonth(firstMonth);
   }
-  DateTime selectedDueDate = defaultAccrualDueDate(
-    initialPeriod,
-    today,
-  );
+  DateTime selectedDueDate = defaultAccrualDueDate(initialPeriod, today);
   final isDark = AppColors.isDark(context);
   // An unreadable policy falls back to the rule without proration.
   final proration = Future.sync(
@@ -401,6 +409,9 @@ Future<void> showAccrueDuesDialog(
                                   selectedMonth,
                                 ),
                                 prorationEnabled: snapshot.data ?? false,
+                                monthFlats: controller.flatsOfMonth(
+                                  selectedMonth,
+                                ),
                               ),
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,

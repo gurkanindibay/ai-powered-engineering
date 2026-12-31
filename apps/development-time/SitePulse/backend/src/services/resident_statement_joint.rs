@@ -9,6 +9,7 @@ use crate::models::{
 };
 use crate::services::dues_ledger::{self, DEBTOR_TENANT};
 use crate::services::finance_common::{period_status_of, site_today_at};
+use crate::services::resident_statement_timeline::money;
 use crate::services::DuesCalculationService;
 use crate::state::AppStateInner;
 
@@ -58,6 +59,8 @@ pub(super) fn joint_items_for_owner(
                 principal_outstanding: principal,
                 penalty_outstanding: penalty,
                 total_outstanding: principal + penalty,
+                paid_total: money(due.paid_principal + due.paid_penalty),
+                charged_penalty: money(due.delay_penalty),
                 operating_budget_id: inner.dues_budget_basis.get(&due.id).cloned(),
                 limitation_warning: days_overdue > limitation_days,
                 is_jointly_liable: true,

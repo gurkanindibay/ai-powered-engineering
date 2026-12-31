@@ -52,7 +52,13 @@ class StatementOpenItem {
     required this.limitationWarning,
     this.isJointlyLiable = false,
     this.openingBalance = false,
+    this.paidTotal,
+    this.chargedPenalty,
   });
+
+  /// Paid so far and the whole late fee charged; absent from older servers.
+  final Decimal? paidTotal;
+  final Decimal? chargedPenalty;
 
   factory StatementOpenItem.fromJson(Map<String, dynamic> j) =>
       StatementOpenItem(
@@ -74,6 +80,10 @@ class StatementOpenItem {
         limitationWarning: j['limitation_warning'] == true,
         isJointlyLiable: j['is_jointly_liable'] == true,
         openingBalance: j['opening_balance'] == true,
+        paidTotal: j['paid_total'] == null ? null : _dec(j['paid_total']),
+        chargedPenalty: j['charged_penalty'] == null
+            ? null
+            : _dec(j['charged_penalty']),
       );
 }
 

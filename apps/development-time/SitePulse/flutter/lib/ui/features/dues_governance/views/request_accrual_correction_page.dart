@@ -76,6 +76,8 @@ class _RequestAccrualCorrectionPageState
   String? _selectedUnitId;
   String? _selectedDueSummary;
   Decimal? _selectedOutstanding;
+  Decimal? _selectedLateFee;
+  Decimal? _selectedPaid;
   String? _newDebtorType;
   DateTime? _dueDate;
   bool _loadingPicker = false;
@@ -191,6 +193,8 @@ class _RequestAccrualCorrectionPageState
         _dueIdCtrl.text = selected.dueId;
         _maxOriginalPrincipal = selected.principal;
         _selectedOutstanding = selected.outstanding;
+        _selectedLateFee = selected.lateFee;
+        _selectedPaid = selected.paid;
         _selectedDueSummary = _summaryOf(selected);
         _clearSharePersonSelections();
       });
@@ -220,6 +224,8 @@ class _RequestAccrualCorrectionPageState
       setState(() {
         _maxOriginalPrincipal ??= due.principal;
         _selectedOutstanding = due.outstanding;
+        _selectedLateFee = due.lateFee;
+        _selectedPaid = due.paid;
         _selectedDueSummary = _summaryOf(due);
       });
     } catch (error) {
@@ -657,6 +663,8 @@ class _RequestAccrualCorrectionPageState
               entered: MoneyInput.parse(_amountCtrl.text).amount,
               sharesTotal: _sharesTotal,
               creditLimit: _maxOriginalPrincipal,
+              paid: _selectedPaid,
+              lateFee: _selectedLateFee,
             )
                 case final impact?) ...[
               const SizedBox(height: AppSpacing.md),

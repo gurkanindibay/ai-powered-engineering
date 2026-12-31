@@ -2086,6 +2086,9 @@ pub struct SaleMonthSplitPreview {
     pub new_owner_amount: Decimal,
     pub old_owner_days: i64,
     pub new_owner_days: i64,
+    /// Late fee the seller still owes on their share once the split is approved.
+    #[serde(default)]
+    pub old_owner_fee: Decimal,
 }
 
 /// What stays with the seller and what goes to the buyer at a sale of one unit.

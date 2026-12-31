@@ -35,3 +35,15 @@ Feature: One late-fee figure across dashboard, statement and ledger
     When a late fee is charged after close
     Then the current outstanding and the net charged late fee reflect the charge
     And the collected late fee remains zero
+
+  @SC-07-13-06 @layer:flutter @linked @edge @role_manager
+  Scenario: A cancellation preview names the advance and the cancelled late fee
+    Given a partly paid due with a late fee
+    When the manager previews its cancellation
+    Then the paid amount going to advance and the cancelled fee are stated
+
+  @SC-07-13-07 @layer:backend @linked @edge @role_manager
+  Scenario: A statement item states what was paid and the whole late fee
+    Given open charges on a unit
+    When the statement is built
+    Then each item carries the paid amount and the charged late fee

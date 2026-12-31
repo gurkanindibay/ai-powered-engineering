@@ -667,7 +667,7 @@ fn preview_sale_month_split(
                 .is_ok_and(|start| start < effective_date)
     })?;
     let period = BillingPeriod::of_date(effective_date);
-    let accrued: Decimal = inner
+    let (accrued, unpaid_fee) = inner
         .dues
         .iter()
         .filter(|due| {
@@ -676,8 +676,12 @@ fn preview_sale_month_split(
                 && due.expense_type == ExpenseType::OperationalDues
                 && due.status != DebtStatus::Cancelled
         })
-        .map(|due| due.principal_amount)
-        .sum();
+        .fold((Decimal::ZERO, Decimal::ZERO), |(principal, fee), due| {
+            (
+                principal + due.principal_amount,
+                fee + (due.delay_penalty - due.paid_penalty).max(Decimal::ZERO),
+            )
+        });
     if accrued <= Decimal::ZERO {
         return None;
     }
@@ -727,6 +731,10 @@ fn preview_sale_month_split(
         new_owner_amount,
         old_owner_days,
         new_owner_days,
+        // The fee follows the principal that stays with the seller.
+        old_owner_fee: sitepulse_domain::domain::round_money(
+            unpaid_fee * old_owner_amount / accrued,
+        ),
     })
 }
 

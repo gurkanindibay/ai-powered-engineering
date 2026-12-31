@@ -896,6 +896,14 @@ async fn when_a_statement_is_built_then_items_are_aged_and_each_debtor_sees_only
         .find(|x| x.debtor_type == "OWNER")
         .unwrap();
     assert_eq!(owner.current_due, d("100.00"));
+    // covers: SC-07-13-07
+    for item in &owner.open_items {
+        let stored = inner.dues.iter().find(|due| due.id == item.due_id).unwrap();
+        assert_eq!(item.paid_total, stored.paid_principal + stored.paid_penalty);
+        assert!(item.charged_penalty >= item.penalty_outstanding);
+        assert_eq!(item.paid_total.scale(), 2);
+        assert_eq!(item.charged_penalty.scale(), 2);
+    }
     assert_eq!(owner.overdue_31_60_days, d("200.00"));
     assert_eq!(owner.overdue_90_plus_days, d("300.00"));
     assert_eq!(owner.principal_outstanding, d("600.00"));

@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/testing/test_id.dart';
@@ -219,6 +220,10 @@ class AccrualCorrectionCard extends StatelessWidget {
                       'Avansa aktarılan: ${formatTry(correction.advanceCredited!)}',
                     if (correction.newDebts.isNotEmpty)
                       'Yeni borç: ${correction.newDebts.map(_debtLabel).join(', ')}',
+                    if (correction.newDebts.isNotEmpty &&
+                        (correction.penaltyReversed ?? Decimal.zero) >
+                            Decimal.zero)
+                      'Yeni borç tutarları anaparadır; vadesi geçmiş borca gecikme tazminatı yeniden işler',
                   ].join(' · '),
                   style: textTheme.labelSmall?.copyWith(
                     color: SpTone.success.foreground(context),
