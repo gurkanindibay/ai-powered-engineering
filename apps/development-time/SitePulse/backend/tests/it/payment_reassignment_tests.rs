@@ -934,6 +934,7 @@ async fn a_reassignment_whose_advance_was_already_used_is_refused_at_request() {
         .is_empty());
 }
 
+// covers: SC-07-27-08
 #[tokio::test]
 async fn reassignment_preview_is_scoped_read_only_and_matches_approval() {
     let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();

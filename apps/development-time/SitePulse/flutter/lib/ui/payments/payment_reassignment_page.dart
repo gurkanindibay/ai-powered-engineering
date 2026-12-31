@@ -129,15 +129,36 @@ class _PaymentReassignmentRequestPageState
       if (repository is! PaymentReassignmentPreviewRepository) {
         throw StateError('Reassignment preview is unavailable');
       }
-      final preview = await (repository as PaymentReassignmentPreviewRepository)
-          .previewPaymentReassignment(
-            siteId: widget.receipt.siteId,
-            receipt: widget.receipt.receiptNumber,
-            targetUnitId: _target!.unitId,
-            targetPayerRole: _role!,
-            targetPayerName: _name.text.trim(),
-            reason: _reason.text.trim(),
-          );
+      final targetUnitId = _target!.unitId;
+      final targetRole = _role!;
+      final payerName = _name.text.trim();
+      final reason = _reason.text.trim();
+      Future<PaymentReassignmentPreview> request() =>
+          (repository as PaymentReassignmentPreviewRepository)
+              .previewPaymentReassignment(
+                siteId: widget.receipt.siteId,
+                receipt: widget.receipt.receiptNumber,
+                targetUnitId: targetUnitId,
+                targetPayerRole: targetRole,
+                targetPayerName: payerName,
+                reason: reason,
+              );
+      PaymentReassignmentPreview preview;
+      try {
+        preview = await request();
+      } on ApiException catch (error) {
+        if (error.code != 'STEP_UP_REQUIRED' || !mounted || version != _previewVersion) {
+          rethrow;
+        }
+        final verified = widget.verifyStepUp != null
+            ? await widget.verifyStepUp!(context)
+            : await showStepUpPrompt(
+                context,
+                reason: 'Bu ödeme aktarımı için şifrenizi doğrulayın.',
+              );
+        if (!verified || !mounted || version != _previewVersion) return;
+        preview = await request();
+      }
       if (!mounted || version != _previewVersion) return;
       setState(() => _preview = preview);
     } catch (error) {

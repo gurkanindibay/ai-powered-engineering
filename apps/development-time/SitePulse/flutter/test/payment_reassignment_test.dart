@@ -324,6 +324,7 @@ void main() {
     },
   );
 
+  // covers: SC-07-27-09
   testWidgets(
     'preview requires valid input and shows indicative allocation precisely',
     (tester) async {
@@ -378,6 +379,71 @@ void main() {
       expect(find.text('Tahmini dağılım'), findsNothing);
     },
   );
+
+  testWidgets('preview retries only after successful step-up', (tester) async {
+    final repo = _Payments();
+    var verified = 0;
+    repo.previewResult = () async {
+      if (repo.previews == 1) {
+        throw ApiException(statusCode: 403, code: 'STEP_UP_REQUIRED', message: 'Verification required');
+      }
+      return _preview();
+    };
+    await tester.pumpWidget(MaterialApp(home: PaymentReassignmentRequestPage(
+      receipt: PaymentReceiptDto.fromJson({
+        'site_id': 'site-1', 'unit_id': '1', 'receipt_number': 'TAH-1',
+        'payer_role': 'OWNER', 'total_amount': '123.45',
+      }),
+      repository: repo, residents: _Residents(), statements: _Statements(),
+      verifyStepUp: (_) async { verified++; return true; },
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('reassignment_preview_load'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(verified, 1);
+    expect(repo.previews, 2);
+    expect(find.text('Tahmini dağılım'), findsOneWidget);
+  });
+
+  testWidgets('preview does not retry if input changes during step-up', (tester) async {
+    final repo = _Payments();
+    final verification = Completer<bool>();
+    repo.previewResult = () async => throw const ApiException(
+      statusCode: 403, code: 'STEP_UP_REQUIRED', message: 'Verification required',
+    );
+    await tester.pumpWidget(MaterialApp(home: PaymentReassignmentRequestPage(
+      receipt: PaymentReceiptDto.fromJson({
+        'site_id': 'site-1', 'unit_id': '1', 'receipt_number': 'TAH-1',
+        'payer_role': 'OWNER', 'total_amount': '123.45',
+      }),
+      repository: repo, residents: _Residents(), statements: _Statements(),
+      verifyStepUp: (_) => verification.future,
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('reassignment_preview_load'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.enterText(find.byType(TextFormField).last, 'Changed reason');
+    verification.complete(true);
+    await tester.pumpAndSettle();
+    expect(repo.previews, 1);
+    expect(find.text('Tahmini dağılım'), findsNothing);
+  });
 
   testWidgets(
     'changing input discards in-flight previews and errors can be retried',
