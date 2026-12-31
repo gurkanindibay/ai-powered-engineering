@@ -78,6 +78,7 @@ class _RequestAccrualCorrectionPageState
   Decimal? _selectedOutstanding;
   Decimal? _selectedLateFee;
   Decimal? _selectedPaid;
+  Decimal? _selectedPaidPenalty;
   String? _newDebtorType;
   DateTime? _dueDate;
   bool _loadingPicker = false;
@@ -195,6 +196,7 @@ class _RequestAccrualCorrectionPageState
         _selectedOutstanding = selected.outstanding;
         _selectedLateFee = selected.lateFee;
         _selectedPaid = selected.paid;
+        _selectedPaidPenalty = selected.paidPenalty;
         _selectedDueSummary = _summaryOf(selected);
         _clearSharePersonSelections();
       });
@@ -226,6 +228,7 @@ class _RequestAccrualCorrectionPageState
         _selectedOutstanding = due.outstanding;
         _selectedLateFee = due.lateFee;
         _selectedPaid = due.paid;
+        _selectedPaidPenalty = due.paidPenalty;
         _selectedDueSummary = _summaryOf(due);
       });
     } catch (error) {
@@ -664,6 +667,7 @@ class _RequestAccrualCorrectionPageState
               sharesTotal: _sharesTotal,
               creditLimit: _maxOriginalPrincipal,
               paid: _selectedPaid,
+              paidPenalty: _selectedPaidPenalty,
               lateFee: _selectedLateFee,
             )
                 case final impact?) ...[

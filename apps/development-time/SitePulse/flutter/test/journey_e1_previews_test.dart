@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/l10n/presubmit_strings.dart';
 import 'package:sitepulse/ui/components/dues/dues_accrual_dialog.dart';
 import 'package:sitepulse/ui/features/dues_governance/views/correction_impact.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
@@ -103,6 +104,37 @@ void main() {
 
     expect(text, contains('Avansa aktarılacak: ₺500,00'));
     expect(text, contains('İptal edilecek gecikme tazminatı: ₺26,91'));
+  });
+
+  // covers: SC-07-13-06
+  test('a credit note also returns the late fee paid above the scaled one', () {
+    // 1.000 principal, 50 late fee fully paid; crediting 500 halves the fee.
+    final text = correctionImpactText(
+      kind: AccrualCorrectionKind.creditNote,
+      before: Decimal.parse('1000.00'),
+      entered: Decimal.parse('500.00'),
+      sharesTotal: null,
+      creditLimit: Decimal.parse('1000.00'),
+      lateFee: Decimal.parse('50.00'),
+      paidPenalty: Decimal.parse('50.00'),
+    );
+
+    expect(text, contains('Avansa aktarılacak: ₺25,00'));
+  });
+
+  // covers: SC-07-07-16
+  test('the sale split states the seller late fee and total', () {
+    final text = PresubmitStrings.transferSplitAmounts(
+      oldOwnerDays: 18,
+      oldOwnerAmount: '₺900,00',
+      newOwnerDays: 12,
+      newOwnerAmount: '₺600,00',
+      totalAmount: '₺1.500,00',
+      oldOwnerFee: '₺13,50',
+      oldOwnerTotal: '₺913,50',
+    );
+
+    expect(text, contains('₺900,00 + ₺13,50 gecikme tazminatı = ₺913,50 borç'));
   });
 }
 
