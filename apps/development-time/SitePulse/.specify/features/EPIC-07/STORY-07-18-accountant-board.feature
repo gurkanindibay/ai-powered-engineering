@@ -157,3 +157,15 @@ Feature: Accountant board across sites
     When the accountant views the site page
     Then the exit advance and payment reassignment approval links appear before the period details
     And the exit advance link opens its approval queue
+
+  @SC-07-18-26 @layer:backend @linked @core @role_accountant
+  Scenario: The board counts only exit requests the accountant may decide
+    Given pending and decided exit advance requests at an assigned site
+    When the waiting requests are counted
+    Then only pending requests the accountant may approve are counted
+
+  @SC-07-18-27 @layer:flutter @linked @core @role_accountant
+  Scenario: Waiting exit requests open from the accountant home
+    Given an assigned site has pending exit advance requests
+    When the accountant selects the waiting row on the home screen
+    Then that site's approval queue opens
