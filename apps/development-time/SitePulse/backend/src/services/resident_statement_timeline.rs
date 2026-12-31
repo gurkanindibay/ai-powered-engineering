@@ -69,7 +69,7 @@ fn timeline_month(period: &str, due_date: NaiveDate) -> (i32, u32) {
 
 /// Fixed two-decimal scale, so a ledger rebuilt from the database after a restart
 /// serialises exactly like the one held in memory ("0.00", never "0").
-fn money(mut amount: Decimal) -> Decimal {
+pub(super) fn money(mut amount: Decimal) -> Decimal {
     amount.rescale(2);
     amount
 }

@@ -19,7 +19,7 @@ use crate::services::resident_statement_joint::{
     joint_items_for_owner, joint_paid_items_for_owner,
 };
 use crate::services::resident_statement_payouts::advance_payouts;
-use crate::services::resident_statement_timeline::period_timeline;
+use crate::services::resident_statement_timeline::{money, period_timeline};
 use crate::state::AppStateInner;
 
 /// TBK 147/1: periodic payments are time-barred after five years.
@@ -558,8 +558,8 @@ fn debtor_sections(
                 principal_outstanding: principal,
                 penalty_outstanding: penalty,
                 total_outstanding: principal + penalty,
-                paid_total: d.paid_principal + d.paid_penalty,
-                charged_penalty: d.delay_penalty,
+                paid_total: money(d.paid_principal + d.paid_penalty),
+                charged_penalty: money(d.delay_penalty),
                 operating_budget_id: inner.dues_budget_basis.get(&d.id).cloned(),
                 limitation_warning: (today - d.due_date).num_days() > LIMITATION_DAYS,
                 is_jointly_liable: d.debtor_type.as_str() == DEBTOR_TENANT
