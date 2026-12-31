@@ -295,3 +295,15 @@ abstract interface class PaymentsPhase3Repository {
 
   Future<CollectionAnalyticsData> analytics();
 }
+
+/// Read-only allocation preview for a proposed reassignment.
+abstract interface class PaymentReassignmentPreviewRepository {
+  Future<PaymentReassignmentPreview> previewPaymentReassignment({
+    required String siteId,
+    required String receipt,
+    required String targetUnitId,
+    required String targetPayerRole,
+    required String targetPayerName,
+    required String reason,
+  });
+}

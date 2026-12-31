@@ -51,3 +51,69 @@ class PaymentReassignment {
         callerCanApprove: json['caller_can_approve'] == true,
       );
 }
+
+/// One liability in the server's indicative reassignment allocation.
+class PaymentReassignmentPreviewItem {
+  final String dueId;
+  final String period;
+  final String expenseType;
+  final String debtorType;
+  final Decimal appliedPrincipal;
+  final Decimal appliedPenalty;
+  final Decimal remaining;
+
+  const PaymentReassignmentPreviewItem({
+    required this.dueId,
+    required this.period,
+    required this.expenseType,
+    required this.debtorType,
+    required this.appliedPrincipal,
+    required this.appliedPenalty,
+    required this.remaining,
+  });
+
+  Decimal get applied => appliedPrincipal + appliedPenalty;
+
+  factory PaymentReassignmentPreviewItem.fromJson(Map<String, dynamic> json) =>
+      PaymentReassignmentPreviewItem(
+        dueId: json['due_id']?.toString() ?? '',
+        period: json['period']?.toString() ?? '',
+        expenseType: json['expense_type']?.toString() ?? '',
+        debtorType: json['debtor_type']?.toString() ?? '',
+        appliedPrincipal: _requiredAmount(json, 'applied_principal'),
+        appliedPenalty: _requiredAmount(json, 'applied_penalty'),
+        remaining: _requiredAmount(json, 'remaining'),
+      );
+}
+
+/// A preview does not change the ledger and can change before approval.
+class PaymentReassignmentPreview {
+  final List<PaymentReassignmentPreviewItem> items;
+  final Decimal advance;
+  final Decimal excess;
+  final bool mayChange;
+
+  const PaymentReassignmentPreview({
+    required this.items,
+    required this.advance,
+    required this.excess,
+    required this.mayChange,
+  });
+
+  factory PaymentReassignmentPreview.fromJson(Map<String, dynamic> json) =>
+      PaymentReassignmentPreview(
+        items: [
+          for (final item in json['items'] as List<dynamic>)
+            PaymentReassignmentPreviewItem.fromJson(
+              item as Map<String, dynamic>,
+            ),
+        ],
+        advance: _requiredAmount(json, 'advance'),
+        excess: _requiredAmount(json, 'excess'),
+        mayChange: json['may_change'] == true,
+      );
+}
+
+Decimal _requiredAmount(Map<String, dynamic> json, String key) =>
+    readDecimalOrNull(json, key) ??
+    (throw FormatException('Invalid reassignment preview amount', key));
