@@ -141,3 +141,9 @@ Feature: Collections workspace for late payers
     When the unit list is available
     Then the first unit's collection action is visible without scrolling
     And the manager can expand the other dues operations
+
+  @SC-11-15-20 @layer:backend @linked @edge @role_manager
+  Scenario: Periods without a legal basis are listed in date order
+    Given overdue dues of September, October and November
+    When the collections workspace is read
+    Then the periods are listed by date

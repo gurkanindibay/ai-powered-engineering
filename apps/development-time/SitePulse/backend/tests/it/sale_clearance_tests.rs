@@ -1065,6 +1065,21 @@ async fn when_proration_enabled_on_mid_month_sale_then_statement_previews_owner_
     assert_eq!(split.new_owner_days, 12);
     assert_eq!(split.old_owner_amount, d("900.00"));
     assert_eq!(split.new_owner_amount, d("600.00"));
+    assert_eq!(split.old_owner_fee, Decimal::ZERO);
+
+    // covers: SC-07-07-16
+    state.inner.write().await.dues.iter_mut().for_each(|due| {
+        if due.id == "op-nov" {
+            due.delay_penalty = d("22.50");
+        }
+    });
+    let late = SaleClearanceService::new(&state)
+        .statement(&manager(SITE, "m1"), UNIT, date("2026-11-19"))
+        .await
+        .expect("statement")
+        .sale_month_split
+        .expect("split with a late fee");
+    assert_eq!(late.old_owner_fee, d("13.50"));
 
     let first_of_month = SaleClearanceService::new(&state)
         .statement(&manager(SITE, "m1"), UNIT, date("2026-11-01"))

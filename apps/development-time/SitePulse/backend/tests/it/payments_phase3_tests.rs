@@ -4807,3 +4807,21 @@ async fn when_a_flat_has_multiple_periods_then_overview_and_collection_include_t
     assert_eq!(due_of(&state, "old-flat").await.status, DebtStatus::Paid);
     assert_eq!(due_of(&state, "new-flat").await.paid_principal, d("325.00"));
 }
+
+#[tokio::test]
+// covers: SC-11-15-20
+async fn missing_legal_basis_periods_are_listed_in_date_order() {
+    let state = fixture().await;
+    for (id, period, age) in [
+        ("lb-1", "Ekim 2026", 45),
+        ("lb-2", "Eylül 2026", 75),
+        ("lb-3", "Kasım 2026", 12),
+    ] {
+        push_due(&state, oper(id, "d-14", period, "100.00", days_ago(age))).await;
+    }
+    let all = workspace(&state, WorkspaceFilter::default()).await;
+    assert_eq!(
+        all.rows[0].missing_legal_basis_periods,
+        ["Eylül 2026", "Ekim 2026", "Kasım 2026"]
+    );
+}

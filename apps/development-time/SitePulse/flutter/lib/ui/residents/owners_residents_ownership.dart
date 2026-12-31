@@ -460,6 +460,15 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                   newOwnerDays: split.newOwnerDays,
                                   newOwnerAmount: formatTry(split.newOwnerAmount),
                                   totalAmount: formatTry(split.totalAmount),
+                                  oldOwnerFee: switch (split.oldOwnerFee) {
+                                    final fee? when fee > Decimal.zero =>
+                                      formatTry(fee),
+                                    _ => null,
+                                  },
+                                  oldOwnerTotal: formatTry(
+                                    split.oldOwnerAmount +
+                                        (split.oldOwnerFee ?? Decimal.zero),
+                                  ),
                                 ),
                                 null => '',
                               }}',

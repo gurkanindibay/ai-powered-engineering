@@ -128,7 +128,7 @@ pub fn build_workspace(
                 })
                 .map(|d| d.period.clone())
                 .collect();
-            missing.sort();
+            missing.sort_by_key(|p| crate::services::dues_periods::period_sort_key(p));
             missing.dedup();
             missing
         };

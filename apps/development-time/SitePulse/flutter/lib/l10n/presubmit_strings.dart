@@ -6,8 +6,11 @@ abstract final class PresubmitStrings {
     required int newOwnerDays,
     required String newOwnerAmount,
     required String totalAmount,
+    String? oldOwnerFee,
+    String? oldOwnerTotal,
   }) =>
       '\nEski malik payı ($oldOwnerDays gün): $oldOwnerAmount'
+      '${oldOwnerFee == null ? '' : ' + $oldOwnerFee gecikme tazminatı = $oldOwnerTotal borç'}'
       '\nYeni malik payı ($newOwnerDays gün): $newOwnerAmount'
       ' (Toplam: $totalAmount)';
 

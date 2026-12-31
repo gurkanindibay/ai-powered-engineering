@@ -9,6 +9,8 @@ String? correctionImpactText({
   required Decimal? entered,
   required Decimal? sharesTotal,
   Decimal? creditLimit,
+  Decimal? paid,
+  Decimal? lateFee,
 }) {
   if (before == null) return null;
   // A refused amount (non-positive or >2 decimal places) has no effect to preview.
@@ -38,9 +40,14 @@ String? correctionImpactText({
     _ => Decimal.zero,
   };
   if (after == null) return null;
-  final advance = after < Decimal.zero ? -after : Decimal.zero;
+  final cancels = kind == AccrualCorrectionKind.cancel;
+  // A cancellation also returns what was already paid and drops the late fee.
+  final advance = cancels
+      ? (paid ?? Decimal.zero)
+      : (after < Decimal.zero ? -after : Decimal.zero);
   final net = after < Decimal.zero ? Decimal.zero : after;
   return 'Kalan anapara: ${formatTry(before)} → ${formatTry(net)} '
       '(fark ${formatTry(net - before)})'
-      '${advance > Decimal.zero ? '\nAvansa aktarılacak: ${formatTry(advance)}' : ''}';
+      '${advance > Decimal.zero ? '\nAvansa aktarılacak: ${formatTry(advance)}' : ''}'
+      '${cancels && lateFee != null && lateFee > Decimal.zero ? '\nİptal edilecek gecikme tazminatı: ${formatTry(lateFee)}' : ''}';
 }

@@ -95,3 +95,15 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     When the monthly accrual runs under the dues-scheduler service identity
     Then the existing advance is applied to the newly accrued liability
     And non-offset writes remain rejected by the scheduler audit trigger guard
+
+  @SC-07-07-15 @layer:flutter @linked @edge @role_manager
+  Scenario: A second accrual previews only the flats not billed yet
+    Given a month with one flat already billed
+    When the manager opens the bulk accrual again
+    Then the estimated total counts only the other flats
+
+  @SC-07-07-16 @layer:backend @linked @edge @role_manager
+  Scenario: A sale split preview names the late fee the seller keeps
+    Given an overdue sale month due with a late fee
+    When the manager previews a mid-month sale
+    Then the seller's share of the late fee is stated

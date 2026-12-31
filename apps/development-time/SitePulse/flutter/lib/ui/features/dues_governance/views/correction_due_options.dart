@@ -12,7 +12,11 @@ class DueOption {
     this.outstanding,
     this.principal,
     this.periodStatus,
+    this.lateFee,
   });
+
+  /// Unpaid late fee of an open due.
+  final Decimal? lateFee;
 
   final String unitLabel;
   final String debtorType;
@@ -41,6 +45,7 @@ List<DueOption> dueOptionsOf(ResidentStatement statement) => [
         outstanding: item.principalOutstanding,
         principal: item.principalAmount,
         periodStatus: item.periodStatus,
+        lateFee: item.penaltyOutstanding,
       ),
     for (final entry in debtor.timeline)
       if (entry.outstanding == Decimal.zero)
