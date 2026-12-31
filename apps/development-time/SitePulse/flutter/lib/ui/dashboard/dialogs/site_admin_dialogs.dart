@@ -43,6 +43,9 @@ Future<void> showEditSiteDialog(
     site.planType,
   };
 
+  var saving = false;
+  String? emailRefusal;
+
   Future<void> submitSiteChanges(
     BuildContext ctx,
     StateSetter setDialogState,
@@ -77,8 +80,9 @@ Future<void> showEditSiteDialog(
         ? site.city
         : cityCtrl.text.trim();
     final address = addressCtrl.text.trim();
-    Navigator.pop(ctx);
-    await controller.updateSite(
+    if (saving) return;
+    saving = true;
+    final saved = await controller.updateSite(
       siteId: site.id,
       name: siteName,
       city: city,
@@ -90,6 +94,18 @@ Future<void> showEditSiteDialog(
       planType: selectedPlanType,
       blocks: blocks,
     );
+    saving = false;
+    if (!ctx.mounted) return;
+    if (saved) {
+      Navigator.pop(ctx);
+      return;
+    }
+    // The form stays open with everything typed; an e-mail refusal sits on its field.
+    final reason = controller.lastSiteUpdateError ?? '';
+    final lower = reason.toLowerCase();
+    if (lower.contains('e-posta') || lower.contains('email')) {
+      setDialogState(() => emailRefusal = reason);
+    }
   }
 
   return AppFullscreenPage.push<Object?>(
@@ -370,6 +386,11 @@ Future<void> showEditSiteDialog(
                 textInputAction: TextInputAction.next,
                 key: const Key('edit_site_admin_email_field'),
                 controller: adminEmailCtrl,
+                onChanged: (_) {
+                  if (emailRefusal != null) {
+                    setDialogState(() => emailRefusal = null);
+                  }
+                },
                 validator: (v) => validatePersonEmail(v, required: false),
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 keyboardType: TextInputType.emailAddress,
@@ -379,6 +400,8 @@ Future<void> showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici E-posta',
+                  errorText: emailRefusal,
+                  errorMaxLines: 3,
                   hintText: AppStrings.emailHint,
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(

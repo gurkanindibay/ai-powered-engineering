@@ -65,6 +65,16 @@ async fn manager_email_and_site_audit_survive_reload_and_failed_update() {
     assert_eq!(row.get::<_, String>(1), "new.manager@example.com");
     assert_eq!(row.get::<_, String>(2), "new.manager@example.com");
     assert_eq!(row.get::<_, i64>(3), 1);
+    let changed: serde_json::Value = client
+        .query_one(
+            "SELECT changes FROM audit_events WHERE action = 'SITE_MANAGER_EMAIL_CHANGED' AND resource_id = $1",
+            &[&registered.admin_user_id],
+        )
+        .await
+        .expect("manager e-mail audit entry")
+        .get(0);
+    assert_eq!(changed["before"]["email"], "o***@example.com");
+    assert_eq!(changed["after"]["email"], "n***@example.com");
 
     let audit = client.query_one(
         "SELECT changes->'before'->>'address', changes->'after'->>'address' FROM audit_events WHERE resource_type='sites' AND resource_id=$1 AND changes->'after'->>'address'='New address' ORDER BY event_id DESC LIMIT 1",
@@ -146,4 +156,12 @@ async fn manager_email_and_site_audit_survive_reload_and_failed_update() {
         .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
         .await
         .expect("drop disposable database");
+}
+
+// covers: SC-01-01-90
+#[test]
+fn audit_addresses_keep_only_the_first_letter_and_domain() {
+    use sitepulse_backend::domain::email::mask_email;
+    assert_eq!(mask_email(" ayse@ornek.com "), "a***@ornek.com");
+    assert_eq!(mask_email("broken"), "***");
 }

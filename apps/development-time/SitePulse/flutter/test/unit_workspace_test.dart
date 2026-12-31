@@ -73,6 +73,23 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // covers: SC-08-11-90
+    testWidgets('unit details can change the house type of an existing flat', (tester) async {
+      await openModule(tester);
+      await openUnitDetails(tester, 'unit-ws');
+      final change = find.byKey(const Key('btn_change_house_type'));
+      await tester.ensureVisible(change);
+      await tester.tap(change);
+      await tester.pumpAndSettle();
+      final other = controller.houseTypes.firstWhere((t) => t.typeName != '2+1');
+      await tester.tap(find.byKey(Key('house_type_option_${other.typeName}')));
+      await tester.pumpAndSettle();
+      expect(
+        controller.homeOwners.firstWhere((h) => h.unitId == 'unit-ws').houseType,
+        other.typeName,
+      );
+    });
+
     // covers: SC-08-11-06
     testWidgets('deleting a unit names the flat and everyone detached from it', (tester) async {
       await openModule(tester);

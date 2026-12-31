@@ -70,3 +70,9 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     When the manager requests its reassignment
     Then the request is refused with the reason
     And nothing waits for approval
+
+  @SC-09-09-90 @layer:backend @linked @edge @role_manager
+  Scenario: A duplicate reassignment request names the pending one
+    Given a receipt with a pending reassignment
+    When another reassignment is requested
+    Then the refusal says one is already pending

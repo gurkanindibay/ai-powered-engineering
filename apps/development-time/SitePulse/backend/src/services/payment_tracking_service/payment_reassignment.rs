@@ -116,7 +116,8 @@ impl PaymentTrackingService {
                 .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
             if active {
                 return Err(PaymentError::Conflict(
-                    "The receipt already has an active reassignment".to_string(),
+                    "Bu makbuz için bekleyen veya onaylanmış bir aktarım talebi zaten var."
+                        .to_string(),
                 ));
             }
             original
@@ -233,7 +234,8 @@ impl PaymentTrackingService {
                         == Some("uq_payment_reassignments_active_receipt")
                     {
                         PaymentError::Conflict(
-                            "The receipt already has an active reassignment".to_string(),
+                            "Bu makbuz için bekleyen veya onaylanmış bir aktarım talebi zaten var."
+                                .to_string(),
                         )
                     } else {
                         PaymentError::Unavailable(error.to_string())

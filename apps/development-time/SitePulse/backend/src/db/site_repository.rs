@@ -553,6 +553,28 @@ pub async fn save_saas_site_update(
             )
             .await?;
         }
+        if !crate::domain::email::same_email(&previous.email, &admin.email) {
+            // The row triggers leave addresses out, so the change is recorded masked.
+            let actor = crate::audit::current_context()
+                .and_then(|context| context.actor_id)
+                .unwrap_or_else(|| "system".to_string());
+            let changes = serde_json::json!({
+                "before": {"email": crate::domain::email::mask_email(&previous.email)},
+                "after": {"email": crate::domain::email::mask_email(&admin.email)},
+            });
+            super::audit_in_tx::insert(
+                &tx,
+                super::audit_in_tx::SuccessAudit {
+                    site_id,
+                    actor_id: &actor,
+                    action: "SITE_MANAGER_EMAIL_CHANGED",
+                    resource_type: "users",
+                    resource_id: user_id,
+                    changes: &changes,
+                },
+            )
+            .await?;
+        }
     }
     if let Some(blocks) = blocks {
         replace_site_blocks_in_tx(&tx, site_id, blocks).await?;

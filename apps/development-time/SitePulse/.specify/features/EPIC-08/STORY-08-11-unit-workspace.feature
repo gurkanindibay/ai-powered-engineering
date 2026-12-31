@@ -65,3 +65,9 @@ Feature: Actions-first unit workspace
     When the manager opens its actions
     Then the ownership transfer action appears before the unit history action
     And on a phone it is visible above the fixed navigation when the workspace opens
+
+  @SC-08-11-90 @layer:flutter @linked @edge @role_manager
+  Scenario: The house type of an existing flat can be changed
+    Given a flat opened in information mode
+    When the manager picks another house type
+    Then the flat carries that type

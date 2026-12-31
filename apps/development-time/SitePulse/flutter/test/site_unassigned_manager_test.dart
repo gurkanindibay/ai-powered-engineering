@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -64,5 +66,49 @@ void main() {
       );
       expect(editable.controller.text, isEmpty);
     }
+  });
+
+  // covers: SC-01-01-92
+  testWidgets('a refused manager e-mail keeps the edit form and its input', (
+    tester,
+  ) async {
+    const refusal = 'Bu e-posta adresi zaten kullanımda.';
+    ApiClient.transport = MockClient((request) async {
+      final list = request.url.path.endsWith('/sites') && request.method == 'GET';
+      return http.Response.bytes(
+        utf8.encode(
+          list
+              ? '[{"site_id":"1","site_name":"Kardelen","total_units":0,'
+                    '"primary_manager_name":"Ali Veli",'
+                    '"primary_manager_email":"ali@ornek.com",'
+                    '"primary_manager_phone":"05321112233"}]'
+              : '{"message":"$refusal"}',
+        ),
+        list ? 200 : 409,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+        request: request,
+      );
+    });
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controller = DashboardController();
+    addTearDown(controller.dispose);
+    await tester.runAsync(controller.fetchSaasSites);
+    final site = controller.saasSites.single;
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    showEditSiteDialog(tester.element(find.byType(Scaffold)), controller, site);
+    await tester.pumpAndSettle();
+    final email = find.byKey(const Key('edit_site_admin_email_field'));
+    await tester.ensureVisible(email);
+    await tester.enterText(email, 'used@ornek.com');
+    await tester.tap(find.byKey(const Key('btn_save_site_edit')));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('edit_site_admin_email_field')), findsOneWidget);
+    expect(find.text('used@ornek.com'), findsOneWidget);
+    expect(find.textContaining(refusal), findsWidgets);
   });
 }

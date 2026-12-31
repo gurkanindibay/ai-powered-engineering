@@ -449,6 +449,13 @@ void main() {
       await _tap(tester, find.text('Gecikme tazminatından vazgeçme'));
       await _tap(tester, find.text('A Blok 4'));
       await _tap(tester, find.text('2026-10 · Deniz Yılmaz'));
+      // covers: SC-11-10-30
+      await _field(tester, 'Talep tutarı', '999999');
+      await tester.pumpAndSettle();
+      expect(find.text('Tutar açık tutarı aşamaz.'), findsOneWidget);
+      await _field(tester, 'Talep tutarı', '');
+      await tester.pumpAndSettle();
+      expect(find.text('Tutar açık tutarı aşamaz.'), findsNothing);
       await _field(tester, 'Talep tutarı', '4,25');
       await _field(tester, 'Gerekçe', 'Kurul kararı');
       await _tap(tester, _id('finance_form_submit'));

@@ -262,6 +262,7 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
         SpMoneyFormField(
           controller: _amount,
           required: false,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           decoration: const InputDecoration(
             labelText: 'Talep tutarı',
             helperText: 'Açık tutarın tamamı için boş bırakın.',

@@ -54,7 +54,7 @@ pub(super) fn check_active_reassignment(
             && (item.status == REQUEST_PENDING || item.status == REQUEST_APPROVED)
     }) {
         return Err(PaymentError::Conflict(
-            "The receipt already has an active reassignment".to_string(),
+            "Bu makbuz için bekleyen veya onaylanmış bir aktarım talebi zaten var.".to_string(),
         ));
     }
     Ok(())

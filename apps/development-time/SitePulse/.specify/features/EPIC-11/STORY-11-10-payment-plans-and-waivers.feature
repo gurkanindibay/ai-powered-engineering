@@ -58,3 +58,9 @@ Feature: Payment plans, waivers and write-offs
     Given an accountant opens the collections section with payment records
     When the collections section loads
     Then the waiver request and approval section appears before the payment list
+
+  @SC-11-10-30 @layer:flutter @linked @edge @role_manager
+  Scenario: A waiver amount error clears with the field
+    Given an over-limit waiver amount
+    When the field is cleared
+    Then no error stays under it

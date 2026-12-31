@@ -632,6 +632,7 @@ class DashboardController extends ChangeNotifier {
   /// True while a home owner registration is waiting for the server.
   bool get isRegisteringHomeOwner => _isRegisteringHomeOwner;
   String? _lastHomeOwnerError;
+  String? _lastSiteUpdateError;
   /// The last registration failure, for the form to show next to its submit button.
   String? get lastHomeOwnerError => _lastHomeOwnerError;
   bool _siteAdminResetNeedsStepUp = false;

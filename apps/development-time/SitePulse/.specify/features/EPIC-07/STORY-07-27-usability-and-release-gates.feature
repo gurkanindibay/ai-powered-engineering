@@ -76,3 +76,9 @@ Feature: Usability release gates
     When they preview the allocation
     Then the periods, principal, late fee and advance are displayed with exact money amounts
     And the estimate is identified as subject to change before approval
+
+  @SC-07-27-90 @layer:flutter @linked @edge @role_manager
+  Scenario: A contractor payment error clears once its field is valid
+    Given required errors on the disbursement form
+    When a field is filled
+    Then its error clears
