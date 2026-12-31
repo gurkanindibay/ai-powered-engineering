@@ -59,7 +59,7 @@ def manager_with_receipt_tax_id(api, actors, stack):
 @pytest.mark.gui_id("GUI-09-04")
 @pytest.mark.covers("SC-09-02-01")
 @pytest.mark.covers("SC-09-04-03")
-def test_receipt_shows_number_and_penalty_principal_advance_split(login_as, page, overdue_payment):
+def test_receipt_shows_number_and_penalty_principal_advance_split(login_as, page, overdue_payment, stack):
     login_as("manager")
     ManagerCockpit(page).wait()
     PaymentStream(page).open()
@@ -67,7 +67,7 @@ def test_receipt_shows_number_and_penalty_principal_advance_split(login_as, page
     by_id(page, "receipt_number").wait_for(timeout=10_000)
 
     assert text_of(by_id(page, "receipt_number")) == overdue_payment["receipt_number"]
-    assert overdue_payment["receipt_number"].startswith("TAH-2026-")
+    assert overdue_payment["receipt_number"].startswith(f"TAH-{stack.fixture_today.year}-")
     penalty = _amount(text_of(by_id(page, "receipt_allocated_penalty")))
     principal = _amount(text_of(by_id(page, "receipt_allocated_principal")))
     advance = _amount(text_of(by_id(page, "receipt_allocated_advance")))
