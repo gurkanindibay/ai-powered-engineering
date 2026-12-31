@@ -793,6 +793,39 @@ impl AppStateInner {
             .sum()
     }
 
+    /// Whether the person still owns (`OWNER`) or rents (`TENANT`) the unit; the
+    /// in-memory twin of `db::tx_person_holds_role`.
+    pub fn person_holds_unit_role(&self, unit_id: &str, person_id: i64, debtor_type: &str) -> bool {
+        let is_owner = debtor_type.eq_ignore_ascii_case("OWNER");
+        let occupies = self.unit_occupancies.get(unit_id).is_some_and(|history| {
+            history.iter().any(|item| {
+                item.is_active
+                    && item.person_id == person_id
+                    && item.role.as_str().eq_ignore_ascii_case(debtor_type)
+            })
+        });
+        let user_id = self
+            .units
+            .iter()
+            .find(|unit| crate::auth::same_id(&unit.id, unit_id))
+            .and_then(|unit| {
+                if is_owner {
+                    unit.owner_user_id.as_ref()
+                } else {
+                    unit.tenant_user_id.as_ref()
+                }
+            });
+        occupies
+            || user_id.is_some_and(|uid| {
+                self.users
+                    .iter()
+                    .find(|user| &user.id == uid)
+                    .and_then(|user| user.person_id)
+                    .or_else(|| uid.strip_prefix("person-").and_then(|id| id.parse().ok()))
+                    == Some(person_id)
+            })
+    }
+
     /// Holds `delta` (may be negative) for one person against `person_advance_holds`.
     pub fn hold_advance(
         &mut self,

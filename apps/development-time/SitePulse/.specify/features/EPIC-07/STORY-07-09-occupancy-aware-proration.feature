@@ -26,8 +26,8 @@ Feature: Occupancy-aware accrual and proration
     When a move-out of the tenant is recorded on "2026-10-21"
     Then a split correction is requested for the open liability
     When a different manager approves the split correction
-    Then the tenant's share of period "2026-10" is corrected to 903.23
-    And 496.77 is credited to the tenant's advance balance
+    Then the tenant's share of period "2026-10" is corrected to 903.23 and is paid
+    And 496.77 is held as the departed tenant's own advance
     And the owner owes 496.77 for period "2026-10"
 
   @SC-07-09-04 @layer:backend @linked @edge @role_manager
@@ -108,3 +108,11 @@ Feature: Occupancy-aware accrual and proration
     When a new tenant moves in on the same day
     Then the pending split is rejected
     And one pending correction gives the new tenant their share
+
+  @SC-07-09-13 @layer:backend @linked @core @role_manager
+  Scenario: A correction never pays the next person's charge with the previous person's money
+    Given a person paid a charge and no longer holds that role on the unit
+    When a split, cancellation or sale correction of that charge is approved
+    Then the payment first settles the payer's own share
+    And the rest is held in the payer's name, where only they can claim it
+    And the person who holds the role now still owes their own share

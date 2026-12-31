@@ -462,10 +462,47 @@ impl CorrectionService {
             };
         }
         correction.status = REQUEST_APPROVED.to_string();
-        self.apply(&mut correction).await?;
+        let held = self.apply(&mut correction).await?;
+        if let Some(held) = held {
+            self.offset_held_advance(&correction.site_id, &correction.unit_id, held)
+                .await;
+        }
         self.offset_advance(&correction.site_id, &correction.unit_id)
             .await;
         Ok(correction)
+    }
+
+    /// Settles a departed payer's own open liabilities from the money just held
+    /// for them. The correction stands even if this fails: the money stays held.
+    async fn offset_held_advance(&self, site_id: &str, unit_id: &str, held: HeldCredit) {
+        let has_open_due = self.state.inner.read().await.dues.iter().any(|due| {
+            crate::auth::same_id(&due.unit_id, unit_id)
+                && due.status.is_collectable()
+                && due.debtor_type == held.debtor_type
+                && due.liable_person_id == Some(held.person_id)
+        });
+        if !has_open_due {
+            return;
+        }
+        let role = held.debtor_type.as_str().to_string();
+        let request = crate::models::InterLedgerTransferRequest {
+            site_id: Some(site_id.to_string()),
+            unit_id: unit_id.to_string(),
+            amount: held.amount,
+            note: Some(
+                "Avans mahsubu (otomatik): ayrılan kişinin avansı kendi borcuna mahsup edildi"
+                    .to_string(),
+            ),
+            operator_user_id: None,
+            source_debtor: Some(role.clone()),
+            target_debtor: Some(role),
+        };
+        if let Err(error) = crate::services::PaymentTrackingService::new(self.state.clone())
+            .transfer_from_hold(request, held.person_id)
+            .await
+        {
+            tracing::warn!(site_id, unit_id, %error, "held advance offset after a correction failed");
+        }
     }
 
     /// Offsets the advance the correction created against the debtor's other
@@ -481,7 +518,7 @@ impl CorrectionService {
     /// Applies an approval. The correction leaves `PENDING` in the same database
     /// transaction (or, without a database, in the same critical section) as the
     /// liability and advance changes, so it can never be applied twice.
-    async fn apply(&self, correction: &mut AccrualCorrection) -> FinanceResult<()> {
+    async fn apply(&self, correction: &mut AccrualCorrection) -> FinanceResult<Option<HeldCredit>> {
         let due = self
             .store
             .read(|inner| find_due(inner, &correction.site_id, &correction.due_id).cloned())
@@ -666,6 +703,7 @@ impl CorrectionService {
         correction.penalty_reversed = Some(plan.penalty_reversed);
         correction.advance_credited = Some(plan.advance_credit);
         let mut replacement_entries: Vec<(String, Option<chrono::DateTime<Utc>>)> = Vec::new();
+        let mut held_for_payer = false;
         if let Some(pool) = self.state.db_pool() {
             let write = CorrectionWrite {
                 site_id: &correction.site_id,
@@ -678,6 +716,7 @@ impl CorrectionService {
                 paid_principal: plan.paid_principal,
                 paid_penalty: plan.paid_penalty,
                 advance_credit: plan.advance_credit,
+                payer_person_id: due.liable_person_id,
                 reference: &reference,
                 description: &description,
                 replacements: &replacements,
@@ -686,10 +725,16 @@ impl CorrectionService {
                 correction,
             };
             replacement_entries = match apply_accrual_correction(pool, &write).await? {
-                Approval::Applied(rows) => rows
-                    .into_iter()
-                    .map(|(id, created_at)| (id.to_string(), created_at))
-                    .collect(),
+                Approval::Applied {
+                    replacements,
+                    held_for_payer: held,
+                } => {
+                    held_for_payer = held;
+                    replacements
+                        .into_iter()
+                        .map(|(id, created_at)| (id.to_string(), created_at))
+                        .collect()
+                }
                 Approval::AlreadyDecided => return Err(already_decided(correction.id)),
             };
         } else if !replacements.is_empty() {
@@ -712,7 +757,18 @@ impl CorrectionService {
             apply_plan(stored, &plan, today);
         }
         if plan.advance_credit > Decimal::ZERO {
-            inner.adjust_advance(&due.unit_id, due.debtor_type.as_str(), plan.advance_credit);
+            let role = due.debtor_type.as_str();
+            if self.state.db_pool().is_none() {
+                held_for_payer = due
+                    .liable_person_id
+                    .is_some_and(|payer| !inner.person_holds_unit_role(&due.unit_id, payer, role));
+            }
+            match due.liable_person_id.filter(|_| held_for_payer) {
+                Some(payer) => {
+                    inner.hold_advance(&due.unit_id, &payer.to_string(), role, plan.advance_credit)
+                }
+                None => inner.adjust_advance(&due.unit_id, role, plan.advance_credit),
+            }
         }
         let original_created_at = inner.dues_created_at.get(&due.id).copied();
         let replacement_ids: Vec<String> = replacement_entries
@@ -757,8 +813,22 @@ impl CorrectionService {
         {
             *slot = correction.clone();
         }
-        Ok(())
+        Ok(due
+            .liable_person_id
+            .filter(|_| held_for_payer)
+            .map(|person_id| HeldCredit {
+                person_id,
+                debtor_type: due.debtor_type,
+                amount: plan.advance_credit,
+            }))
     }
+}
+
+/// An advance credit held for a payer who has left the role.
+struct HeldCredit {
+    person_id: i64,
+    debtor_type: DebtorType,
+    amount: Decimal,
 }
 
 fn already_decided(id: i64) -> FinanceError {

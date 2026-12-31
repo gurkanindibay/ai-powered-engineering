@@ -13,6 +13,25 @@ impl PaymentTrackingService {
         &self,
         req: InterLedgerTransferRequest,
     ) -> PaymentResult<InterLedgerTransferResponse> {
+        self.book_transfer(req, None).await
+    }
+
+    /// The same booking, spending one person's held advance on that person's own
+    /// liabilities only. `req.amount` must not exceed their hold. Internal: a
+    /// request body can never name the person.
+    pub(crate) async fn transfer_from_hold(
+        &self,
+        req: InterLedgerTransferRequest,
+        person_id: i64,
+    ) -> PaymentResult<InterLedgerTransferResponse> {
+        self.book_transfer(req, Some(person_id)).await
+    }
+
+    async fn book_transfer(
+        &self,
+        req: InterLedgerTransferRequest,
+        held_by: Option<i64>,
+    ) -> PaymentResult<InterLedgerTransferResponse> {
         let _ledger_write = self.state.ledger_write_lock.lock().await;
         let site_id = req
             .site_id
@@ -70,6 +89,25 @@ impl PaymentTrackingService {
         } else {
             tenant_name.clone().unwrap_or_else(|| "Kiracı".to_string())
         };
+        let holder_name = match held_by {
+            Some(person) => {
+                let inner = self.state.inner.read().await;
+                inner
+                    .users
+                    .iter()
+                    .find(|u| u.person_id == Some(person))
+                    .map(|u| u.full_name.clone())
+                    .or_else(|| {
+                        inner
+                            .unit_occupancies
+                            .get(&unit.id)
+                            .and_then(|history| history.iter().find(|h| h.person_id == person))
+                            .map(|h| h.person_name.clone())
+                    })
+            }
+            None => None,
+        };
+        let payer_name = holder_name.unwrap_or(payer_name);
         let now = self.state.clock.now();
         let today = {
             let inner = self.state.inner.read().await;
@@ -88,7 +126,9 @@ impl PaymentTrackingService {
                 .unit_label(&unit.block_id, unit.unit_number),
             payer_name,
             payer_role: DebtorType::from_str_loose(source),
-            payer_person_id: if source == dues_ledger::DEBTOR_OWNER {
+            payer_person_id: if held_by.is_some() {
+                held_by
+            } else if source == dues_ledger::DEBTOR_OWNER {
                 owner_person_id
             } else {
                 tenant_person_id
@@ -129,7 +169,9 @@ impl PaymentTrackingService {
                 DebtorType::from_str_loose(target).label_tr()
             )
         });
-        let target_person_id = if target == dues_ledger::DEBTOR_OWNER {
+        let target_person_id = if held_by.is_some() {
+            held_by
+        } else if target == dues_ledger::DEBTOR_OWNER {
             owner_person_id
         } else {
             tenant_person_id
@@ -139,8 +181,12 @@ impl PaymentTrackingService {
                 .into_iter()
                 .filter(|&i| dues[i].debtor_type.as_str().eq_ignore_ascii_case(target))
                 .collect();
-            let candidates =
+            let mut candidates =
                 dues_ledger::filter_candidates_by_payer(dues, &candidates, &[], target_person_id);
+            // Held money settles only charges recorded against its owner.
+            if held_by.is_some() {
+                candidates.retain(|&i| dues[i].liable_person_id == held_by);
+            }
             dues_ledger::allocate_waterfall(dues, &candidates, transfer_amount)
         };
 
@@ -185,7 +231,12 @@ impl PaymentTrackingService {
             )
             .await
             .map_err(|error| db_err(Box::new(error)))?;
-            let spendable = credit - reserved;
+            let spendable = match held_by {
+                Some(person) => crate::db::tx_lock_held_advance(&tx, unit_num, person, source)
+                    .await
+                    .map_err(db_err)?,
+                None => credit - reserved,
+            };
             if spendable < transfer_amount {
                 return Err(PaymentError::Conflict(insufficient(spendable)));
             }
@@ -230,6 +281,19 @@ impl PaymentTrackingService {
                 .await
                 .map_err(db_err)?;
             }
+            if let Some(person) = held_by {
+                crate::db::tx_release_held_advance(
+                    &tx,
+                    unit_num,
+                    person,
+                    source,
+                    cleared,
+                    &receipt.receipt_number,
+                    &note,
+                )
+                .await
+                .map_err(db_err)?;
+            }
             crate::db::tx_debit_advance(
                 &tx,
                 unit_num,
@@ -249,7 +313,10 @@ impl PaymentTrackingService {
             (receipt, touched, entry)
         } else {
             let inner = self.state.inner.read().await;
-            let have = inner.available_advance_of(&unit.id, source);
+            let have = match held_by {
+                Some(person) => inner.held_advance_of(&unit.id, &person.to_string(), source),
+                None => inner.available_advance_of(&unit.id, source),
+            };
             if have < transfer_amount {
                 return Err(PaymentError::Conflict(insufficient(have)));
             }
@@ -312,7 +379,12 @@ impl PaymentTrackingService {
                 m.unit_id = key;
             }
         }
-        inner.adjust_advance(&unit.id, source, -receipt.total_amount);
+        match held_by {
+            Some(person) => {
+                inner.hold_advance(&unit.id, &person.to_string(), source, -receipt.total_amount)
+            }
+            None => inner.adjust_advance(&unit.id, source, -receipt.total_amount),
+        }
         let remaining_advance = inner.advance_of(&unit.id, source).max(Decimal::ZERO);
         inner.payment_receipts.push(receipt.clone());
         inner.payment_entries.push(entry);
