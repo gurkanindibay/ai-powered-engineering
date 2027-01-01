@@ -95,7 +95,11 @@ class ExpenseWorkflowActions extends StatelessWidget {
                       const Text(
                         'Yönetim onayı gerektiren fatura tutarı sınırı (bu tutarın üzeri onaya gider)',
                       ),
-                      Text(formatTry(limit)),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Fatura onay limiti: ${formatTry(limit)}',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ],
                   ),
           ),

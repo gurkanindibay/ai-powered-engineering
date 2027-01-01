@@ -337,14 +337,8 @@ class _JournalPageState extends State<_JournalPage> {
         child: Column(
           spacing: AppSpacing.md,
           children: [
-            FinanceDateField(
-              controller: _from,
-              label: 'Başlangıç tarihi',
-            ),
-            FinanceDateField(
-              controller: _to,
-              label: 'Bitiş tarihi',
-            ),
+            FinanceDateField(controller: _from, label: 'Başlangıç tarihi'),
+            FinanceDateField(controller: _to, label: 'Bitiş tarihi'),
           ],
         ),
       ),
@@ -402,6 +396,20 @@ class _JournalPageState extends State<_JournalPage> {
                 (_source == null || entry.source == _source) &&
                 (_unitFilter == null || entry.unitId == _unitFilter),
           );
+          final summaryCounts = <String, int>{};
+          var filteredBalance = Decimal.zero;
+          for (final entry in visible) {
+            summaryCounts.update(
+              _summarySourceLabel(entry.source),
+              (count) => count + 1,
+              ifAbsent: () => 1,
+            );
+            for (final line in entry.lines) {
+              if (line.code == '120') {
+                filteredBalance += line.debit - line.credit;
+              }
+            }
+          }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -461,6 +469,17 @@ class _JournalPageState extends State<_JournalPage> {
                         onSelected: () => setState(() => _source = source),
                       ),
                   ],
+                ),
+              if (visible.isNotEmpty)
+                testId(
+                  'finance_journal_filtered_summary',
+                  Text(
+                    key: const Key('finance_journal_filtered_summary'),
+                    '${visible.length} kayıt'
+                    '${summaryCounts.isEmpty ? '' : ' (${summaryCounts.entries.map((e) => '${e.value} ${e.key}').join(', ')})'}'
+                    ' · Filtreli bakiye: ${formatTry(filteredBalance)}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
               if (visible.isEmpty) const Text('Yevmiye kaydı yok.'),
               for (final entry in visible)
@@ -532,6 +551,16 @@ String _journalDate(String isoDate) => trDay(isoDate);
 /// (e.g. `Gecikme tazminatı · 21`) while preserving invoice numbers like `#123`.
 String _cleanJournalDescription(String description) =>
     description.replaceFirst(RegExp(r'\s*·\s*\d+\s*$'), '').trim();
+
+String _summarySourceLabel(String source) => switch (source) {
+  'ACCRUAL' => 'tahakkuk',
+  'PENALTY' => 'gecikme',
+  'RECEIPT' => 'tahsilat',
+  'REVERSAL' => 'ters kayıt',
+  'WAIVER' => 'af',
+  'WRITE_OFF' => 'silme',
+  _ => _sourceLabel(source).toLowerCase(),
+};
 
 String _sourceLabel(String source) => switch (source) {
   'ACCRUAL' => 'Tahakkuk',

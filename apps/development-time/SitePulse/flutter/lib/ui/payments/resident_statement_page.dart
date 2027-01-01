@@ -25,6 +25,7 @@ import 'receipt_actions.dart';
 import 'resident_self_service.dart';
 import 'resident_year_statements.dart';
 import 'statement_receipts.dart';
+import 'statement_pending_changes.dart';
 
 part 'resident_statement_timeline_row.dart';
 part 'resident_statement_jump.dart';
@@ -78,7 +79,6 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
   final _advanceKey = GlobalKey();
   final _receiptsKey = GlobalKey();
 
-
   @override
   void initState() {
     super.initState();
@@ -101,14 +101,6 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
       setState(() => _loadedUnitLabel = st.unitLabel);
     }
     return st;
-  }
-
-  String get _effectiveSubtitle {
-    final raw = widget.subtitle.trim();
-    if (raw.isEmpty || raw.endsWith('D:0')) {
-      return _loadedUnitLabel ?? (raw.endsWith('D:0') ? '' : raw);
-    }
-    return raw;
   }
 
   /// Follows the checkout until the provider reports it paid or refused.
@@ -302,6 +294,13 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 ],
               ),
               const SizedBox(height: 8),
+              if (st.pendingChanges.isNotEmpty) ...[
+                StatementPendingChanges(
+                  changes: st.pendingChanges,
+                  totalAfter: st.pendingTotalAfter,
+                ),
+                const SizedBox(height: 12),
+              ],
               KeyedSubtree(
                 key: _payKey,
                 child: widget.readOnlyRole
@@ -755,7 +754,6 @@ class _DebtorCard extends StatelessWidget {
       ),
     );
   }
-
 
   Widget _line(
     BuildContext context,

@@ -80,6 +80,17 @@ Future<bool> launchCloseWizard(
   } finally {
     onBusy?.call(false);
   }
+  final previousSnapshots = <String, PeriodSnapshot>{};
+  for (final item in periodsToClose) {
+    if (item.periodStatus != DuesPeriodStatus.reopened) continue;
+    try {
+      final snapshots = await closeController.repository
+          .billingPeriodSnapshots(item.id);
+      if (snapshots.isNotEmpty) previousSnapshots[item.id] = snapshots.last;
+    } catch (_) {
+      // The difference line is optional when the old snapshot cannot be read.
+    }
+  }
   if (!context.mounted) return false;
 
   var closed = false;
@@ -149,6 +160,7 @@ Future<bool> launchCloseWizard(
       periodsToClose: periodsToClose,
       summaries: summaries,
       evaluations: evaluations,
+      previousSnapshots: previousSnapshots,
       onClose: submit,
       onDownloadPack: (context, item) => unawaited(
         downloadClosingPack(
@@ -183,6 +195,7 @@ class DuesCloseWizardPage extends StatefulWidget {
     required this.periodsToClose,
     required this.summaries,
     required this.evaluations,
+    this.previousSnapshots = const {},
     required this.onClose,
     this.onDownloadPack,
     this.simpleMode = false,
@@ -197,6 +210,7 @@ class DuesCloseWizardPage extends StatefulWidget {
   final List<DuesPeriodItem> periodsToClose;
   final Map<String, DuesPeriodSummary?> summaries;
   final Map<String, CloseEvaluation?> evaluations;
+  final Map<String, PeriodSnapshot> previousSnapshots;
   final CloseSubmit onClose;
 
   /// Downloads the closing pack of a month this wizard closed.
@@ -373,6 +387,20 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
           Text('Kalan borç: ${formatTry(figures.outstanding)}'),
           const SizedBox(height: AppSpacing.xs),
           Text('Borcu olan daire sayısı: ${figures.unitsOwing}'),
+          if (widget.previousSnapshots[period.id] case final previous?) ...[
+            const SizedBox(height: AppSpacing.xs),
+            testId(
+              'period_close_version_diff_${period.id}',
+              Text(
+                'v${previous.version} → v${previous.version + 1}: '
+                'Tahakkuk ${formatTry(previous.accrued)} → ${formatTry(figures.accrued)} '
+                '(fark ${formatTry(figures.accrued - previous.accrued)}) · '
+                'Tahsil ${formatTry(previous.collected)} → ${formatTry(figures.collected)} · '
+                'Açık ${formatTry(previous.outstanding)} → ${formatTry(figures.outstanding)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
         ]),
       ),
     );

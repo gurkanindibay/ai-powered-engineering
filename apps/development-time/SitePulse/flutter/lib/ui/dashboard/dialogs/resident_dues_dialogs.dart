@@ -25,25 +25,37 @@ void showPaymentDialog(
   Decimal? monthlyDue;
   DateTime? nextAccrualMonth;
   final activeUnitId = controller.activeUnit.id;
-  final monthlyCandidates = controller.duesList
-      .where(
-        (d) =>
-            (activeUnitId.isEmpty || d.unitId == activeUnitId) &&
-            d.expenseType == ExpenseType.operationalDues &&
-            !d.period.contains(': Taksit ') &&
-            d.principalAmount > Decimal.zero,
-      )
-      .toList()
-    ..sort((a, b) => b.dueDate.compareTo(a.dueDate));
+  final monthlyCandidates =
+      controller.duesList
+          .where(
+            (d) =>
+                (activeUnitId.isEmpty || d.unitId == activeUnitId) &&
+                d.expenseType == ExpenseType.operationalDues &&
+                !d.period.contains(': Taksit ') &&
+                d.principalAmount > Decimal.zero,
+          )
+          .toList()
+        ..sort((a, b) => b.dueDate.compareTo(a.dueDate));
   if (monthlyCandidates.isNotEmpty) {
     final latest = monthlyCandidates.first;
     monthlyDue = latest.principalAmount;
     nextAccrualMonth = DateTime(latest.dueDate.year, latest.dueDate.month + 1);
   }
+  final openItems =
+      controller.duesList
+          .where(
+            (d) =>
+                (activeUnitId.isEmpty || d.unitId == activeUnitId) &&
+                d.status != DebtStatus.paid &&
+                d.totalAmount > Decimal.zero,
+          )
+          .toList()
+        ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
   AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => PaymentCheckoutDialog(
       dues: dues,
+      openItems: openItems,
       siteName: controller.activeUnit.siteName,
       unitDesc: controller.activeUnit.displayLabel,
       virtualIban: controller.activeUnit.virtualIban ?? '',

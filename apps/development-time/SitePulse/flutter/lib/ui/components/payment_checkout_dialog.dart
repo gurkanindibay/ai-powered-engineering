@@ -23,6 +23,8 @@ import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
+import 'tr_formats.dart';
+
 part 'payment_checkout_amount.dart';
 
 enum CheckoutPaymentMethod { card, virtualIban }
@@ -51,6 +53,10 @@ class PaymentCheckoutDialog extends StatefulWidget {
   /// Called once the provider reports the card payment captured (a receipt exists).
   final void Function(CardPaymentIntent intent)? onCardPaymentCaptured;
 
+  /// Open items behind an aggregate [dues], oldest first, for the per-month
+  /// preview of a partial payment.
+  final List<DuesLiability> openItems;
+
   const PaymentCheckoutDialog({
     super.key,
     required this.dues,
@@ -65,6 +71,7 @@ class PaymentCheckoutDialog extends StatefulWidget {
     this.nextAccrualMonth,
     this.existingAdvanceBalance,
     this.onCardPaymentCaptured,
+    this.openItems = const [],
   });
 
   @override
@@ -438,11 +445,13 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Kalan Borç',
-                  style: TextStyle(
-                    color: AppColors.textSecondary(context),
-                    fontSize: 13,
+                Expanded(
+                  child: Text(
+                    'Ödeme sonrası kalan',
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 13,
+                    ),
                   ),
                 ),
                 Text(

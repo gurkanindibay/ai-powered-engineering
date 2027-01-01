@@ -618,7 +618,7 @@ class _PortfolioSummary extends StatelessWidget {
                 subtitle: Text(
                   [
                     '${site.text('units')} bağımsız bölüm',
-                    '${site.text('overdue_items')} gecikmiş borç',
+                    '${site['overdue_units'] ?? site.text('overdue_items')} gecikmiş daire',
                     '${site.text('open_cases')} açık takip',
                     'Bu ay tahsilat ${_rate(site)}',
                     '${site['pending_expense_approvals'] ?? 0} onay bekleyen gider',
@@ -626,7 +626,7 @@ class _PortfolioSummary extends StatelessWidget {
                   ].join(' · '),
                 ),
                 trailing: Text(
-                  site.money('open_receivables'),
+                  'Açık alacak: ${site.money('open_receivables')}',
                   style: text.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),

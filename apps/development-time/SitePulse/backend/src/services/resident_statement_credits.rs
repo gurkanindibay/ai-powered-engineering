@@ -3,8 +3,9 @@
 use rust_decimal::Decimal;
 
 use crate::models::{
-    AccrualCorrection, IndependentUnit, StatementAdvanceCredit, StatementCorrection,
-    CORRECTION_REISSUE, CORRECTION_SPLIT_REISSUE, REQUEST_APPROVED,
+    AccrualCorrection, IndependentUnit, LedgerAdjustment, StatementAdvanceCredit,
+    StatementCorrection, StatementPendingChange, CORRECTION_CANCEL, CORRECTION_CREDIT_NOTE,
+    CORRECTION_REISSUE, CORRECTION_SPLIT_REISSUE, REQUEST_APPROVED, REQUEST_PENDING,
 };
 use crate::state::AppStateInner;
 
@@ -108,4 +109,105 @@ pub(super) fn corrections_and_credits(
         .collect();
     advance_credits.sort_by_key(|c| std::cmp::Reverse(c.credited_at));
     (corrections, advance_credits)
+}
+
+/// Waivers and corrections of this unit still waiting for approval, limited to
+/// the sections the viewer may read.
+pub(super) fn pending_changes(
+    inner: &AppStateInner,
+    unit: &IndependentUnit,
+    viewer: Option<&str>,
+    viewer_person_id: Option<i64>,
+) -> Vec<StatementPendingChange> {
+    let mut pending = Vec::new();
+    for adjustment in inner
+        .finance
+        .adjustments
+        .iter()
+        .filter(|a| a.status == REQUEST_PENDING && crate::auth::same_id(&a.unit_id, &unit.id))
+    {
+        let Some(due) = inner
+            .dues
+            .iter()
+            .find(|due| crate::auth::same_id(&due.id, &adjustment.due_id))
+        else {
+            continue;
+        };
+        if !viewer_can_see_adjustment(viewer, viewer_person_id, adjustment, due) {
+            continue;
+        }
+        pending.push(StatementPendingChange {
+            id: adjustment.id,
+            kind: adjustment.kind.clone(),
+            period: due.period.clone(),
+            debtor_type: due.debtor_type.as_str().to_string(),
+            amount: adjustment.amount,
+            reason: adjustment.reason.clone(),
+            estimated_reduction: adjustment.amount,
+        });
+    }
+    for correction in inner
+        .finance
+        .corrections
+        .iter()
+        .filter(|c| c.status == REQUEST_PENDING && crate::auth::same_id(&c.unit_id, &unit.id))
+    {
+        let allowed = match (viewer, viewer_person_id) {
+            (None, _) => true,
+            (Some(_), Some(person_id)) => {
+                correction_persons(inner, correction).contains(&person_id)
+            }
+            (Some(_), None) => false,
+        };
+        if !allowed {
+            continue;
+        }
+        let due = inner
+            .dues
+            .iter()
+            .find(|due| crate::auth::same_id(&due.id, &correction.due_id));
+        let estimated_reduction = match correction.kind.as_str() {
+            CORRECTION_CANCEL | CORRECTION_CREDIT_NOTE => correction.amount,
+            CORRECTION_REISSUE => {
+                let before = correction
+                    .principal_before
+                    .or_else(|| due.map(|due| due.principal_amount))
+                    .unwrap_or(correction.amount);
+                (before - correction.amount).max(Decimal::ZERO)
+            }
+            _ => Decimal::ZERO,
+        };
+        pending.push(StatementPendingChange {
+            id: correction.id,
+            kind: correction.kind.clone(),
+            period: correction.period.clone(),
+            debtor_type: correction.debtor_type.clone(),
+            amount: correction.amount,
+            reason: correction.reason.clone(),
+            estimated_reduction,
+        });
+    }
+    pending.sort_by(|a, b| {
+        a.period
+            .cmp(&b.period)
+            .then_with(|| a.kind.cmp(&b.kind))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    pending
+}
+
+fn viewer_can_see_adjustment(
+    viewer: Option<&str>,
+    viewer_person_id: Option<i64>,
+    adjustment: &LedgerAdjustment,
+    due: &crate::models::DuesLiability,
+) -> bool {
+    let Some(role) = viewer else {
+        return true;
+    };
+    match (viewer_person_id, due.liable_person_id) {
+        (Some(person_id), Some(liable)) => person_id == liable,
+        (Some(_), None) => due.debtor_type.as_str() == role,
+        (None, _) => adjustment.source != "MANUAL",
+    }
 }

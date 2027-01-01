@@ -138,6 +138,7 @@ pub(super) fn collection_for(
             accrued: row.accrued,
             collected: row.collected,
             outstanding: row.outstanding,
+            late_fees: row.late_fees,
         })
         .collect();
     per_unit.sort_by(|a, b| {

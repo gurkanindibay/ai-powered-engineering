@@ -140,9 +140,25 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
   }
 
   Future<void> _finding(DuesPeriodItem period) async {
+    String? totals;
+    try {
+      final summary = await (widget.periods ?? RepositoryRegistry.accountant())
+          .periodSummary(period.id);
+      if (summary != null) {
+        totals = 'Tahakkuk: ${formatTry(summary.accrued)} · '
+            'Tahsil: ${formatTry(summary.collected)} · '
+            'Açık: ${formatTry(summary.outstanding)}';
+      }
+    } catch (_) {
+      // The confirmation still works without month totals.
+    }
+    if (!mounted) return;
     final comment = await AppFullscreenPage.push<String>(
       context: context,
-      builder: (_) => AuditorFindingPage(periodName: period.periodName),
+      builder: (_) => AuditorFindingPage(
+        periodName: period.periodName,
+        totals: totals,
+      ),
     );
     if (!mounted || comment == null) return;
     await _review(

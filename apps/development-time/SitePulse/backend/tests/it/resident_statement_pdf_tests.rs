@@ -38,6 +38,8 @@ fn statement(owed: Decimal) -> ResidentStatement {
         receipts_truncated: false,
         corrections: Vec::new(),
         advance_credits: Vec::new(),
+        pending_changes: Vec::new(),
+        pending_total_after: None,
     }
 }
 

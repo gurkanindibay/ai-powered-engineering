@@ -445,7 +445,8 @@ class ManagerCockpitView extends StatelessWidget {
                   testId(
                     'cockpit_remaining_debt',
                     SpMetricValue(
-                      label: AppStrings.remainingDebt,
+                      label:
+                          'Kalan Borç (${controller.selectedDuesMonth.isEmpty ? 'tüm dönemler' : controller.selectedDuesMonth})',
                       value: formatTry(summary.totalOverdueAmount),
                       tone: SpTone.warning,
                     ),

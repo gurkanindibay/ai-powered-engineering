@@ -79,6 +79,23 @@ pub fn plan_view(inner: &AppStateInner, plan: &PaymentPlan, as_of: NaiveDate) ->
         as_of,
         u32::try_from(plan.grace_days).unwrap_or(0),
     );
+    let current_debt = if plan.status == PLAN_PENDING || plan.status == PLAN_ACTIVE {
+        let open: Decimal = inner
+            .dues
+            .iter()
+            .filter(|due| {
+                is_open(due)
+                    && plan
+                        .due_ids
+                        .iter()
+                        .any(|id| crate::auth::same_id(&due.id, id))
+            })
+            .map(dues_ledger::outstanding)
+            .sum();
+        (open != plan.total_amount).then_some(open)
+    } else {
+        None
+    };
     let mut shown = plan.clone();
     shown.created_by = actor_display_name(inner, &shown.created_by);
     shown.approved_by = shown
@@ -103,6 +120,7 @@ pub fn plan_view(inner: &AppStateInner, plan: &PaymentPlan, as_of: NaiveDate) ->
             })
             .collect(),
         can_decide: false,
+        current_debt,
     }
 }
 

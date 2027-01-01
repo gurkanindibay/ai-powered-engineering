@@ -61,4 +61,47 @@ void main() {
     expect(find.textContaining('26, 27'), findsNothing);
     expect(correction.newDebts.last.amount, Decimal.parse('600.00'));
   });
+
+  // covers: SC-07-11-96
+  testWidgets('a split card states what each owner owes including the late fee', (
+    tester,
+  ) async {
+    final correction = AccrualCorrection.fromJson({
+      'id': 5,
+      'due_id': '12',
+      'kind': 'SPLIT_REISSUE',
+      'amount': '1500.00',
+      'status': 'PENDING',
+      'debtor_type': 'OWNER',
+      'debtor_name': 'Eski Malik',
+      'principal_before': '1500.00',
+      'penalty_before': '22.50',
+      'share_names': ['Eski Malik', 'Yeni Malik'],
+      'replacement_shares': [
+        {'debtor_type': 'OWNER', 'amount': '900.00', 'liable_person_id': 1},
+        {'debtor_type': 'OWNER', 'amount': '600.00', 'liable_person_id': 2},
+      ],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AccrualCorrectionCard(correction: correction, readOnly: true),
+        ),
+      ),
+    );
+
+    expect(
+      find.textContaining('Kat Maliki Eski Malik: ₺900,00 + ₺13,50 gecikme = ₺913,50'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Kat Maliki Yeni Malik: ₺600,00 (gecikme yok)'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Anapara: ₺1.500,00 → ₺1.500,00'),
+      findsOneWidget,
+    );
+  });
 }

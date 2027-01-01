@@ -86,17 +86,22 @@ class CorrectionNewDebt {
   final String debtorName;
   final Decimal amount;
 
-  const CorrectionNewDebt({
+  /// Late fee left on the replacement debt at approval.
+  final Decimal lateFee;
+
+  CorrectionNewDebt({
     required this.debtorType,
     required this.debtorName,
     required this.amount,
-  });
+    Decimal? lateFee,
+  }) : lateFee = lateFee ?? Decimal.zero;
 
   factory CorrectionNewDebt.fromJson(Map<String, dynamic> json) =>
       CorrectionNewDebt(
         debtorType: json['debtor_type']?.toString() ?? 'OWNER',
         debtorName: json['debtor_name']?.toString() ?? '',
         amount: readDecimal(json, 'amount'),
+        lateFee: readDecimal(json, 'late_fee'),
       );
 }
 

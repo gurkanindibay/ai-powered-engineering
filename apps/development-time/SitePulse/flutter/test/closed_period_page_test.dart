@@ -54,6 +54,7 @@ class _Repository implements PaymentsPhase3Repository {
           PeriodUnitCollection(
             unitLabel: 'A-1',
             accrued: Decimal.parse('125'),
+            lateFees: Decimal.parse('25'),
             collected: Decimal.parse('37'),
             outstanding: Decimal.parse('88'),
           ),
@@ -322,6 +323,9 @@ void main() {
     expect(find.text('Bulgu: Missing invoice'), findsOneWidget);
     expect(find.text('A-1'), findsOneWidget);
     expect(find.text('Tahakkuk'), findsWidgets);
+    // covers: SC-07-25-29
+    expect(find.text('Gecikme bedeli'), findsWidgets);
+    expect(find.textContaining('₺25,00'), findsWidgets);
     expect(find.textContaining('Bildiren: Ayşe Yılmaz'), findsOneWidget);
   });
 

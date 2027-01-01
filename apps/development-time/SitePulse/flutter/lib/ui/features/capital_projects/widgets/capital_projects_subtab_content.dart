@@ -408,7 +408,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                         Text(
                           share.isSettled
                               ? 'Tamamı Ödendi'
-                              : 'Kalan: ${formatTry(share.remainingDebt)}',
+                              : 'Ödeme sonrası kalan: ${formatTry(share.remainingDebt)}',
                           style: TextStyle(
                             fontSize:
                                 Theme.of(context)

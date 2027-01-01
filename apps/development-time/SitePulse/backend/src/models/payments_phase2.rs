@@ -553,6 +553,12 @@ pub struct ResidentStatement {
     /// Advance credits created by approved corrections (no receipt document).
     #[serde(default)]
     pub advance_credits: Vec<StatementAdvanceCredit>,
+    /// Waivers and corrections still waiting for approval.
+    #[serde(default)]
+    pub pending_changes: Vec<StatementPendingChange>,
+    /// The statement total if every pending change is approved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_total_after: Option<Decimal>,
 }
 
 /// An advance credit from an approved correction (e.g. cancelling a paid charge).
@@ -577,6 +583,23 @@ pub struct StatementCorrection {
     pub credited_amount: Decimal,
     pub reason: String,
     pub decided_at: Option<DateTime<Utc>>,
+}
+
+/// A waiver or correction still waiting for approval, shown on the statement
+/// so the debtor can see what will change and what the total becomes.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StatementPendingChange {
+    pub id: i64,
+    /// `PENALTY_WAIVER`, `PRINCIPAL_WRITE_OFF`, `CANCEL`, `REISSUE`,
+    /// `SPLIT_REISSUE`, `CREDIT_NOTE` or `RESPONSIBILITY_TRANSFER`.
+    pub kind: String,
+    pub period: String,
+    pub debtor_type: String,
+    pub amount: Decimal,
+    pub reason: String,
+    /// How much this request lowers the open debt if approved.
+    #[serde(default)]
+    pub estimated_reduction: Decimal,
 }
 
 /// What anyone holding a receipt can confirm (KVKK: no payer name, no unit).

@@ -14,3 +14,10 @@ Feature: Virtual IBAN and FAST payment resident experience
     When the resident taps the copy button
     Then the clipboard holds the unspaced IBAN
     And a toast confirms the copy
+
+  @SC-07-04-03 @layer:flutter @linked @core @role_owner
+  Scenario: A partial payment preview names what each month closes
+    Given a resident owes several months and enters a partial amount
+    When the payment preview updates
+    Then it lists the fee and principal that each month closes
+    And it shows the remaining amount after payment separately from the open amount

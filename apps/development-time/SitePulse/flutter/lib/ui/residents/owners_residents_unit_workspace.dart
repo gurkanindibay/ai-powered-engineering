@@ -239,7 +239,10 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
         final title = ho.unitNo > 0
             ? unitLabel(ho.block, ho.unitNo)
             : '${ho.block} • Daire Atanmadı';
-        final subtitle = 'Kat ${ho.floor} • Arsa Payı: ${ho.landShare}';
+        final openDebt = ho.operationalDuesBalance + ho.capitalDuesBalance;
+        final subtitle =
+            'Kat ${ho.floor} • Arsa Payı: ${ho.landShare}'
+            '${openDebt > Decimal.zero ? ' • Açık borç: ${formatTry(openDebt)}' : ''}';
         final availableActions = widget.actionsFor(ho);
         final body = Column(
           crossAxisAlignment: CrossAxisAlignment.start,

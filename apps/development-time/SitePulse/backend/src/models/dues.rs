@@ -345,6 +345,9 @@ pub struct PeriodUnitCollection {
     pub accrued: Decimal,
     pub collected: Decimal,
     pub outstanding: Decimal,
+    /// Late fees inside `accrued` for this unit.
+    #[serde(default)]
+    pub late_fees: Decimal,
 }
 
 /// The latest recorded review of a closed period: who did what, when and why.

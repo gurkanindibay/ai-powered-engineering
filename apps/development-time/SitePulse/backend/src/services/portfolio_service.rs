@@ -78,6 +78,12 @@ fn site_row(inner: &AppStateInner, link: &ManagementCompanySite) -> PortfolioSit
         .collect();
     let due_sum: Decimal = month.iter().map(|d| d.principal_amount).sum();
     let paid_sum: Decimal = month.iter().map(|d| d.paid_principal).sum();
+    let overdue_units = dues
+        .iter()
+        .filter(|d| is_open(d) && d.fee_due_date() < today)
+        .map(|d| d.unit_id.as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
     PortfolioSiteRow {
         site_id: site_id.to_string(),
         site_name: site_name(inner, site_id),
@@ -91,6 +97,7 @@ fn site_row(inner: &AppStateInner, link: &ManagementCompanySite) -> PortfolioSit
             .iter()
             .filter(|d| is_open(d) && d.fee_due_date() < today)
             .count(),
+        overdue_units,
         collection_rate_this_month: crate::domain::collection_metrics::collection_rate(
             due_sum, paid_sum,
         ),

@@ -1357,6 +1357,9 @@ pub struct PaymentPlanView {
     pub installments: Vec<PlanInstallmentView>,
     /// The caller may approve or reject this pending plan.
     pub can_decide: bool,
+    /// Open debt of the plan's liabilities today when it differs from the plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_debt: Option<Decimal>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1941,6 +1944,9 @@ pub struct PortfolioSiteRow {
     pub units: usize,
     pub open_receivables: Decimal,
     pub overdue_items: usize,
+    /// Distinct flats with an overdue open charge (not the number of charges).
+    #[serde(default)]
+    pub overdue_units: usize,
     pub collection_rate_this_month: Option<Decimal>,
     pub open_cases: usize,
     pub pending_expense_approvals: usize,

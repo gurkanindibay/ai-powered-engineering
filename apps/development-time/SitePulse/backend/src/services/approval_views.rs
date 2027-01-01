@@ -179,6 +179,7 @@ fn card_of(
                 .and_then(|person| person_name(inner, person))
                 .unwrap_or_default(),
             amount: due.principal_amount,
+            late_fee: due.delay_penalty,
         })
         .collect();
     let original = stored_due(inner, &correction.due_id);

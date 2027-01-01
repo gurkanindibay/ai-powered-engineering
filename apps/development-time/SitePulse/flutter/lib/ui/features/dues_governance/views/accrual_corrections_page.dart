@@ -21,6 +21,7 @@ import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import '../view_models/accrual_corrections_view_model.dart';
 import '../widgets/accrual_correction_card.dart';
 import 'bulk_tariff_correction_page.dart';
+import 'correction_owed_copy.dart';
 import 'request_accrual_correction_page.dart';
 
 /// Full-screen manager workflow for accrual corrections (`STORY-07-11`) and
@@ -142,7 +143,10 @@ class _AccrualCorrectionsViewState extends State<AccrualCorrectionsView> {
 
   Future<void> _pickKindFilter() async {
     const allKey = '__ALL__';
-    final options = [allKey, ...AccrualCorrectionKind.values.map((k) => k.apiValue)];
+    final options = [
+      allKey,
+      ...AccrualCorrectionKind.values.map((k) => k.apiValue),
+    ];
     final chosen = await showSpSelection<String>(
       context: context,
       title: 'Düzeltme Türü Filtresi',
@@ -159,11 +163,16 @@ class _AccrualCorrectionsViewState extends State<AccrualCorrectionsView> {
   }
 
   Future<void> _approve(AccrualCorrection correction) async {
+    final owed = correctionOwedSummary(correction);
+    final message = [
+      correctionApprovalSummary(correction),
+      if (owed.isNotEmpty) owed,
+      'Onaylandığında ilgili borç ve defter kayıtları güncellenecektir.',
+    ].join('\n\n');
     final confirmed = await showSpConfirmDialog(
       context,
       title: 'Düzeltmeyi Onayla',
-      message: '${correctionApprovalSummary(correction)}\n\n'
-          'Onaylandığında ilgili borç ve defter kayıtları güncellenecektir.',
+      message: message,
       confirmLabel: 'Onayla',
     );
     if (!confirmed || !mounted) return;
@@ -232,7 +241,10 @@ class _AccrualCorrectionsViewState extends State<AccrualCorrectionsView> {
           return const SpSkeletonList(rows: 3, rowHeight: 112);
         }
         if (_viewModel.error != null) {
-          return SpErrorState(error: _viewModel.error, onRetry: _viewModel.load);
+          return SpErrorState(
+            error: _viewModel.error,
+            onRetry: _viewModel.load,
+          );
         }
 
         final rows = _viewModel.filteredCorrections;
@@ -281,15 +293,16 @@ class _AccrualCorrectionsViewState extends State<AccrualCorrectionsView> {
                       label: const Text('Yeni Düzeltme Talebi'),
                     ),
                   ),
-                  if (widget.canBulkTariff) testId(
-                    'btn_bulk_tariff_correction',
-                    OutlinedButton.icon(
-                      key: const Key('btn_bulk_tariff_correction'),
-                      onPressed: _openBulkTariff,
-                      icon: const Icon(Icons.auto_fix_high_outlined),
-                      label: const Text('Toplu Tarife Düzeltmesi'),
+                  if (widget.canBulkTariff)
+                    testId(
+                      'btn_bulk_tariff_correction',
+                      OutlinedButton.icon(
+                        key: const Key('btn_bulk_tariff_correction'),
+                        onPressed: _openBulkTariff,
+                        icon: const Icon(Icons.auto_fix_high_outlined),
+                        label: const Text('Toplu Tarife Düzeltmesi'),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ],

@@ -182,3 +182,11 @@ Feature: Auditor monthly review
     Given an auditor has signed in and the site has a receipt
     When the account is changed to a resident and the old token requests the receipt
     Then both the receipt and its PDF are denied
+
+  @SC-07-25-29 @layer:flutter @linked @core @role_auditor
+  Scenario: Audit screens label late fees, month totals and invoice limits
+    Given a closed month has a flat late fee and a pending finding
+    When the auditor opens the per-flat card and the finding form
+    Then the late fee sits on its own line
+    And the finding form shows the month totals to confirm against
+    And the invoice approval limit is labelled with its amount

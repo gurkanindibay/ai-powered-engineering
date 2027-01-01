@@ -232,6 +232,24 @@ void main() {
     expect(writes['policy'], {'manager_limit': '0.00'});
   });
 
+  // covers: SC-07-25-29
+  testWidgets('a read-only invoice limit is labelled with its amount', (tester) async {
+    await _hub(
+      tester,
+      FinanceSection.expenses,
+      (request) async => switch ((request.method, request.url.path)) {
+        ('GET', '/api/v1/accounting/approval-policy') => _json({
+          'manager_limit': '1500.25',
+        }),
+        ('GET', '/api/v1/accounting/vendors') => _json(const <Object>[]),
+        _ => fail('Unexpected request ${request.method} ${request.url}'),
+      },
+      auditor: true,
+    );
+    await _tap(tester, _id('finance_expense_policy'));
+    expect(find.text('Fatura onay limiti: ₺1.500,25'), findsOneWidget);
+  });
+
   // covers: SC-11-07-05
   testWidgets(
     'posts balanced journal lines and opens budget and reserve reports',
@@ -908,7 +926,13 @@ void _assemblyCta() {
       await tester.pumpAndSettle();
 
       await _tap(tester, _id('finance_journal'));
+      expect(find.byKey(const Key('finance_journal_filtered_summary')), findsOneWidget);
+      expect(find.textContaining('2 kayıt'), findsOneWidget);
       await _tap(tester, _id('finance_journal_type_RECEIPT'));
+      expect(
+        find.textContaining('1 kayıt (1 tahsilat) · Filtreli bakiye: -₺1.500,00'),
+        findsOneWidget,
+      );
       await _tap(tester, find.text('Banka tahsilatı'));
       await _tap(tester, _id('finance_receipt_TAH-2026-000001'));
 

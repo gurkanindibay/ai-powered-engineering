@@ -264,7 +264,8 @@ void main() {
 
       expect(find.text('Dairenizin Toplam Payı'), findsOneWidget);
       // #1999: what is still to come is not hidden behind the accrued balance.
-      expect(find.text('Kalan Payınız'), findsOneWidget);
+      // covers: SC-10-06-09
+      expect(find.text('Ödenmemiş taksit borcu'), findsOneWidget);
       expect(find.text('Tahakkuk Eden Borç'), findsOneWidget);
       expect(find.text('₺10.000,00'), findsNWidgets(2));
       expect(find.text('Tahmini ₺5.000,00'), findsOneWidget);

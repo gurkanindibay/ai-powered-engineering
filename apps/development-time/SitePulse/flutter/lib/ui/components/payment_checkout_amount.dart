@@ -229,6 +229,38 @@ extension _CheckoutAmount on _PaymentCheckoutDialogState {
     if (debt > Decimal.zero) {
       if (_enteredAmount < debt) {
         final remaining = debt - _enteredAmount;
+        final penalty = widget.dues.delayPenalty;
+        final principal = widget.dues.principalAmount;
+        var left = _enteredAmount;
+        final penaltyPart = left < penalty ? left : penalty;
+        left -= penaltyPart;
+        final principalPart = left < principal ? left : principal;
+        final breakdown = [
+          if (penaltyPart > Decimal.zero)
+            '${formatTry(penaltyPart)} gecikme tazminatı',
+          if (principalPart > Decimal.zero)
+            '${formatTry(principalPart)} anapara',
+        ].join(' + ');
+        final monthLines = <String>[];
+        if (widget.openItems.isNotEmpty) {
+          var left = _enteredAmount;
+          final ordered = [...widget.openItems]
+            ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+          for (final item in ordered) {
+            if (left <= Decimal.zero) break;
+            final fee = item.delayPenalty < left ? item.delayPenalty : left;
+            left -= fee;
+            final principal = item.principalAmount < left
+                ? item.principalAmount
+                : left;
+            left -= principal;
+            if (fee + principal <= Decimal.zero) continue;
+            monthLines.add(
+              '${trMonthLabel(item.period)}: '
+              '${[if (fee > Decimal.zero) 'gecikme ${formatTry(fee)}', if (principal > Decimal.zero) 'anapara ${formatTry(principal)}'].join(' + ')}',
+            );
+          }
+        }
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
@@ -242,7 +274,8 @@ extension _CheckoutAmount on _PaymentCheckoutDialogState {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Kısmi Ödeme: ${formatTry(_enteredAmount)} borçtan düşülecek (önce gecikme ve en eski borç) • Kalan borç: ${formatTry(remaining)}',
+                  'Kısmi Ödeme: ${formatTry(_enteredAmount)} borçtan düşülecek (önce gecikme ve en eski borç)${breakdown.isEmpty ? '' : ' → $breakdown'} • Ödeme sonrası kalan: ${formatTry(remaining)}'
+                  '${monthLines.isEmpty ? '' : '\nAylara göre: ${monthLines.join(' · ')}'}',
                   style: const TextStyle(
                     color: Colors.orange,
                     fontSize: 12,

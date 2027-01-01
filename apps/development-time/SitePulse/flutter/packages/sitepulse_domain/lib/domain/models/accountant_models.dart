@@ -46,6 +46,7 @@ class AccountantBoardRow {
     this.pendingExitSettlements,
     this.pendingCorrections = 0,
     this.pendingPaymentReassignments = 0,
+    this.openByMonth = const {},
   }) : outstanding = outstanding ?? Decimal.zero,
        advanceBalance = advanceBalance ?? Decimal.zero;
 
@@ -87,6 +88,12 @@ class AccountantBoardRow {
     pendingCorrections: json['pending_corrections'] as int? ?? 0,
     pendingPaymentReassignments:
         json['pending_payment_reassignments'] as int? ?? 0,
+    openByMonth: {
+      for (final entry
+          in (json['open_by_month'] as Map<String, dynamic>? ?? const {})
+              .entries)
+        entry.key: readDecimal({entry.key: entry.value}, entry.key),
+    },
   );
 
   final String siteId;
@@ -132,6 +139,9 @@ class AccountantBoardRow {
 
   /// Pending payment reassignment requests another person asked to approve.
   final int pendingPaymentReassignments;
+
+  /// Open debt grouped by billing period name; sums to [outstanding].
+  final Map<String, Decimal> openByMonth;
 
   /// Everything waiting for this accountant on this site.
   int get pendingTotal =>

@@ -183,7 +183,7 @@ void main() {
 
     expect(find.textContaining('TAH-2026-000001'), findsOneWidget);
     expect(find.text('Ödeme Alındı'), findsOneWidget);
-    expect(find.text('Kalan Borç'), findsOneWidget);
+    expect(find.text('Ödeme sonrası kalan'), findsOneWidget);
     expect(find.text('Ana sayfaya dön'), findsOneWidget);
     expect(find.textContaining('Mevcut Borç'), findsNothing);
     expect(find.text('Ödenecek Toplam Tutar'), findsNothing);
@@ -392,6 +392,58 @@ void main() {
     await tester.enterText(find.byType(TextFormField), '500,00');
     await tester.pump();
     expect(find.textContaining('önce gecikme ve en eski borç'), findsOneWidget);
+  });
+
+  // covers: SC-07-04-03
+  testWidgets('partial payment preview closes the oldest month item by item', (
+    tester,
+  ) async {
+    _phone(tester);
+    final ekim = _dues(
+      principal: '1500.00',
+      penalty: '100.00',
+      total: '1600.00',
+    );
+    final kasim = DuesLiability(
+      id: 'due-2',
+      unitId: '14',
+      period: 'Kasım 2026',
+      principalAmount: d('1500.00'),
+      delayPenalty: d('22.50'),
+      totalAmount: d('1522.50'),
+      dueDate: DateTime(2026, 11, 15),
+      status: DebtStatus.overdue,
+    );
+    final total = DuesLiability(
+      id: 'total',
+      unitId: '14',
+      period: 'Ekim–Kasım 2026',
+      principalAmount: d('3000.00'),
+      delayPenalty: d('122.50'),
+      totalAmount: d('3122.50'),
+      dueDate: DateTime(2026, 9, 15),
+      status: DebtStatus.overdue,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: PaymentCheckoutDialog(
+          dues: total,
+          siteName: 'Begonya Sitesi',
+          unitDesc: unitLabel('A Blok', 1),
+          openItems: [kasim, ekim],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '1000,50');
+    await tester.pump();
+
+    expect(find.textContaining('Ödeme sonrası kalan: ₺2.122,00'), findsOneWidget);
+    expect(
+      find.textContaining('Eylül 2026: gecikme ₺100,00 + anapara ₺900,50'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

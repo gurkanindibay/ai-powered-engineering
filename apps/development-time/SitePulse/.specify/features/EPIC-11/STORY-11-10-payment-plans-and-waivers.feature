@@ -64,3 +64,9 @@ Feature: Payment plans, waivers and write-offs
     Given an over-limit waiver amount
     When the field is cleared
     Then no error stays under it
+
+  @SC-11-10-31 @layer:flutter @linked @core @role_manager
+  Scenario: A pending payment plan flags a changed debt
+    Given a pending plan total differs from the current open debt
+    When the manager views the plan card
+    Then the card flags the current open debt and asks for a new plan before approval

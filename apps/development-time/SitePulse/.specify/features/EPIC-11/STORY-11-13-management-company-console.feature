@@ -83,3 +83,10 @@ Feature: Portfolio summary and fee invoices
     Given a company member whose account reference contains a slash
     When the administrator removes that member
     Then only that membership is removed
+
+  @SC-11-13-99 @layer:flutter @linked @core @role_manager
+  Scenario: A company portfolio row labels its open receivables and flats owing
+    Given a company site has open receivables and overdue flats
+    When the manager views the company portfolio
+    Then the row labels the amount as open receivables
+    And it says how many flats owe

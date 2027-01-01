@@ -592,6 +592,10 @@ fn trial_balance_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
             "Mutabakat farkı: mizan yalnızca bu ay tarihli kayıtları gösterir. Tahakkuktan önce alınan ödemeler (avans), sonradan işlenen gecikme bedelleri ve başka aya tarihlenen kayıtlar farkı oluşturur."
                 .to_string(),
             );
+            totals.extend(super::closing_pack_breakdown::receivable_breakdown(
+                snapshot,
+                receivable.balance,
+            ));
         }
     }
     DocSection {
@@ -618,7 +622,9 @@ fn journal_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{DuesPeriodStatus, DuesPeriodSummary, TrialBalance, TrialBalanceRowView};
+    use crate::models::{
+        DuesPeriodStatus, DuesPeriodSummary, JournalLineView, TrialBalance, TrialBalanceRowView,
+    };
 
     fn entry(reference: &str) -> JournalEntryView {
         JournalEntryView {
@@ -707,6 +713,57 @@ mod tests {
             credit_balance.paragraphs[0],
             "Hesap: ₺110,00 - (-₺100,00) = ₺210,00"
         );
+    }
+
+    #[test]
+    // covers: SC-07-14-93
+    fn reconciliation_breakdown_splits_the_receivable_balance_by_source() {
+        let mut snapshot = snapshot(&[]);
+        snapshot.trial_balance.rows.push(TrialBalanceRowView {
+            account_code: "120".into(),
+            account_name: "Receivables".into(),
+            debit: Decimal::from(150),
+            credit: Decimal::from(60),
+            balance: Decimal::from(90),
+        });
+        snapshot.outstanding = Decimal::from(110);
+        snapshot.journal_entries = vec![
+            JournalEntryView {
+                source: "ACCRUAL".into(),
+                lines: vec![JournalLineView {
+                    account_code: "120".into(),
+                    account_name: "Receivables".into(),
+                    debit: Decimal::from(150),
+                    credit: Decimal::ZERO,
+                }],
+                ..entry("accrual")
+            },
+            JournalEntryView {
+                source: "RECEIPT".into(),
+                lines: vec![JournalLineView {
+                    account_code: "120".into(),
+                    account_name: "Receivables".into(),
+                    debit: Decimal::ZERO,
+                    credit: Decimal::from(60),
+                }],
+                ..entry("receipt")
+            },
+        ];
+
+        let section = trial_balance_section(&snapshot);
+
+        assert!(section
+            .rows
+            .contains(&("120 açılış (önceki dönemler)".into(), "₺0,00".into())));
+        assert!(section
+            .rows
+            .contains(&("Bu ay 120 tahakkuku".into(), "₺150,00".into())));
+        assert!(section
+            .rows
+            .contains(&("Bu ay 120 tahsilatı".into(), "-₺60,00".into())));
+        assert!(section
+            .rows
+            .contains(&("Mutabakat farkı".into(), "₺20,00".into())));
     }
 
     #[test]

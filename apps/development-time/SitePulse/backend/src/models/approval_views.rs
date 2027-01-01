@@ -32,6 +32,9 @@ pub struct CorrectionNewDebt {
     /// Empty when no person is on record.
     pub debtor_name: String,
     pub amount: Decimal,
+    /// Late fee left on the replacement debt at approval.
+    #[serde(default)]
+    pub late_fee: Decimal,
 }
 
 /// An accrual correction with its flat and debtor.
