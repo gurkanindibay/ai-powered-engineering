@@ -5,6 +5,14 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 
 import '../../repository_registry.dart';
 
+/// One unit where a person still owes money and the roles the debt came from.
+typedef PersonUnitDebt = ({
+  String unitId,
+  String label,
+  Decimal owed,
+  List<String> debtorTypes,
+});
+
 /// Open debt and today's reminders per unit, from the collections workspace.
 class UnitBalances {
   final Map<String, Map<String, Decimal>> _byUnit = {};
@@ -76,8 +84,11 @@ class UnitBalances {
   ///
   /// Uses the workspace's per-person breakdown, so a former owner keeps the
   /// charge accrued while they were liable and the buyer only gets their own
-  /// (#2255). [active] allows a historical relation to show its own debt
-  /// without receiving today's unattributed charges.
+  /// (#2255). Any role without a breakdown falls back to its role total, and
+  /// [active] lets a historical relation show its own attributed debt without
+  /// receiving today's unattributed charges. Unattributed charges
+  /// (`person_id: null`) are shown in full to every active holder of the role,
+  /// matching the previous per-role behaviour.
   Decimal? forPerson(
     String unitId,
     int personId,
@@ -87,17 +98,20 @@ class UnitBalances {
     final roles = _relationRoles[relation];
     if (roles == null) return null;
     var total = Decimal.zero;
-    var attributed = false;
+    var hasBreakdown = false;
     final byRole = _personByUnitRole[unitId];
     for (final role in roles) {
-      if (!_personRows.contains(_rowKey(unitId, role))) continue;
-      attributed = true;
-      total += byRole?[role]?[personId] ?? Decimal.zero;
-      if (active) {
-        total += _unattributedByUnitRole[unitId]?[role] ?? Decimal.zero;
+      if (_personRows.contains(_rowKey(unitId, role))) {
+        hasBreakdown = true;
+        total += byRole?[role]?[personId] ?? Decimal.zero;
+        if (active) {
+          total += _unattributedByUnitRole[unitId]?[role] ?? Decimal.zero;
+        }
+      } else if (active) {
+        total += _byUnit[unitId]?[role] ?? Decimal.zero;
       }
     }
-    if (attributed) {
+    if (hasBreakdown) {
       if (total > Decimal.zero || active) return total;
       return null;
     }
@@ -105,21 +119,25 @@ class UnitBalances {
   }
 
   /// Every unit where [personId] still owes money, including units they no
-  /// longer own or rent, using the label the workspace reports.
-  List<({String unitId, String label, Decimal owed})> outstandingUnitsForPerson(
-    int personId,
-  ) {
-    final units = <({String unitId, String label, Decimal owed})>[];
+  /// longer own or rent, using the label the workspace reports and the debtor
+  /// roles the debt was incurred in.
+  List<PersonUnitDebt> outstandingUnitsForPerson(int personId) {
+    final units = <PersonUnitDebt>[];
     for (final unit in _personByUnitRole.entries) {
       var total = Decimal.zero;
-      for (final byPerson in unit.value.values) {
-        total += byPerson[personId] ?? Decimal.zero;
+      final debtorTypes = <String>[];
+      for (final role in unit.value.entries) {
+        final owed = role.value[personId] ?? Decimal.zero;
+        if (owed <= Decimal.zero) continue;
+        total += owed;
+        debtorTypes.add(role.key);
       }
       if (total <= Decimal.zero) continue;
       units.add((
         unitId: unit.key,
         label: _unitLabels[unit.key] ?? unit.key,
         owed: total,
+        debtorTypes: debtorTypes,
       ));
     }
     return units;

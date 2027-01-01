@@ -199,6 +199,35 @@ void main() {
     );
     expect(balances.forPerson('4', 3, 'OWNER', active: false), isNull);
     expect(balances.forRelation('4', 'OWNER'), Decimal.parse('11513.50'));
+    final units = balances.outstandingUnitsForPerson(1);
+    expect(units.single.debtorTypes, ['OWNER']);
+  });
+
+  test('a role without a breakdown falls back to its role total', () {
+    final balances = UnitBalances(
+      CollectionsWorkspaceData(
+        asOfDate: '2026-12-31',
+        rows: [
+          CollectionsDebtorRow.fromJson({
+            'unit_id': '4',
+            'debtor_type': 'OWNER',
+            'total_outstanding': '100.00',
+            'person_balances': [
+              {'person_id': 2, 'total_outstanding': '100.00'},
+            ],
+          }),
+          CollectionsDebtorRow.fromJson({
+            'unit_id': '4',
+            'debtor_type': 'TENANT',
+            'total_outstanding': '50.00',
+          }),
+        ],
+        totalOutstanding: Decimal.parse('150.00'),
+      ),
+    );
+    expect(balances.forPerson('4', 2, 'OCCUPANT_OWNER'), Decimal.parse('150'));
+    expect(balances.forPerson('4', 9, 'OCCUPANT_OWNER'), Decimal.parse('50'));
+    expect(balances.forPerson('4', 9, 'OCCUPANT_OWNER', active: false), isNull);
   });
 
   // covers: SC-12-04-07
@@ -222,7 +251,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('A Blok D:4 · Borç $buyerOwed'), findsOneWidget);
     expect(
-      find.textContaining('A Blok D:4 · Borç $sellerOwed'),
+      find.textContaining('A Blok D:4 (eski malik) · Borç $sellerOwed'),
       findsOneWidget,
     );
 
