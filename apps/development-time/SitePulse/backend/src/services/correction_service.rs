@@ -606,7 +606,8 @@ impl CorrectionService {
                     if correction.kind == CORRECTION_SPLIT_REISSUE
                         && share.debtor_type == due.debtor_type
                         && share.amount < due.principal_amount
-                        && share.liable_person_id == due.liable_person_id
+                        && (due.liable_person_id.is_none()
+                            || share.liable_person_id == due.liable_person_id)
                         && correction.new_due_date.is_none()
                         && share.due_date.is_none()
                     {
