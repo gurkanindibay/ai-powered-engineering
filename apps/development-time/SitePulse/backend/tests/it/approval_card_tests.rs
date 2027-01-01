@@ -116,6 +116,39 @@ async fn when_the_fee_is_not_written_yet_then_it_can_still_be_waived() {
     assert_eq!(view.debt_before, Some(d("1000.00") + fee));
     assert_eq!(view.debt_after, Some(d("1000.00")));
     assert!(view.caller_can_approve);
+    assert_eq!(view.approver_label, "site yöneticisi");
+    {
+        let mut inner = state.inner.write().await;
+        let mut accountant = inner
+            .users
+            .iter()
+            .find(|user| user.id == "usr-site-manager-1")
+            .cloned()
+            .unwrap();
+        accountant.id = "usr-accountant-label".into();
+        accountant.email = "accountant-label@example.com".into();
+        accountant.role = Role::Accountant;
+        let user_id = accountant.id.clone();
+        inner.users.push(accountant);
+        inner
+            .accountant_data_agreements
+            .push(AccountantDataAgreement {
+                user_id,
+                site_id: SITE.to_string(),
+                signed_on: crate::support::site_today(),
+                reference: "test".to_string(),
+            });
+    }
+    let with_accountant = approval_views::adjustment_views(
+        &state,
+        &manager("usr-site-manager-2"),
+        plans.adjustments(SITE).await,
+    )
+    .await;
+    assert_eq!(
+        with_accountant[0].approver_label,
+        "site yöneticisi veya muhasebeci"
+    );
     let own = approval_views::adjustment_views(
         &state,
         &manager("usr-site-manager-1"),
@@ -203,6 +236,7 @@ async fn when_a_correction_is_listed_then_only_another_manager_may_approve_it() 
         approval_views::correction_views(&state, &manager("usr-site-manager-2"), vec![correction])
             .await;
     assert!(other[0].caller_can_approve);
+    assert_eq!(other[0].approver_label, "site yöneticisi");
 
     let mut decided = other[0].correction.clone();
     decided.requested_by = manager("usr-site-manager-1").actor();

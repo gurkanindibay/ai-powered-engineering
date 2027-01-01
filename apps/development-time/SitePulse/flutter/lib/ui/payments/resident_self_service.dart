@@ -360,7 +360,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
               d.canRequestVirman &&
               (d.debtorType != 'OWNER' ||
                   widget.statement.debtors.any(
-                    (x) => x.debtorType == 'TENANT',
+                    (x) => x.debtorType == 'TENANT' && !x.isFormer,
                   )),
         ))
           Padding(

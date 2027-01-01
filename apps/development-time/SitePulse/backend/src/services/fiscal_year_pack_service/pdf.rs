@@ -3,10 +3,11 @@
 use std::collections::HashMap;
 
 use crate::models::{
-    FiscalYearSnapshot, FiscalYearSnapshotStatus, ADJUSTMENT_PENALTY_REEVALUATION,
-    ADJUSTMENT_PENALTY_WAIVER, ADJUSTMENT_WRITE_OFF, BUDGET_APPROVED, BUDGET_DRAFT, BUDGET_FINAL,
-    BUDGET_INTERIM, BUDGET_REJECTED, BUDGET_SUPERSEDED, CORRECTION_CANCEL, CORRECTION_CREDIT_NOTE,
-    CORRECTION_REISSUE, CORRECTION_RESPONSIBILITY_TRANSFER, CORRECTION_SPLIT_REISSUE,
+    FiscalYearSnapshot, FiscalYearSnapshotStatus, FiscalYearUnitStatementView,
+    ADJUSTMENT_PENALTY_REEVALUATION, ADJUSTMENT_PENALTY_WAIVER, ADJUSTMENT_WRITE_OFF,
+    BUDGET_APPROVED, BUDGET_DRAFT, BUDGET_FINAL, BUDGET_INTERIM, BUDGET_REJECTED,
+    BUDGET_SUPERSEDED, CORRECTION_CANCEL, CORRECTION_CREDIT_NOTE, CORRECTION_REISSUE,
+    CORRECTION_RESPONSIBILITY_TRANSFER, CORRECTION_SPLIT_REISSUE,
 };
 use crate::services::finance_common::{
     actor_display_name, local_date, not_found, site_name, FinanceResult,
@@ -95,7 +96,7 @@ pub async fn year_end_pack(
     })
 }
 
-/// Renders one unit's final year statement PDF solely from the stored `FiscalYearSnapshot` (Y4, FY-4).
+/// Renders one unit's year statement PDF solely from the stored `FiscalYearSnapshot` (Y4, FY-4).
 pub async fn unit_year_statement_pdf(
     state: &AppState,
     site_id: &str,
@@ -103,11 +104,22 @@ pub async fn unit_year_statement_pdf(
     unit_id: &str,
 ) -> FinanceResult<YearEndPack> {
     let view = unit_year_statement(state, site_id, fiscal_year, unit_id).await?;
+    let filename = format!(
+        "yil-ekstresi-{}-{}-v{}",
+        view.fiscal_year, view.statement.unit_id, view.snapshot_version
+    );
+    Ok(YearEndPack {
+        filename,
+        document: unit_statement_document(&view),
+    })
+}
+
+fn unit_statement_document(view: &FiscalYearUnitStatementView) -> TextDocument {
     let s = &view.statement;
     let status_label = if view.is_final {
         "Kesinleşmiş Yıl Sonu Ekstresi"
     } else {
-        "Denetim İçin Taslak Ekstre"
+        "Genel kurul kararına kadar taslak"
     };
     let mut carried_rows = Vec::with_capacity(s.carried_forward_debts.len());
     for debt in &s.carried_forward_debts {
@@ -176,52 +188,62 @@ pub async fn unit_year_statement_pdf(
             }),
         });
     }
-    Ok(YearEndPack {
-        filename: format!(
-            "yil-ekstresi-{}-{}-v{}",
-            view.fiscal_year, s.unit_id, view.snapshot_version
-        ),
-        document: TextDocument {
-            issuer: view.site_name,
-            issuer_lines: vec![
-                format!("Daire: {}", s.unit_label),
-                format!(
-                    "Mali yıl: {} ({} – {})",
-                    view.fiscal_year,
-                    view.period_start.format("%d.%m.%Y"),
-                    view.period_end.format("%d.%m.%Y")
-                ),
-            ],
-            title: format!(
-                "{} DAİRE YIL SONU EKSTRESİ – {}",
-                view.fiscal_year, status_label
+    TextDocument {
+        issuer: view.site_name.clone(),
+        issuer_lines: vec![
+            format!("Daire: {}", s.unit_label),
+            format!(
+                "Mali yıl: {} ({} – {})",
+                view.fiscal_year,
+                view.period_start.format("%d.%m.%Y"),
+                view.period_end.format("%d.%m.%Y")
             ),
-            sections,
-            footer: "Bu ekstre değişmez mali yıl anlık görüntüsünden üretilmiştir.".to_string(),
-        },
-    })
+        ],
+        title: format!(
+            "{} DAİRE YIL SONU EKSTRESİ – {}",
+            view.fiscal_year, status_label
+        ),
+        sections,
+        footer: "Bu ekstre değişmez mali yıl anlık görüntüsünden üretilmiştir.".to_string(),
+    }
 }
 
-/// Renders every flat's final year statement as one PDF (FY-4, UX11-7).
+/// Renders every flat's year statement (draft or final) as one PDF (FY-4, UX11-7).
 pub async fn all_unit_statements_pdf(
     state: &AppState,
     site_id: &str,
     fiscal_year: i32,
 ) -> FinanceResult<YearEndPack> {
-    let statements = super::unit_year_statements(state, site_id, fiscal_year).await?;
+    let inner = state.inner.read().await;
+    let snapshot = select_snapshot(&inner, site_id, fiscal_year, None)?;
+    let status = effective_snapshot_status(&inner, snapshot);
+    let sname = site_name(&inner, site_id);
+    let decision = super::year_decision_number(&inner, site_id, fiscal_year);
+    let statements: Vec<FiscalYearUnitStatementView> = snapshot
+        .units
+        .iter()
+        .cloned()
+        .map(|statement| {
+            let mut view = super::to_statement_view(&sname, snapshot, status, statement);
+            view.decision_number = decision;
+            super::add_party_names(&inner, &mut view);
+            view
+        })
+        .collect();
     if statements.is_empty() {
         return Err(not_found(
             "No unit statements were found in this year snapshot",
         ));
     }
+    let status_suffix = if statements.iter().all(|statement| statement.is_final) {
+        " – Kesinleşmiş"
+    } else {
+        " – Genel kurul kararına kadar taslak"
+    };
     let mut sections = Vec::new();
-    let mut issuer = String::new();
     for statement in &statements {
-        let pack =
-            unit_year_statement_pdf(state, site_id, fiscal_year, &statement.statement.unit_id)
-                .await?;
-        issuer = pack.document.issuer;
-        sections.extend(pack.document.sections.into_iter().map(|mut section| {
+        let document = unit_statement_document(statement);
+        sections.extend(document.sections.into_iter().map(|mut section| {
             section.heading = section
                 .heading
                 .map(|heading| format!("{} · {heading}", statement.statement.unit_label));
@@ -231,12 +253,12 @@ pub async fn all_unit_statements_pdf(
     Ok(YearEndPack {
         filename: format!("yil-sonu-daire-ekstreleri-{fiscal_year}"),
         document: TextDocument {
-            issuer,
+            issuer: site_name(&inner, site_id),
             issuer_lines: vec![
                 format!("Mali yıl: {fiscal_year}"),
                 format!("{} daire ekstresi", statements.len()),
             ],
-            title: format!("{fiscal_year} YILLIK DAİRE EKSTRELERİ"),
+            title: format!("{fiscal_year} YILLIK DAİRE EKSTRELERİ{status_suffix}"),
             sections,
             footer: "Bu ekstreler değişmez mali yıl anlık görüntüsünden üretilmiştir.".to_string(),
         },

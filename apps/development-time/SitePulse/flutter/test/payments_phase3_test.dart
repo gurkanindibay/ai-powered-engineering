@@ -1156,6 +1156,49 @@ void main() {
     expect(find.byKey(const Key('dispute_9')), findsOneWidget);
   });
 
+  testWidgets('a former tenant alone does not offer the owner-to-tenant transfer', (
+    tester,
+  ) async {
+    final statement = ResidentStatement.fromJson({
+      'unit_id': '14',
+      'unit_label': 'A Blok D:14',
+      'as_of': '2026-11-08',
+      'debtors': [
+        {
+          'debtor_type': 'OWNER', 'name': 'Ahmet', 'current_due': '0',
+          'overdue_1_30_days': '150.00', 'overdue_31_60_days': '0',
+          'overdue_61_90_days': '0', 'overdue_90_plus_days': '0',
+          'principal_outstanding': '150.00', 'penalty_outstanding': '0',
+          'total_outstanding': '150.00', 'advance_balance': '25.00',
+          'can_request_virman': true,
+          'open_items': [
+            {
+              'due_id': '9', 'period': 'Ekim 2026',
+              'expense_type': 'OPERATIONAL_DUES', 'due_date': '2026-10-15',
+              'days_overdue': 24, 'principal_outstanding': '150.00',
+              'penalty_outstanding': '0', 'total_outstanding': '150.00',
+              'limitation_warning': false,
+            },
+          ],
+        },
+        {
+          'debtor_type': 'TENANT', 'name': 'Eski Kiracı', 'is_former': true,
+          'current_due': '0', 'overdue_1_30_days': '0',
+          'overdue_31_60_days': '0', 'overdue_61_90_days': '0',
+          'overdue_90_plus_days': '0', 'principal_outstanding': '0',
+          'penalty_outstanding': '0', 'total_outstanding': '0',
+          'advance_balance': '0', 'open_items': <Object?>[],
+        },
+      ],
+      'receipts': <Object?>[],
+    });
+    await tester.pumpWidget(
+      _app(StatementSelfService(unitId: '14', statement: statement, onChanged: () {})),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('virman_request_owner')), findsNothing);
+  });
+
   testWidgets('a due that several debtor sections share is counted once', (tester) async {
     // covers: SC-11-05-03
     // The manager workspace receives every section: the tenant's own charge and

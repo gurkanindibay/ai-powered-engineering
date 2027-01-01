@@ -248,7 +248,8 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
     final max = _openAmount(due, widget.kind);
     return FinanceForm(
       submitLabel: 'Onaya gönder',
-      successMessage: 'Talep onaya gönderildi. Onay: site yöneticisi veya denetçi.',
+      successMessage:
+          'Talep onaya gönderildi. Onay: site yöneticisi veya muhasebeci.',
       submit: () => widget.repository.requestAdjustment(
         due.dueId,
         widget.kind,

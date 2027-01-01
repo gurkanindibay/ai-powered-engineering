@@ -426,10 +426,13 @@ class AdjustmentItem {
 
   /// False on the caller's own request unless the sole-manager exception applies.
   final bool callerCanApprove;
+
+  /// Who may decide a pending request, from the site roster and permissions.
+  final String approverLabel;
   final String? decidedBy;
   final DateTime? decidedAt;
   final String? decisionNote;
-  const AdjustmentItem({required this.id, required this.dueId, required this.kind, required this.amount, required this.reason, required this.status, required this.requestedBy, this.unitLabel = '', this.debtorName = '', this.period = '', this.expenseType = '', this.debtBefore, this.debtAfter, this.isOwnRequest = false, this.callerCanApprove = true, this.decidedBy, this.decidedAt, this.decisionNote});
+  const AdjustmentItem({required this.id, required this.dueId, required this.kind, required this.amount, required this.reason, required this.status, required this.requestedBy, this.unitLabel = '', this.debtorName = '', this.period = '', this.expenseType = '', this.debtBefore, this.debtAfter, this.isOwnRequest = false, this.callerCanApprove = true, this.approverLabel = 'site yöneticisi veya muhasebeci', this.decidedBy, this.decidedAt, this.decisionNote});
   factory AdjustmentItem.fromJson(Map<String, dynamic> j) => AdjustmentItem(
         id: _i(j, 'id'),
         dueId: _s(j, 'due_id'),
@@ -446,6 +449,9 @@ class AdjustmentItem {
         debtAfter: readDecimalOrNull(j, 'debt_after'),
         isOwnRequest: j['is_own_request'] == true,
         callerCanApprove: j['caller_can_approve'] != false,
+        approverLabel: (j['approver_label']?.toString() ?? '').trim().isEmpty
+            ? 'site yöneticisi veya muhasebeci'
+            : j['approver_label'].toString(),
         decidedBy: j['decided_by']?.toString(),
         decidedAt: _d(j, 'decided_at'),
         decisionNote: j['decision_note']?.toString(),
