@@ -724,11 +724,68 @@ void main() {
     expect(find.text('31–60 gün'), findsNothing);
     expect(find.text('61–90 gün'), findsNothing);
     expect(find.text('90+ gün'), findsNothing);
-    expect(find.textContaining('Toplam borç: ₺4.682,50'), findsOneWidget);
+    expect(
+      find.textContaining('Dairenin toplam borcu: ₺4.682,50'),
+      findsOneWidget,
+    );
     expect(find.text('₺4.500,00'), findsOneWidget);
     expect(find.text('₺182,50'), findsOneWidget);
     expect(find.text('₺4.682,50'), findsOneWidget);
   });
+
+  testWidgets(
+    'statement headline labels the total as the flat total with former parties',
+    (tester) async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+      ApiClient.transport = MockClient(
+        (request) async => http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'unit_id': '14',
+              'unit_label': 'A Blok D:14',
+              'as_of': '2026-12-25',
+              'debtors': [
+                {
+                  'debtor_type': 'TENANT',
+                  'name': 'Deniz Kiracı',
+                  'total_outstanding': '1500.00',
+                  'advance_balance': '50.00',
+                  'open_items': <Object?>[],
+                },
+                {
+                  'debtor_type': 'OWNER',
+                  'name': 'Önceki Malik',
+                  'is_former': true,
+                  'total_outstanding': '500.00',
+                  'advance_balance': '0.00',
+                  'open_items': <Object?>[],
+                },
+              ],
+              'receipts': <Object?>[],
+            }),
+          ),
+          200,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: const ResidentStatementPage(
+            unitId: '14',
+            subtitle: 'A Blok D:14',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Dairenin toplam borcu: ₺2.000,00'),
+        findsOneWidget,
+      );
+      expect(find.text('Önceki Malik · Önceki malik'), findsOneWidget);
+    },
+  );
 
   testWidgets('statement aging label omits penalty note when penalty is zero', (
     tester,
