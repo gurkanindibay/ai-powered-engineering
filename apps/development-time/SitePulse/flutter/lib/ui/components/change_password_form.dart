@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../testing/test_id.dart';
@@ -5,6 +7,7 @@ import '../dashboard/dashboard_controller.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 
 /// Minimum length of a new password; mirrors the server's `MIN_PASSWORD_LENGTH`.
 const int kMinPasswordLength = 10;
@@ -39,6 +42,7 @@ class ChangePasswordForm extends StatefulWidget {
 }
 
 class _ChangePasswordFormState extends State<ChangePasswordForm> {
+  final _formKey = GlobalKey<FormState>();
   final _current = TextEditingController();
   final _new = TextEditingController();
   final _confirm = TextEditingController();
@@ -48,6 +52,8 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
 
   /// The current password the server refused, to mark its field (#1873).
   String? _refusedCurrent;
+  String? _refusedNew;
+  String? _newError;
 
   @override
   void dispose() {
@@ -77,8 +83,46 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
 
   String? _validateNew(String? value) {
     final next = (value ?? '').trim();
-    if (next.length < kMinPasswordLength) return 'En az $kMinPasswordLength karakter girin.';
-    return next == _current.text.trim() ? 'Mevcut şifreden farklı bir şifre girin.' : null;
+    if (utf8.encode(next).length > 1024) return 'Şifre çok uzun.';
+    if (next.runes.length < kMinPasswordLength) return 'En az $kMinPasswordLength karakter girin.';
+    if (next == _current.text.trim()) return 'Mevcut şifreden farklı bir şifre girin.';
+    if (next == _refusedNew) return _newError;
+
+    // Give immediate guidance using the identity already available in the session.
+    // The server still checks the account and its complete password policy.
+    String fold(String text) => foldTurkish(text.trim())
+        .replaceAll(RegExp('[\u0306\u0308\u0327]'), '');
+    final folded = fold(next);
+    final email = fold(widget.controller.userSession.email);
+    final name = fold(widget.controller.userSession.fullName);
+    final local = email.split('@').first;
+    if ((email.isNotEmpty && folded == email) ||
+        (local.isNotEmpty && folded == local) ||
+        (name.isNotEmpty && folded == name)) {
+      return 'Şifre e-posta adresiniz veya adınızla aynı olamaz.';
+    }
+    if (_isPredictable(folded)) {
+      return 'Şifre çok kolay tahmin edilebilir. Tekrar eden veya sıralı karakterler kullanmayın.';
+    }
+    return null;
+  }
+
+  bool _isPredictable(String value) {
+    final chars = value.runes.toList();
+    for (var unit = 1; unit <= chars.length ~/ 2; unit++) {
+      if (List.generate(chars.length - unit, (i) => i + unit)
+          .every((i) => chars[i] == chars[i - unit])) return true;
+    }
+    bool follows(int step) {
+      for (var i = 1; i < chars.length; i++) {
+        final a = chars[i - 1];
+        final b = chars[i];
+        final digits = a >= 48 && a <= 57 && b >= 48 && b <= 57;
+        if (digits ? (b - a - step) % 10 != 0 : b - a != step) return false;
+      }
+      return true;
+    }
+    return follows(1) || follows(-1);
   }
 
   String? _validateConfirm(String? value) =>
@@ -87,9 +131,11 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
   Future<void> _submit() async {
     final invalid = _validate();
     if (invalid != null) {
+      _formKey.currentState!.validate();
       setState(() => _error = invalid);
       return;
     }
+    if (!_formKey.currentState!.validate()) return;
     setState(() {
       _submitting = true;
       _error = null;
@@ -109,7 +155,14 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
         _submitting = false;
         _error = widget.controller.passwordChangeError ?? 'Şifre güncellenemedi.';
         // Mirrors the server's WRONG_CURRENT_PASSWORD message.
-        if (_error!.contains('Mevcut şifre yanlış')) _refusedCurrent = _current.text.trim();
+        if (_error!.contains('Mevcut şifre yanlış')) {
+          _refusedCurrent = _current.text.trim();
+          _error = null;
+        } else if (_error!.startsWith('Şifre ')) {
+          _refusedNew = _new.text.trim();
+          _newError = _error;
+          _error = null;
+        }
       });
     }
   }
@@ -120,6 +173,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
     String label, {
     required TextInputAction action,
     required FormFieldValidator<String> validator,
+    String? helperText,
   }) {
     return testId(id, TextFormField(
       key: Key(id),
@@ -133,9 +187,18 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
       onFieldSubmitted: action == TextInputAction.done ? (_) => _submitting ? null : _submit() : null,
       // Rebuild on every edit: that re-validates the other fields the user has
       // touched, so the repeat-password message clears when the new one changes.
-      onChanged: (_) => setState(() => _error = null),
+      onChanged: (_) => setState(() {
+        _error = null;
+        if (controller == _new) {
+          _refusedNew = null;
+          _newError = null;
+        }
+        if (controller == _current) _refusedCurrent = null;
+      }),
       decoration: InputDecoration(
         labelText: label,
+        helperText: helperText,
+        helperMaxLines: 3,
         filled: true,
         fillColor: AppColors.card(context),
         prefixIcon: const Icon(Icons.lock_outline, size: 18),
@@ -147,7 +210,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
   @override
   Widget build(BuildContext context) {
     final error = _error;
-    return AutofillGroup(
+    return Form(key: _formKey, child: AutofillGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -171,7 +234,8 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
               action: TextInputAction.next, validator: _validateCurrent),
           const SizedBox(height: AppSpacing.md),
           _field('${widget.idPrefix}_new', _new, 'Yeni Şifre (en az $kMinPasswordLength karakter)',
-              action: TextInputAction.next, validator: _validateNew),
+              action: TextInputAction.next, validator: _validateNew,
+              helperText: 'Adınız veya e-posta adresinizle aynı, tekrarlanan ya da sıralı bir şifre kullanmayın.'),
           const SizedBox(height: AppSpacing.md),
           _field('${widget.idPrefix}_confirm', _confirm, 'Yeni Şifre Tekrar',
               action: TextInputAction.done, validator: _validateConfirm),
@@ -197,6 +261,6 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
           )),
         ],
       ),
-    );
+    ));
   }
 }

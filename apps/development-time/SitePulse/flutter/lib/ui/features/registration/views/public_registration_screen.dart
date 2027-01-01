@@ -395,6 +395,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                     key: const Key('public_registration_token_field'),
                     controller: _tokenController,
                     enabled: !busy,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     onChanged: (_) => _viewModel.clearError(),
                     validator: (v) =>
                         _validateRequired(v, 'Davet kodu gerekli.'),
@@ -460,6 +461,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                     controller: _blockController,
                     enabled: !busy,
                     textInputAction: TextInputAction.next,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     onChanged: (_) => _viewModel.clearError(),
                     validator: (v) =>
                         _validateRequired(v, 'Blok bilgisi gerekli.'),
@@ -484,6 +486,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                           enabled: !busy,
                           keyboardType: TextInputType.number,
                           textInputAction: TextInputAction.next,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
                           onChanged: (_) => _viewModel.clearError(),
                           validator: _validateUnitNo,
                           decoration: const InputDecoration(
@@ -507,6 +510,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                             signed: true,
                           ),
                           textInputAction: TextInputAction.next,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
                           onChanged: (_) => _viewModel.clearError(),
                           validator: _validateFloor,
                           decoration: const InputDecoration(
@@ -552,6 +556,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                   controller: _fullNameController,
                   enabled: !busy,
                   textInputAction: TextInputAction.next,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   onChanged: (_) => _viewModel.clearError(),
                   validator: (v) => _validateRequired(v, 'Ad soyad gerekli.'),
                   decoration: const InputDecoration(
@@ -572,6 +577,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
                   textInputAction: TextInputAction.next,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   onChanged: (_) => _viewModel.clearError(),
                   validator: validatePersonEmail,
                   decoration: const InputDecoration(
@@ -591,6 +597,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                   enabled: !busy,
                   keyboardType: TextInputType.phone,
                   textInputAction: TextInputAction.done,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   onChanged: (_) => _viewModel.clearError(),
                   onFieldSubmitted: (_) {
                     if (!busy) _submit();

@@ -116,3 +116,9 @@ Feature: Resident public self-registration submission API
     When the manager approves without selecting a person
     Then approval explains that the person name does not match
     And no login or occupancy is created
+
+  @SC-04-03-18 @layer:flutter @linked @edge @role_applicant
+  Scenario: Registration field errors clear when corrected
+    Given an applicant has submitted incomplete registration details
+    When the applicant corrects a field
+    Then that field's error clears while other invalid fields remain marked

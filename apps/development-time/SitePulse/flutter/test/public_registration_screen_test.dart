@@ -270,6 +270,73 @@ void main() {
       },
     );
 
+    // covers: SC-04-03-18
+    testWidgets('field errors clear while correcting a submitted application', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _SpyPublicRegistrationRepository();
+      await tester.pumpWidget(
+        buildScreen(
+          const PublicRegistrationRouteTarget(siteSlug: 'site', token: 'token'),
+          repo,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final submit = find.byKey(const Key('public_registration_submit_button'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('Blok bilgisi gerekli.'), findsOneWidget);
+      expect(find.text('Daire numarası gerekli.'), findsOneWidget);
+      expect(find.text('Ad soyad gerekli.'), findsOneWidget);
+      expect(find.text('E-posta adresi gerekli.'), findsOneWidget);
+      expect(find.text('Telefon numarası gerekli.'), findsOneWidget);
+      expect(repo.siteCalls, 0);
+
+      await tester.enterText(
+        find.byKey(const Key('public_registration_block_field')),
+        'B Blok',
+      );
+      await tester.enterText(
+        find.byKey(const Key('public_registration_unit_no_field')),
+        '18',
+      );
+      await tester.enterText(
+        find.byKey(const Key('public_registration_full_name_field')),
+        'Kerem Yılmaz',
+      );
+      await tester.enterText(
+        find.byKey(const Key('public_registration_email_field')),
+        'invalid',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Blok bilgisi gerekli.'), findsNothing);
+      expect(find.text('Daire numarası gerekli.'), findsNothing);
+      expect(find.text('Ad soyad gerekli.'), findsNothing);
+      expect(find.text('E-posta adresi gerekli.'), findsNothing);
+      expect(find.textContaining('Geçerli bir e-posta adresi'), findsOneWidget);
+      expect(find.text('Telefon numarası gerekli.'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('public_registration_email_field')),
+        'kerem@example.com',
+      );
+      await tester.enterText(
+        find.byKey(const Key('public_registration_phone_field')),
+        '0532 123 45 67',
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Geçerli bir e-posta adresi'), findsNothing);
+      expect(find.text('Telefon numarası gerekli.'), findsNothing);
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(repo.siteCalls, 1);
+    });
+
     testWidgets('validation errors mentioning invalid invitation stay inline', (
       tester,
     ) async {
