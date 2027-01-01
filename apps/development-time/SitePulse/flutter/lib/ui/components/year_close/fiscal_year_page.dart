@@ -618,7 +618,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
                 'assembly_decision_approve',
                 ChoiceChip(
                   key: const Key('assembly_decision_approve'),
-                  label: const Text('Onayla ve kilitle (Y4)'),
+                  label: const Text('Onayla ve kilitle'),
                   selected: _decisionOutcome == 'APPROVED',
                   onSelected: (_) =>
                       setState(() => _decisionOutcome = 'APPROVED'),
@@ -628,7 +628,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
                 'assembly_decision_reject',
                 ChoiceChip(
                   key: const Key('assembly_decision_reject'),
-                  label: const Text('Reddet (Y6)'),
+                  label: const Text('Reddet'),
                   selected: _decisionOutcome == 'REJECTED',
                   onSelected: (_) =>
                       setState(() => _decisionOutcome = 'REJECTED'),

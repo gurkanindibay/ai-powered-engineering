@@ -96,7 +96,7 @@ void main() {
       find.textContaining('aynı istekle birlikte yeniden açılır'),
       findsOneWidget,
     );
-    expect(find.textContaining('kilitli mali yıllar'), findsOneWidget);
+    expect(find.textContaining('Kilitli mali yıllar'), findsOneWidget);
     expect(find.byKey(const Key('period_close_confirm_p3')), findsOneWidget);
   });
 

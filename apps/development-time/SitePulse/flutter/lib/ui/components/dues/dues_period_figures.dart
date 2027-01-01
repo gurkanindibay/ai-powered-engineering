@@ -41,7 +41,7 @@ Widget buildPeriodFigures(
       if (closed) ...[
         figure(
           'collected_after_close',
-          'Kapanıştan sonra',
+          'Kapanıştan sonra tahsil edilen',
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,

@@ -113,6 +113,7 @@ pub async fn adjustment_views(
                     dues_ledger::outstanding(&calc.calculate_delay_penalty(due.clone(), today))
                 });
             let caller_can_approve = may_approve(&inner, caller, &adjustment.requested_by);
+            let is_own_request = same_actor(&adjustment.requested_by, &caller.actor());
             adjustment.requested_by = actor_display_name(&inner, &adjustment.requested_by);
             adjustment.decided_by = adjustment
                 .decided_by
@@ -127,6 +128,7 @@ pub async fn adjustment_views(
                     .unwrap_or_default(),
                 debt_after: debt_before.map(|d| (d - adjustment.amount).max(Decimal::ZERO)),
                 debt_before,
+                is_own_request,
                 caller_can_approve,
                 adjustment,
             }

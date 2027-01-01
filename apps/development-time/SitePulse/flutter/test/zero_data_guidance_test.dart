@@ -323,7 +323,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('40 Gün Gecikme (%5 KMK)'), findsOneWidget);
+      expect(find.text('40 gün gecikme · yasal gecikme tazminatı, aylık %5'), findsOneWidget);
       expect(find.text('₺1.600,00'), findsWidgets);
     });
   });

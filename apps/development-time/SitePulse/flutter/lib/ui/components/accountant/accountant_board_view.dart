@@ -29,7 +29,7 @@ enum AccountantBoardFilter {
   all('Tümü'),
   blocked('Engelli'),
   ready('Kapatılabilir'),
-  finding('Bulgu'),
+  finding('Denetim bulgusu'),
   waitingForAuditor('Denetçi bekliyor'),
   yearEndDue('Yıl sonu');
 

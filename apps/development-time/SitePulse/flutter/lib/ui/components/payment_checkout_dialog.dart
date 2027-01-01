@@ -194,7 +194,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                             runSpacing: 2,
                             children: [
                               Text(
-                                'KMK %5 Kanuni Gecikme',
+                                'Yasal gecikme tazminatı, aylık %5',
                                 style: TextStyle(
                                   color: AppColors.dangerText(context),
                                   fontSize: 12,

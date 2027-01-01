@@ -384,7 +384,8 @@ void main() {
     expect(find.text('Borcunuz yok'), findsOneWidget);
     expect(find.text('1–30 gün'), findsNothing);
     expect(find.text('90+ gün'), findsNothing);
-    expect(find.textContaining('kiracı hesabına aktar'), findsOneWidget);
+    // UX11-8: no tenant exists, so transferring to the tenant account is hidden.
+    expect(find.textContaining('kiracı hesabına aktar'), findsNothing);
   });
 
   testWidgets('partial payment preview notes allocation order', (tester) async {
@@ -627,7 +628,7 @@ void main() {
     tester,
   ) async {
     await _openDetail(tester, _dues());
-    expect(find.text('Eylül 2026 • KMK 20 gecikme'), findsOneWidget);
+    expect(find.text('Eylül 2026 • yasal gecikme tazminatı, aylık %5'), findsOneWidget);
     expect(find.text('Kapat'), findsOneWidget);
 
     await tester.tap(find.text('Öde'));

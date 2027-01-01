@@ -178,7 +178,7 @@ class StatementAdvanceMovements extends StatelessWidget {
                   ? 'İptal / iade'
                   : receipt.isAdvanceOffset
                   ? 'Avanstan mahsup'
-                  : 'Avans yükleme',
+                  : 'Avans yükleme · ${formatTry((receipt.advanceChange ?? Decimal.zero).abs())}',
             ),
             subtitle: Text(
               [

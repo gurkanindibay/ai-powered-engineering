@@ -576,7 +576,7 @@ void main() {
     expect(find.textContaining('Son hatırlatma: 01.12.2026'), findsOneWidget);
     expect(find.textContaining('Ödeme sözü: ₺50,00 · 15.12.2026'), findsOneWidget);
     expect(
-      find.text('Kasım 2026 · KAPALI — kalan borç ₺1.080,00'),
+      find.text('Kasım 2026 · Ay kapalı — kalan borç ₺1.080,00'),
       findsOneWidget,
     );
     expect(find.text('Plan onay bekliyor'), findsOneWidget);
@@ -1151,7 +1151,8 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Seçilenleri öde'), findsOneWidget);
     expect(tester.widget<ButtonStyleButton>(pay).onPressed, isNotNull);
-    expect(find.byKey(const Key('virman_request_owner')), findsOneWidget);
+    // UX11-8: no tenant exists, so the owner-to-tenant advance transfer is hidden.
+    expect(find.byKey(const Key('virman_request_owner')), findsNothing);
     expect(find.byKey(const Key('dispute_9')), findsOneWidget);
   });
 

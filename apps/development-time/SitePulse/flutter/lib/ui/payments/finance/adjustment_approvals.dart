@@ -87,6 +87,7 @@ class AdjustmentApprovals extends StatelessWidget {
                 'Borç: ${formatTry(a.debtBefore!)} → ${formatTry(a.debtAfter!)}',
               if (a.kind == AdjustmentKind.penaltyWaiver.code)
                 'Talepten sonra işleyen gecikme tazminatı açık kalır.',
+              'Onay: site yöneticisi veya bağımsız denetçi',
               '${a.reason} · talep: ${accessActorLabel(a.requestedBy)}',
             ].where((line) => line.isNotEmpty).join('\n'),
             amount: a.amount,
@@ -104,7 +105,7 @@ class AdjustmentApprovals extends StatelessWidget {
                   ),
                 FinanceHubAction(
                   'adjustment_reject_${a.id}',
-                  'Reddet',
+                  a.isOwnRequest ? 'Geri çek' : 'Reddet',
                   () => _reject(context, a),
                 ),
               ],

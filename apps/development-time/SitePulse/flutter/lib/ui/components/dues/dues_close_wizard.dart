@@ -646,12 +646,12 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         testId(
           'period_close_notice_$_id',
           Text(
-            'Ödenmemiş aidatlar sonraki döneme devredilir. Geç ödemeler '
-            'kabul edilir ve açık ayda kaydedilir. Kapanış yalnızca bu '
-            'dönemin raporunu sabitler. Yeniden açma için gerekçeli istek '
-            've onay gerekir. Daha yeni kapalı dönemler, koşullar uygunsa '
-            'aynı istekle birlikte yeniden açılır; kilitli mali yıllar '
-            'yeniden açılamaz.',
+            '• Ödenmemiş aidatlar sonraki döneme devredilir.\n'
+            '• Geç ödemeler kabul edilir ve açık ayda kaydedilir.\n'
+            '• Kapanış yalnızca bu dönemin raporunu sabitler.\n'
+            '• Yeniden açma için gerekçeli istek ve onay gerekir.\n'
+            '• Daha yeni kapalı dönemler, koşullar uygunsa aynı istekle birlikte yeniden açılır.\n'
+            '• Kilitli mali yıllar yeniden açılamaz.',
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: AppColors.textSecondary(context)),
           ),

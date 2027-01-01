@@ -21,9 +21,9 @@ import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse/ui/components/year_close/year_close_labels.dart';
 
 import 'correction_impact.dart';
+import 'correction_kind_hint.dart';
 import 'correction_due_options.dart';
 import '../view_models/accrual_corrections_view_model.dart';
-
 /// Full-screen form for submitting an accrual correction request
 /// (`POST /api/v1/accrual-corrections`), including `RESPONSIBILITY_TRANSFER`.
 class RequestAccrualCorrectionPage extends StatefulWidget {
@@ -516,6 +516,7 @@ class _RequestAccrualCorrectionPageState
                 ),
               ),
             ),
+            correctionKindHint(_kind),
             if (_kind.requiresScalarAmount) ...[
               const SizedBox(height: AppSpacing.md),
               KeyedSubtree(

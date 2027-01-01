@@ -76,7 +76,7 @@ void main() {
       // Visible addition: principal (sum of 4 boxes) + penalty = grand total
       expect(find.text('Anapara (4 Kutu Toplamı)'), findsOneWidget);
       expect(find.text('₺11.250,00'), findsOneWidget);
-      expect(find.text('KMK %5 Gecikme Zammı'), findsOneWidget);
+      expect(find.text('Yasal gecikme tazminatı, aylık %5'), findsOneWidget);
       expect(find.text('+₺496,25'), findsOneWidget);
       expect(find.text('Toplam Açık Alacak (Anapara + Zam)'), findsOneWidget);
       expect(find.text('₺11.746,25'), findsNWidgets(2));

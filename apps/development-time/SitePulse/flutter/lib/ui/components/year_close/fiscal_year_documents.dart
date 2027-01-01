@@ -408,12 +408,19 @@ class _AuditFigures extends StatelessWidget {
           ('Borçlu daire sayısı', '${figures.debtorCount}'),
         ])
           ListTile(dense: true, title: Text(label), trailing: Text(value)),
-      for (final finding in report.openFindings)
-        ListTile(
-          dense: true,
-          leading: const Icon(Icons.flag_outlined),
-          title: Text(finding.replaceAll(' [Uyarı]', '')),
+      if (report.openFindings.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'Kabul edilen uyarılar',
+          style: Theme.of(context).textTheme.titleSmall,
         ),
+        for (final finding in report.openFindings)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.flag_outlined),
+            title: Text(finding.replaceAll(' [Uyarı]', '')),
+          ),
+      ],
     ],
   );
 }

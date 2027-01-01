@@ -66,7 +66,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Avanstan mahsup'), findsOneWidget);
-    expect(find.text('Avans yükleme'), findsOneWidget);
+    expect(find.textContaining('Avans yükleme ·'), findsOneWidget);
     expect(find.textContaining('-₺1.500,00'), findsOneWidget);
     expect(find.textContaining('+₺4.500,00'), findsOneWidget);
   });

@@ -164,8 +164,8 @@ void main() {
   // covers: SC-07-21-03
   test('SM-4 only the simple labels are shown and a draft has none', () {
     expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.draft), isNull);
-    expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.active), 'AÇIK');
-    expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.closed), 'KAPALI');
+    expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.active), 'Ay açık');
+    expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.closed), 'Ay kapalı');
     expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.locked), 'KİLİTLİ');
     expect(
       DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.reopened),

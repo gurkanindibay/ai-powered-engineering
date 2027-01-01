@@ -343,8 +343,22 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
           const SizedBox(height: AppSpacing.sm),
           CardPaymentStatusNotice(intent: checkout),
         ],
+        if (_jointDueIds.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Text(
+              'Müşterek sorumluluk: kiracınızın ödemediği bu borçtan kat maliki olarak siz de sorumlusunuz (KMK 22).',
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: 12,
+              ),
+            ),
+          ),
         for (final d in widget.statement.debtors.where(
-          (d) => d.canRequestVirman,
+          (d) =>
+              d.canRequestVirman &&
+              (d.debtorType != 'OWNER' ||
+                  widget.statement.debtors.any((x) => x.debtorType == 'TENANT')),
         ))
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),

@@ -277,7 +277,7 @@ class AppStrings {
       'Güvenlik nedeniyle sayfa yenilendiğinde veya oturum süresi dolduğunda '
       'yeniden giriş yapmanız gerekir.';
   static const auditorRestrictedPage =
-      'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
+      'Bu sayfa denetçi rolüne açık değil. Salt okunur görünüme döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';
   static const auditorReviewResolveFinding = 'Bulguyu çözüldü işaretle';
   static const auditorFindingConfirmTitle = 'Bulguyu onayla';
@@ -391,7 +391,7 @@ class AppStrings {
   static const String registrationWarningMissingUnit =
       'Bu blok ve daire numarası sitede bulunamadı; onay öncesinde daire bilgisini kontrol edin.';
   static String registrationWarningOccupiedUnit(String residentName) =>
-      'Bu dairede kayıtlı sakin var ($residentName). Farklı bir kiracı için önce Kiracı Değişikliği işlemini yapın.';
+      'Bu kişi bu dairede kayıtlı sakin ($residentName) olarak görünüyor; onay bu kişiye giriş hesabı verir.';
 
   static String registrationWarningOwnerExists(String ownerName) =>
       'Bu dairenin kayıtlı maliki var${ownerName.isEmpty ? '' : ' ($ownerName)'}. '

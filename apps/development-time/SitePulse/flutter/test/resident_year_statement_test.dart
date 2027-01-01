@@ -168,7 +168,7 @@ void main() {
 
     expect(
       find.text(
-        'Kapanıştan sonra: Ocak 2027 aidatı ₺1.500,00 + gecikme ₺112,50 '
+        'Kapanıştan sonra tahsil edilen: Ocak 2027 aidatı ₺1.500,00 + gecikme ₺112,50 '
         '= güncel borç ₺8.225,00',
       ),
       findsOneWidget,
@@ -204,7 +204,7 @@ void main() {
     });
     expect(
       yearStatementBridgeLine(statement, corrected),
-      'Kapanıştan sonra: Ocak 2027 aidatı ₺1.500,00 + fark ₺100,00 '
+      'Kapanıştan sonra tahsil edilen: Ocak 2027 aidatı ₺1.500,00 + fark ₺100,00 '
       '= güncel borç ₺8.212,50',
     );
   });

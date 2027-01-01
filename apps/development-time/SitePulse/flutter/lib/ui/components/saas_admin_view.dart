@@ -245,7 +245,7 @@ class SaasAdminView extends StatelessWidget {
                   SpMetricValue(label: 'Tahsilat Oranı', value: collectionRate),
                   SpMetricValue(label: 'Aktif Site', value: '$activeSites / $siteCount', tone: SpTone.info),
                   SpMetricValue(
-                    label: 'Dikkat Gerektiren Site (Listede)',
+                    label: 'Dikkat gerektiren site',
                     value: '$attentionCount',
                     tone: attentionCount > 0 ? SpTone.danger : SpTone.neutral,
                   ),

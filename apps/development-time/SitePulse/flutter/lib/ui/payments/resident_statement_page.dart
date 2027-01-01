@@ -229,7 +229,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Tarih: ${st.asOf == null ? '-' : DateFormat('dd.MM.yyyy').format(st.asOf!)} · Gecikme tazminatı bugüne kadar işletilmiştir (KMK 20).',
+                'Tarih: ${st.asOf == null ? '-' : DateFormat('dd.MM.yyyy').format(st.asOf!)} · Yasal gecikme tazminatı bugüne kadar işletilmiştir (KMK m.20).',
                 style: TextStyle(
                   color: AppColors.textSecondary(context),
                   fontSize: SpFontSize.caption,

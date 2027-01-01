@@ -32,7 +32,7 @@ class AutoCloseAttentionCard extends StatelessWidget {
         'Kapanış hatırlatması gönderildikten 3 gün sonra otomatik kapanış '
             'yeniden denenir. Beklemeden dönemi elle kapatabilirsiniz.',
       AutoCloseAttention.reopenedPeriod =>
-        'Yeniden açılan dönem düzeltildikten sonra elle kapatılmalıdır.',
+        'Yeniden açıldı, düzeltmeden sonra elle kapatın.',
       AutoCloseAttention.earlierPeriodStillOpen =>
         'Daha eski bir dönem açık kaldı. Kapanışa en eski dönemden başlayın.',
       AutoCloseAttention.reviewChecks =>

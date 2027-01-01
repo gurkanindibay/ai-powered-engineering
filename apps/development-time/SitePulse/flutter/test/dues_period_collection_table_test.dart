@@ -107,7 +107,7 @@ void main() {
     );
 
     await tester.pumpAndSettle();
-    expect(find.text('Kapanıştan sonra'), findsNWidgets(2));
+    expect(find.text('Kapanıştan sonra tahsil edilen'), findsNWidgets(2));
     expect(find.text('Bugün açık'), findsNWidgets(2));
     expect(find.text('%91,7'), findsNWidgets(2));
     expect(find.byKey(const Key('period_units_owing_p1')), findsOneWidget);

@@ -41,7 +41,7 @@ class _AnnualStatementsPage extends StatelessWidget {
               ),
             ),
             _PdfButton(
-              label: 'Tüm daireleri indir (PDF)',
+              label: 'Yıllık daire ekstrelerini indir (PDF)',
               id: 'fiscal_year_unit_statements_download',
               filename: 'yil-sonu-$year.pdf',
               load: () => repository.yearEndPack(year),

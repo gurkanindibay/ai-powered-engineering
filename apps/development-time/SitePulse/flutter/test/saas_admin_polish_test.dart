@@ -493,7 +493,7 @@ void main() {
         ),
       ),
     ));
-    expect(find.text('Dikkat Gerektiren Site (Listede)'), findsOneWidget);
+    expect(find.text('Dikkat gerektiren site'), findsOneWidget);
     await tester.tap(find.byKey(const Key('saas_site_attention_filter')));
     await tester.pumpAndSettle();
     expect(find.text('Lale'), findsWidgets);

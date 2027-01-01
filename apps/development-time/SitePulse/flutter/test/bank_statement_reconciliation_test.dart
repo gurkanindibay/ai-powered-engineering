@@ -202,8 +202,8 @@ void main() {
 
       // Verify title and subtitle
       expect(find.text('Banka Ekstresi & Eşleştirme'), findsOneWidget);
-      expect(find.text('Sıfır Onaylı Akıllı Eşleştirici', findRichText: true).evaluate().isNotEmpty ||
-          find.textContaining('Sıfır Onaylı').evaluate().isNotEmpty, isTrue);
+      expect(find.text('Otomatik eşleştirme önerileri', findRichText: true).evaluate().isNotEmpty ||
+          find.textContaining('Otomatik eşleştirme').evaluate().isNotEmpty, isTrue);
 
       // Enter statement line into text field and trigger parse
       await tester.enterText(

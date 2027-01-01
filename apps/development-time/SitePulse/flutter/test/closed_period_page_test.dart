@@ -529,7 +529,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Kapanışta (sabit)'), findsOneWidget);
-      expect(find.text('Kapanıştan sonra (güncel)'), findsOneWidget);
+      expect(find.text('Kapanıştan sonra tahsil edilen (güncel)'), findsOneWidget);
       expect(find.text('İncelendi'), findsOneWidget);
       final closedAt = DateFormat('dd.MM.yyyy HH:mm')
           .format(DateTime.utc(2026, 2).toLocal());

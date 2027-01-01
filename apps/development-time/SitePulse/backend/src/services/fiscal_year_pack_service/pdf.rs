@@ -37,9 +37,9 @@ pub async fn year_end_pack(
     let snapshot = select_snapshot(&inner, site_id, fiscal_year, version)?;
     let local_closed = local_date(&inner, site_id, snapshot.closed_at).format("%d.%m.%Y");
     let suffix = match effective_snapshot_status(&inner, snapshot) {
-        FiscalYearSnapshotStatus::Draft => " – Denetim için taslak",
+        FiscalYearSnapshotStatus::Draft => " – Genel kurul kararına kadar taslak",
         FiscalYearSnapshotStatus::Final => " – Kesinleşmiş",
-        FiscalYearSnapshotStatus::Voided => " – Geçersiz (Y5)",
+        FiscalYearSnapshotStatus::Voided => " – Geçersiz",
     };
 
     let mut sections = vec![

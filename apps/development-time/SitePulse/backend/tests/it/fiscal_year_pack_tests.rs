@@ -280,7 +280,10 @@ async fn y2_draft_year_end_pack_contains_all_eight_parts_and_renders_pdf() {
     assert_eq!(snap.snapshot_status, FiscalYearSnapshotStatus::Draft);
     let pack = year_end_pack(&state, SITE, 2026, None).await.unwrap();
     assert_eq!(pack.filename, "yil-sonu-paketi-2026-v1");
-    assert!(pack.document.title.contains("Denetim için taslak"));
+    assert!(pack
+        .document
+        .title
+        .contains("Genel kurul kararına kadar taslak"));
 
     let headings: Vec<&str> = pack
         .document
@@ -593,7 +596,7 @@ async fn y5_reopen_voids_snapshot_across_state_reload() {
 
     let pack = year_end_pack(&reloaded, SITE, 2026, None).await.unwrap();
     assert!(
-        pack.document.title.contains("Geçersiz (Y5)"),
+        pack.document.title.contains("Geçersiz"),
         "expected voided Y5 title after reload, got: {}",
         pack.document.title
     );

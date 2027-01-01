@@ -442,7 +442,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
                 'Açık: ${formatTry(latest.outstanding)}',
                 'Düzeltme: ${formatTry(latest.corrections)}',
               ]),
-              _figures('Kapanıştan sonra (güncel)', [
+              _figures('Kapanıştan sonra tahsil edilen (güncel)', [
                 'Tahsil: ${formatTry(live.collectedAfterClose)}',
                 'Tahsil edilen gecikme bedeli: ${formatTry(live.lateFeesAfterClose)}',
                 'Tahakkuk eden gecikme bedeli (net): ${formatTry(live.chargedLateFeesAfterClose)}',

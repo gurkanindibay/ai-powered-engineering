@@ -160,8 +160,8 @@ class DuesPeriodLifecycle {
   /// The simple-mode state label (SM-4). A draft month shows none.
   static String? stateLabel(DuesPeriodStatus status) => switch (status) {
     DuesPeriodStatus.draft => null,
-    DuesPeriodStatus.active => 'AÇIK',
-    DuesPeriodStatus.closed => 'KAPALI',
+    DuesPeriodStatus.active => 'Ay açık',
+    DuesPeriodStatus.closed => 'Ay kapalı',
     DuesPeriodStatus.reopened => 'DÜZELTİLİYOR',
     DuesPeriodStatus.locked => 'KİLİTLİ',
     DuesPeriodStatus.unknown => 'BİLİNMİYOR',
@@ -171,7 +171,7 @@ class DuesPeriodLifecycle {
   /// internal wording a resident does not need (#2003, #2087).
   static String residentMonthTitle(String month, String? statusCode) => month;
 
-  /// A debt's month with its state label, such as `2026-11 · KAPALI`. A draft
+  /// A debt's month with its state label, such as `2026-11 · Ay kapalı`. A draft
   /// month, or one with no record, shows the month alone.
   static String monthTitle(String month, String? statusCode) {
     if (statusCode == null) return month;
