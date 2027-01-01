@@ -179,7 +179,10 @@ def test_co_resident_joins_through_a_unit_invite(login_page, page, api, actors, 
 @pytest.mark.gui_id("GUI-04-08")
 def test_empty_approval_queue_shows_zero(login_as, page):
     login_as("manager")
-    assert ManagerCockpit(page).wait().pending_count() == 0
+    ManagerCockpit(page).wait()
+    page.get_by_text("Onay Bekleyen Başvuru Bulunmuyor", exact=False).first.wait_for(
+        timeout=15_000
+    )
     assert by_id_prefix(page, "pending_card_").count() == 0
 
 
