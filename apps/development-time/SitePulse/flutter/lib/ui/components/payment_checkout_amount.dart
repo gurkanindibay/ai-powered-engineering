@@ -2,6 +2,16 @@ part of 'payment_checkout_dialog.dart';
 
 /// The amount field, its presets and what the typed amount will settle.
 extension _CheckoutAmount on _PaymentCheckoutDialogState {
+  Decimal _openPenalty(DuesLiability item) {
+    final paid = item.paidPenalty ?? Decimal.zero;
+    return item.delayPenalty > paid ? item.delayPenalty - paid : Decimal.zero;
+  }
+
+  Decimal _openPrincipal(DuesLiability item) {
+    final remaining = item.totalAmount - _openPenalty(item);
+    return remaining > Decimal.zero ? remaining : Decimal.zero;
+  }
+
   Widget _buildAmountSection() {
     final debt = widget.dues.totalAmount;
 
@@ -229,38 +239,64 @@ extension _CheckoutAmount on _PaymentCheckoutDialogState {
     if (debt > Decimal.zero) {
       if (_enteredAmount < debt) {
         final remaining = debt - _enteredAmount;
-        final penalty = widget.dues.delayPenalty;
-        final principal = widget.dues.principalAmount;
-        var left = _enteredAmount;
-        final penaltyPart = left < penalty ? left : penalty;
-        left -= penaltyPart;
-        final principalPart = left < principal ? left : principal;
+        var penaltyPart = Decimal.zero;
+        var principalPart = Decimal.zero;
+        final monthLines = <String>[];
+        if (widget.openItems.isNotEmpty) {
+          final ordered = [...widget.openItems]
+            ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+          final paidPenalty = List<Decimal>.filled(
+            ordered.length,
+            Decimal.zero,
+          );
+          final paidPrincipal = List<Decimal>.filled(
+            ordered.length,
+            Decimal.zero,
+          );
+          var left = _enteredAmount;
+          // Backend TBK 100/102 waterfall: every late fee oldest first, then
+          // principal FIFO.
+          for (var i = 0; i < ordered.length && left > Decimal.zero; i++) {
+            final fee = _openPenalty(ordered[i]);
+            final pay = fee < left ? fee : left;
+            paidPenalty[i] = pay;
+            penaltyPart += pay;
+            left -= pay;
+          }
+          for (var i = 0; i < ordered.length && left > Decimal.zero; i++) {
+            final openPrincipal = _openPrincipal(ordered[i]);
+            final pay = openPrincipal < left ? openPrincipal : left;
+            paidPrincipal[i] = pay;
+            principalPart += pay;
+            left -= pay;
+          }
+          for (var i = 0; i < ordered.length; i++) {
+            if (paidPenalty[i] + paidPrincipal[i] <= Decimal.zero) continue;
+            monthLines.add(
+              '${trMonthLabel(ordered[i].period)}: '
+              '${[
+                if (paidPenalty[i] > Decimal.zero)
+                  'gecikme ${formatTry(paidPenalty[i])}',
+                if (paidPrincipal[i] > Decimal.zero)
+                  'anapara ${formatTry(paidPrincipal[i])}',
+              ].join(' + ')}',
+            );
+          }
+        } else {
+          final openPenalty = _openPenalty(widget.dues);
+          penaltyPart = openPenalty < _enteredAmount
+              ? openPenalty
+              : _enteredAmount;
+          final left = _enteredAmount - penaltyPart;
+          final openPrincipal = _openPrincipal(widget.dues);
+          principalPart = openPrincipal < left ? openPrincipal : left;
+        }
         final breakdown = [
           if (penaltyPart > Decimal.zero)
             '${formatTry(penaltyPart)} gecikme tazminatı',
           if (principalPart > Decimal.zero)
             '${formatTry(principalPart)} anapara',
         ].join(' + ');
-        final monthLines = <String>[];
-        if (widget.openItems.isNotEmpty) {
-          var left = _enteredAmount;
-          final ordered = [...widget.openItems]
-            ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-          for (final item in ordered) {
-            if (left <= Decimal.zero) break;
-            final fee = item.delayPenalty < left ? item.delayPenalty : left;
-            left -= fee;
-            final principal = item.principalAmount < left
-                ? item.principalAmount
-                : left;
-            left -= principal;
-            if (fee + principal <= Decimal.zero) continue;
-            monthLines.add(
-              '${trMonthLabel(item.period)}: '
-              '${[if (fee > Decimal.zero) 'gecikme ${formatTry(fee)}', if (principal > Decimal.zero) 'anapara ${formatTry(principal)}'].join(' + ')}',
-            );
-          }
-        }
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(

@@ -216,7 +216,7 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
                       'plan_debt_changed_${p.id}',
                       Text(
                         key: Key('plan_debt_changed_${p.id}'),
-                        'Plan ${formatTry(p.total)} · güncel açık borç ${formatTry(p.currentDebt!)} — borç değişti, onaydan önce planı yeniden oluşturun.',
+                        'Plan ${formatTry(p.total)} · güncel açık borç ${formatTry(p.currentDebt!)} — borç veya gecikme bedeli değişti, onaydan önce planı yeniden oluşturun.',
                         style: TextStyle(
                           color: SpTone.warning.foreground(context),
                           fontSize: SpFontSize.caption,

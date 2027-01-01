@@ -119,7 +119,8 @@ pub(super) fn corrections_and_credits(
 
 /// Waivers and corrections of this unit still waiting for approval, limited to
 /// the same sections the viewer may read. Historical access never exposes a
-/// pending request; with no linked person only the viewer's current role is shown.
+/// pending request. With no linked person, adjustments fall back to the
+/// viewer's current role while corrections require a linked person and hide.
 pub(super) fn pending_changes(
     inner: &AppStateInner,
     unit: &IndependentUnit,

@@ -55,7 +55,7 @@ class StatementPendingChanges extends StatelessWidget {
               'statement_pending_total_after',
               Text(
                 key: const Key('statement_pending_total_after'),
-                'Onay sonrası toplam: ${formatTry(after)}',
+                'Onay sonrası toplam (en fazla): ${formatTry(after)}',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
