@@ -201,6 +201,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
     return AppFullscreenPage(
       title: 'Hesap Ekstresi',
       subtitle: _effectiveSubtitle,
+      subtitleMaxLines: 2,
       icon: const Icon(
         Icons.account_balance_wallet_outlined,
         color: AppColors.accentCyan,
@@ -228,6 +229,14 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
           }
           final st = snap.data!;
           final repo = _repo;
+          final totalDebt = st.debtors.fold(
+            Decimal.zero,
+            (sum, debtor) => sum + debtor.totalOutstanding,
+          );
+          final totalAdvance = st.debtors.fold(
+            Decimal.zero,
+            (sum, debtor) => sum + debtor.advanceBalance,
+          );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -236,6 +245,15 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 style: TextStyle(
                   color: AppColors.textSecondary(context),
                   fontSize: SpFontSize.caption,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Toplam borç: ${formatTry(totalDebt)} · Avans: ${formatTry(totalAdvance)}',
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: SpFontSize.body,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 8),
@@ -416,11 +434,15 @@ class _DebtorCard extends StatelessWidget {
         ? (debtor.debtorType == 'TENANT' ? 'Önceki kiracı' : 'Önceki malik')
         : (debtor.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki');
     final buckets = <(String, Decimal)>[
-      ('Vadesi gelmemiş', debtor.currentDue),
-      ('1–30 gün', debtor.overdue1To30),
-      ('31–60 gün', debtor.overdue31To60),
-      ('61–90 gün', debtor.overdue61To90),
-      ('90+ gün', debtor.overdue90Plus),
+      if (debtor.currentDue > Decimal.zero)
+        ('Vadesi gelmemiş', debtor.currentDue),
+      if (debtor.overdue1To30 > Decimal.zero) ('1–30 gün', debtor.overdue1To30),
+      if (debtor.overdue31To60 > Decimal.zero)
+        ('31–60 gün', debtor.overdue31To60),
+      if (debtor.overdue61To90 > Decimal.zero)
+        ('61–90 gün', debtor.overdue61To90),
+      if (debtor.overdue90Plus > Decimal.zero)
+        ('90+ gün', debtor.overdue90Plus),
     ];
     final jointItems = debtor.jointlyLiableOpenItems
         .where((item) => !duplicateJointDueIds.contains(item.dueId))

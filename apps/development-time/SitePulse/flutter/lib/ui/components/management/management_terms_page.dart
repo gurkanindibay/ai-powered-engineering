@@ -15,6 +15,7 @@ import '../sp_dialog_pages.dart';
 import '../step_up_prompt.dart';
 import 'handover_notice.dart';
 import '../tr_formats.dart';
+import '../read_only_settings.dart';
 
 /// Who manages and audits the site and since when; the manager records the
 /// assembly's election from the decisions book (TM-2, TM-7, TM-12).
@@ -310,6 +311,10 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         HandoverNotice(overview: overview),
+        if (!widget.canManage) ...[
+          const ReadOnlyBadge(),
+          const SizedBox(height: 8),
+        ],
         if (overview.assemblyOverdue)
           const SpStatusBadge(
             label: AppStrings.managementAssemblyOverdue,
@@ -350,39 +355,42 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
             ),
           ),
         ],
-        const SizedBox(height: 16),
-        Text(AppStrings.managementTermLength, style: headline),
         if (!widget.canManage)
           testId(
             'management_term_years_value',
-            Text(
-              overview.termYears == 2
+            ReadOnlyFigureRow(
+              label: AppStrings.managementTermLength,
+              value: overview.termYears == 2
                   ? AppStrings.managementTermTwoYears
                   : AppStrings.managementTermOneYear,
             ),
           )
-        else
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final (years, label) in const [
-              (1, AppStrings.managementTermOneYear),
-              (2, AppStrings.managementTermTwoYears),
-            ])
-              testId(
-                'management_term_years_$years',
-                ChoiceChip(
-                  key: Key('management_term_years_$years'),
-                  label: Text(label),
-                  selected: overview.termYears == years,
-                  onSelected: _saving
-                      ? null
-                      : (_) =>
-                            _save(() => widget.repository.setTermYears(years)),
+        else ...[
+          const SizedBox(height: 16),
+          Text(AppStrings.managementTermLength, style: headline),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (years, label) in const [
+                (1, AppStrings.managementTermOneYear),
+                (2, AppStrings.managementTermTwoYears),
+              ])
+                testId(
+                  'management_term_years_$years',
+                  ChoiceChip(
+                    key: Key('management_term_years_$years'),
+                    label: Text(label),
+                    selected: overview.termYears == years,
+                    onSelected: _saving
+                        ? null
+                        : (_) => _save(
+                            () => widget.repository.setTermYears(years),
+                          ),
+                  ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         Text('Genel kurul zamanı', style: headline),
         testId(

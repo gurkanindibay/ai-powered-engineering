@@ -353,7 +353,11 @@ Future<void> _showCompany(
                 key: ValueKey('finance_ops_member_${member['membership_id']}'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(_memberName(member)),
-                subtitle: Text(member.text('email')),
+                subtitle: Text(
+                  member.text('email'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 trailing: financeAction(
                   'finance_ops_remove_member_${member['membership_id']}',
                   'Çıkar',
@@ -362,7 +366,8 @@ Future<void> _showCompany(
               ),
           ],
           'Şirkette üye yok',
-          emptyHint: '"Üye ekle" ile portföyü görebilecek bir yönetici ekleyin.',
+          emptyHint:
+              '"Üye ekle" ile portföyü görebilecek bir yönetici ekleyin.',
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
@@ -417,8 +422,7 @@ Future<void> _showCompany(
   },
 );
 
-String _memberName(FinanceRecord member) =>
-    member.text('full_name').isEmpty
+String _memberName(FinanceRecord member) => member.text('full_name').isEmpty
     ? 'Hesap bulunamadı'
     : member.text('full_name');
 
@@ -460,9 +464,10 @@ Future<void> _issueFees(
   final now = DateTime.now();
   final months = <String, String>{
     for (var back = -1; back < 12; back++)
-      DateTime(now.year, now.month - back)
-          .toIso8601String()
-          .substring(0, 7): trMonthLabel(
+      DateTime(
+        now.year,
+        now.month - back,
+      ).toIso8601String().substring(0, 7): trMonthLabel(
         DateTime(now.year, now.month - back).toIso8601String().substring(0, 7),
       ),
   };
@@ -624,28 +629,60 @@ class _PortfolioSummary extends StatelessWidget {
         financeRows(
           [
             for (final site in sites)
-              ListTile(
-                key: ValueKey('finance_ops_site_${site.text('site_id')}'),
-                contentPadding: EdgeInsets.zero,
-                onTap: onSiteTap == null ? null : () => onSiteTap!(site),
-                title: Text(site.text('site_name')),
-                subtitle: Text(
-                  [
-                    '${site.text('units')} bağımsız bölüm',
-                    '${site['overdue_units'] ?? site.text('overdue_items')} gecikmiş daire',
-                    '${site.text('open_cases')} açık takip',
-                    'Bu ay tahsilat ${_rate(site)}',
-                    '${site['pending_expense_approvals'] ?? 0} onay bekleyen gider',
-                    'Hizmet bedeli ${site.money('monthly_fee')}',
-                  ].join(' · '),
-                ),
-                trailing: Text(
-                  'Açık alacak: ${site.money('open_receivables')}',
-                  style: text.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+              if (MediaQuery.sizeOf(context).width < AppBreakpoints.phone)
+                InkWell(
+                  key: ValueKey('finance_ops_site_${site.text('site_id')}'),
+                  onTap: onSiteTap == null ? null : () => onSiteTap!(site),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(site.text('site_name'), style: text.titleSmall),
+                        const SizedBox(height: 4),
+                        for (final line in [
+                          '${site.text('units')} bağımsız bölüm',
+                          '${site['overdue_units'] ?? site.text('overdue_items')} gecikmiş daire',
+                          '${site.text('open_cases')} açık takip',
+                          'Bu ay tahsilat ${_rate(site)}',
+                          '${site['pending_expense_approvals'] ?? 0} onay bekleyen gider',
+                          'Hizmet bedeli ${site.money('monthly_fee')}',
+                        ])
+                          Text(line, style: text.bodySmall),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Açık alacak: ${site.money('open_receivables')}',
+                          style: text.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                ListTile(
+                  key: ValueKey('finance_ops_site_${site.text('site_id')}'),
+                  contentPadding: EdgeInsets.zero,
+                  onTap: onSiteTap == null ? null : () => onSiteTap!(site),
+                  title: Text(site.text('site_name')),
+                  subtitle: Text(
+                    [
+                      '${site.text('units')} bağımsız bölüm',
+                      '${site['overdue_units'] ?? site.text('overdue_items')} gecikmiş daire',
+                      '${site.text('open_cases')} açık takip',
+                      'Bu ay tahsilat ${_rate(site)}',
+                      '${site['pending_expense_approvals'] ?? 0} onay bekleyen gider',
+                      'Hizmet bedeli ${site.money('monthly_fee')}',
+                    ].join(' · '),
+                  ),
+                  trailing: Text(
+                    'Açık alacak: ${site.money('open_receivables')}',
+                    style: text.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-              ),
           ],
           'Portföye bağlı site yok',
           emptyHint: '"Site bağla" ile şirketin yönettiği siteleri ekleyin.',

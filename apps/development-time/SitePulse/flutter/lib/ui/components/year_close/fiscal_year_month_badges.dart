@@ -7,18 +7,26 @@ class _MonthBadges extends StatelessWidget {
   final List<FiscalYearMonth> months;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final month in months)
-        SpStatusBadge(
-          label:
-              '${periodKeyLabel(month.periodKey)} · '
-              '${month.beforeStart ? 'Sistem öncesi' : monthStateLabel(month.status)}'
-              '${month.reviewStatus == 'REVIEWED' ? ' · incelendi' : ''}',
-          tone: month.isClosed ? SpTone.success : SpTone.neutral,
-        ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final beforeStart = months.where((month) => month.beforeStart).toList();
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (beforeStart.isNotEmpty)
+          SpStatusBadge(
+            label: 'Sistem öncesi (${beforeStart.length} ay)',
+            tone: SpTone.neutral,
+          ),
+        for (final month in months.where((month) => !month.beforeStart))
+          SpStatusBadge(
+            label:
+                '${periodKeyLabel(month.periodKey)} · '
+                '${monthStateLabel(month.status)}'
+                '${month.reviewStatus == 'REVIEWED' ? ' · incelendi' : ''}',
+            tone: month.isClosed ? SpTone.success : SpTone.neutral,
+          ),
+      ],
+    );
+  }
 }

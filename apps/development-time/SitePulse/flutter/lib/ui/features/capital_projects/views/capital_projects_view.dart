@@ -3,6 +3,7 @@ export 'record_disbursement_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+
 import '../../../../l10n/presubmit_strings.dart';
 import '../../../../testing/test_id.dart';
 
@@ -62,6 +63,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     setState(() => _activeSubTab = index);
   }
+
   Future<void> _openProjectWizard() async {
     final created = await openCapitalProjectWizard(
       context,
@@ -394,9 +396,8 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                   const SizedBox(height: AppSpacing.sm),
                   Text(
                     PresubmitStrings.reserveCardScopeNote,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary(context),
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.textSecondary(context)),
                   ),
                 ],
               ),
@@ -715,35 +716,32 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                       color: AppColors.isDark(context)
                           ? Colors.black12
                           : Colors.grey.shade50,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: CapitalProjectsSubTabButton(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            CapitalProjectsSubTabButton(
                               index: 0,
                               label: 'Taksit Planı (${installments.length})',
                               selected: _activeSubTab == 0,
                               onSelected: _selectSubTab,
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: CapitalProjectsSubTabButton(
+                            const SizedBox(width: 6),
+                            CapitalProjectsSubTabButton(
                               index: 1,
                               label: 'Kat Malikleri (${shares.length})',
                               selected: _activeSubTab == 1,
                               onSelected: _selectSubTab,
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: CapitalProjectsSubTabButton(
+                            const SizedBox(width: 6),
+                            CapitalProjectsSubTabButton(
                               index: 2,
                               label: 'Hakedişler (${disbursements.length})',
                               selected: _activeSubTab == 2,
                               onSelected: _selectSubTab,
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
 

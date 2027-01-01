@@ -37,6 +37,7 @@ class _Site {
   String? changeNote;
   bool monthReopened = false;
   bool includeWarningDebtor = false;
+  bool includeBeforeStart = false;
   Map<String, String>? yearReasons;
 }
 
@@ -98,6 +99,13 @@ class _Years implements FiscalYearRepository {
       closedMonthCount: site.monthClosed ? 2 : 1,
       snapshotVersion: site.yearClosed ? 1 : null,
       months: [
+        if (site.includeBeforeStart)
+          for (var month = 1; month <= 8; month++)
+            FiscalYearMonth(
+              periodKey: '2026-${month.toString().padLeft(2, '0')}',
+              status: 'CLOSED',
+              beforeStart: true,
+            ),
         const FiscalYearMonth(
           periodKey: '2026-11',
           periodId: '11',
@@ -245,12 +253,35 @@ void main() {
     );
   });
 
+  // covers: SC-07-17-26
+  testWidgets(
+    'months before the site start collapse into one Sistem öncesi chip',
+    (tester) async {
+      final site = _Site()..includeBeforeStart = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FiscalYearPage(
+            repository: _Years(site),
+            periods: _Periods(site),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Sistem öncesi (8 ay)'), findsOneWidget);
+      expect(find.textContaining('Sistem öncesi ·'), findsNothing);
+    },
+  );
+
   // covers: SC-07-17-24
-  testWidgets('the manager can retry when close authority is unavailable', (tester) async {
+  testWidgets('the manager can retry when close authority is unavailable', (
+    tester,
+  ) async {
     final site = _Site()..modeUnavailable = true;
-    await tester.pumpWidget(MaterialApp(
-      home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('year_close_start')), findsNothing);
     final retry = find.byKey(const Key('year_close_mode_retry'));
@@ -375,7 +406,10 @@ void main() {
     expect(site.monthWarnings!.single.reason, 'İtiraz inceleniyor');
 
     await _tap(tester, 'year_close_to_preview');
-    expect(find.textContaining('Genel kurul kararına kadar taslak'), findsOneWidget);
+    expect(
+      find.textContaining('Genel kurul kararına kadar taslak'),
+      findsOneWidget,
+    );
     await _tap(tester, 'year_close_to_warnings');
     expect(_enabled(tester, 'year_close_to_confirm'), isFalse);
     await _write(tester, 'year_close_reason_YC6', 'Taslak ocakta hazırlanacak');

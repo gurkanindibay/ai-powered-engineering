@@ -288,6 +288,7 @@ void main() {
   );
 
   // covers: SC-07-20-19
+  // covers: SC-07-24-14
   testWidgets('audit report shows the figures the auditor signs', (
     tester,
   ) async {
@@ -314,6 +315,8 @@ void main() {
     await open(tester, UserRole.auditor);
     await tap(tester, 'fiscal_year_audit_report_open');
 
+    expect(find.text('Rakamlar'), findsOneWidget);
+    expect(find.text('Kabul edilen uyarılar'), findsOneWidget);
     for (final label in [
       'Toplam gelir (tahakkuk)',
       'Toplam gider',

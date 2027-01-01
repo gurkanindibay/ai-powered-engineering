@@ -5,6 +5,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 void main() {
   // covers: SC-11-07-95
+  // covers: SC-09-04-24
   testWidgets('shows date, flat, channel, statement line and PDF', (
     tester,
   ) async {
@@ -37,6 +38,9 @@ void main() {
       ),
     );
 
+    expect(find.text('Makbuz bilgileri'), findsOneWidget);
+    expect(find.text('Dağıtım'), findsOneWidget);
+    expect(find.text('Banka ekstre satırı'), findsOneWidget);
     expect(find.text('Tarih: 05.11.2026'), findsOneWidget);
     expect(find.text('Daire: A-1'), findsOneWidget);
     expect(find.text('Kanal: Banka Ekstresi'), findsOneWidget);

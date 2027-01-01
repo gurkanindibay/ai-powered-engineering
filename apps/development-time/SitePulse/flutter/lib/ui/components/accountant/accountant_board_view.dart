@@ -355,17 +355,27 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
         runSpacing: AppSpacing.sm,
         children: [
           for (final filter in AccountantBoardFilter.values)
-            testId(
-              'accountant_filter_${filter.name}',
-              ChoiceChip(
-                key: Key('accountant_filter_${filter.name}'),
-                label: Text(
-                  '${filter.label} (${_rows.where(filter.matches).length})',
+            Semantics(
+              label: '${filter.label} (${_rows.where(filter.matches).length})',
+              inMutuallyExclusiveGroup: true,
+              checked: _filter == filter,
+              onTap: _filter == filter || _rows.any(filter.matches)
+                  ? () => setState(() => _filter = filter)
+                  : null,
+              child: ExcludeSemantics(
+                child: testId(
+                  'accountant_filter_${filter.name}',
+                  ChoiceChip(
+                    key: Key('accountant_filter_${filter.name}'),
+                    label: Text(
+                      '${filter.label} (${_rows.where(filter.matches).length})',
+                    ),
+                    selected: _filter == filter,
+                    onSelected: _filter == filter || _rows.any(filter.matches)
+                        ? (_) => setState(() => _filter = filter)
+                        : null,
+                  ),
                 ),
-                selected: _filter == filter,
-                onSelected: _filter == filter || _rows.any(filter.matches)
-                    ? (_) => setState(() => _filter = filter)
-                    : null,
               ),
             ),
         ],

@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import '../../../domain/logging/app_logger.dart';
 import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
+import '../read_only_settings.dart';
 import 'permission_catalog.dart';
 
 /// "Yetkilerim": what the signed-in user may do, grouped by task.
@@ -44,7 +45,10 @@ class _PermissionsPageState extends State<PermissionsPage> {
   Widget build(BuildContext context) {
     final session = widget.session;
     final groups = groupPermissions(session.permissions);
-    final total = groups.values.fold<int>(0, (sum, items) => sum + items.length);
+    final total = groups.values.fold<int>(
+      0,
+      (sum, items) => sum + items.length,
+    );
     final limit = permissionLimitFor(session.role);
     final text = Theme.of(context).textTheme;
     final secondary = AppColors.textSecondary(context);
@@ -55,9 +59,13 @@ class _PermissionsPageState extends State<PermissionsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const ReadOnlyBadge(),
+          const SizedBox(height: 8),
           Text(
             'Geçerli olduğu yer: ${permissionAreaFor(session)}',
-            style: text.bodyMedium?.copyWith(color: AppColors.textPrimary(context)),
+            style: text.bodyMedium?.copyWith(
+              color: AppColors.textPrimary(context),
+            ),
           ),
           if (limit != null) ...[
             const SizedBox(height: AppSpacing.xs),
@@ -115,9 +123,8 @@ class _PermissionRow extends StatelessWidget {
         children: [
           Text(
             info.label,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.textPrimary(context),
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: AppColors.textPrimary(context)),
           ),
           if (info.needsStepUp)
             const SpStatusBadge(

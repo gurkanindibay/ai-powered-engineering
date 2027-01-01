@@ -81,7 +81,8 @@ Future<void> _hub(
   final client = SitePulseApiClient(
     baseUrlOverride: 'https://example.test',
     transport: MockClient((request) async {
-      if (request.method == 'GET' && request.url.path == '/api/v1/collections/cases') {
+      if (request.method == 'GET' &&
+          request.url.path == '/api/v1/collections/cases') {
         return _json(cases);
       }
       if (request.method == 'GET' &&
@@ -142,28 +143,31 @@ Map<String, dynamic> _body(http.Request request) =>
 
 void main() {
   // covers: SC-11-15-18
-  testWidgets('a debtor case link opens its file before other collections tools', (tester) async {
-    Map<String, dynamic> caseRow(int id, String name) => {
-      'id': id,
-      'unit_label': 'A Blok D:$id',
-      'debtor_type': 'OWNER',
-      'debtor_name': name,
-      'status': 'REMINDED',
-      'outstanding': '2400.00',
-      'evidence_ready': true,
-    };
-    await _hub(
-      tester,
-      FinanceSection.collections,
-      (_) async => _json([]),
-      initialCaseId: 12,
-      cases: [caseRow(11, 'First owner'), caseRow(12, 'Selected owner')],
-    );
-    expect(find.textContaining('Selected owner'), findsOneWidget);
-    expect(find.textContaining('First owner'), findsNothing);
-    await _tap(tester, find.text('Tüm takip dosyalarını göster'));
-    expect(find.textContaining('First owner'), findsOneWidget);
-  });
+  testWidgets(
+    'a debtor case link opens its file before other collections tools',
+    (tester) async {
+      Map<String, dynamic> caseRow(int id, String name) => {
+        'id': id,
+        'unit_label': 'A Blok D:$id',
+        'debtor_type': 'OWNER',
+        'debtor_name': name,
+        'status': 'REMINDED',
+        'outstanding': '2400.00',
+        'evidence_ready': true,
+      };
+      await _hub(
+        tester,
+        FinanceSection.collections,
+        (_) async => _json([]),
+        initialCaseId: 12,
+        cases: [caseRow(11, 'First owner'), caseRow(12, 'Selected owner')],
+      );
+      expect(find.textContaining('Selected owner'), findsOneWidget);
+      expect(find.textContaining('First owner'), findsNothing);
+      await _tap(tester, find.text('Tüm takip dosyalarını göster'));
+      expect(find.textContaining('First owner'), findsOneWidget);
+    },
+  );
 
   _assemblyCta();
 
@@ -233,7 +237,10 @@ void main() {
   });
 
   // covers: SC-07-25-29
-  testWidgets('a read-only invoice limit is labelled with its amount', (tester) async {
+  // covers: SC-11-07-17
+  testWidgets('a read-only invoice limit is labelled with its amount', (
+    tester,
+  ) async {
     await _hub(
       tester,
       FinanceSection.expenses,
@@ -247,7 +254,41 @@ void main() {
       auditor: true,
     );
     await _tap(tester, _id('finance_expense_policy'));
-    expect(find.text('Fatura onay limiti: ₺1.500,25'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Fatura onay limiti'), findsOneWidget);
+    expect(find.text('₺1.500,25'), findsOneWidget);
+    expect(find.text('Salt okunur'), findsOneWidget);
+  });
+
+  // covers: SC-11-07-16
+  testWidgets('finance desk tabs stay in one horizontal row on a phone', (
+    tester,
+  ) async {
+    await _hub(tester, FinanceSection.expenses, (_) async => _json([]));
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    await tester.pumpAndSettle();
+    final tabs = [
+      'finance_tab_expenses',
+      'finance_tab_collections',
+      'finance_tab_ledger',
+      'finance_tab_requests',
+    ];
+    final top = tester.getTopLeft(find.byKey(Key(tabs.first))).dy;
+    for (final id in tabs.skip(1)) {
+      final finder = find.byKey(Key(id));
+      if (finder.evaluate().isNotEmpty) {
+        expect(tester.getTopLeft(finder).dy, closeTo(top, 0.5), reason: id);
+      }
+    }
+    final scroller = find.ancestor(
+      of: find.byKey(const Key('finance_tab_expenses')),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
+      ),
+    );
+    expect(scroller, findsWidgets);
   });
 
   // covers: SC-11-07-05
@@ -387,7 +428,9 @@ void main() {
 
     await _tap(tester, _id('finance_dunning_history'));
     expect(
-      find.text('15.10.2026 · Gönderildi · A Blok D:4 · Ayşe Demir · Eylül 2026'),
+      find.text(
+        '15.10.2026 · Gönderildi · A Blok D:4 · Ayşe Demir · Eylül 2026',
+      ),
       findsOneWidget,
     );
     await _tap(tester, find.byTooltip('İhtarname PDF'));
@@ -523,25 +566,24 @@ void main() {
     },
   );
 
-  testWidgets(
-    'auditors can read dunning actions without mutation affordances',
-    (tester) async {
-      await _hub(tester, FinanceSection.collections, (request) async {
-        expect(request.url.path, '/api/v1/dunning/actions');
-        return _json([]);
-      }, auditor: true);
-      expect(_id('finance_dunning_policy'), findsNothing);
-      expect(_id('finance_dunning_notice'), findsNothing);
-      expect(_id('finance_request_adjustment'), findsNothing);
-      await _tap(tester, _id('finance_dunning_history'));
-      expect(
-        find.text(
-          'Hatırlatma kaydı yok. Bu kayıtlar site yöneticisi tarafından eklenir.',
-        ),
-        findsOneWidget,
-      );
-    },
-  );
+  testWidgets('auditors can read dunning actions without mutation affordances', (
+    tester,
+  ) async {
+    await _hub(tester, FinanceSection.collections, (request) async {
+      expect(request.url.path, '/api/v1/dunning/actions');
+      return _json([]);
+    }, auditor: true);
+    expect(_id('finance_dunning_policy'), findsNothing);
+    expect(_id('finance_dunning_notice'), findsNothing);
+    expect(_id('finance_request_adjustment'), findsNothing);
+    await _tap(tester, _id('finance_dunning_history'));
+    expect(
+      find.text(
+        'Hatırlatma kaydı yok. Bu kayıtlar site yöneticisi tarafından eklenir.',
+      ),
+      findsOneWidget,
+    );
+  });
 
   // covers: SC-11-07-90
   testWidgets('the manager reaches both transfer approval queues', (
@@ -594,21 +636,33 @@ void main() {
     expect(find.textContaining('Tahakkuk'), findsWidgets);
   });
 
-  testWidgets('analytics shows the bank statement channel and explains the shares', (
-    tester,
-  ) async {
-    await _hub(tester, FinanceSection.analytics, (request) async => _json({
-      'months': <Object>[],
-      'at_risk_units': <Object>[],
-      'digital_share_percent': '0.0',
-      'zero_touch_share_percent': '0.0',
-      'channels': [
-        {'channel': 'BANK_STATEMENT', 'amount': '20000.00', 'share_percent': '100.0'},
-      ],
-    }));
-    expect(find.textContaining('Banka Ekstresi · ₺20.000,00 (%100,0)'), findsOneWidget);
-    expect(find.textContaining('onayla eşleştirildiği'), findsOneWidget);
-  });
+  testWidgets(
+    'analytics shows the bank statement channel and explains the shares',
+    (tester) async {
+      await _hub(
+        tester,
+        FinanceSection.analytics,
+        (request) async => _json({
+          'months': <Object>[],
+          'at_risk_units': <Object>[],
+          'digital_share_percent': '0.0',
+          'zero_touch_share_percent': '0.0',
+          'channels': [
+            {
+              'channel': 'BANK_STATEMENT',
+              'amount': '20000.00',
+              'share_percent': '100.0',
+            },
+          ],
+        }),
+      );
+      expect(
+        find.textContaining('Banka Ekstresi · ₺20.000,00 (%100,0)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('onayla eşleştirildiği'), findsOneWidget);
+    },
+  );
 
   // covers: SC-11-07-15
   testWidgets('the ledger offers the previous year account report', (
@@ -638,10 +692,7 @@ void main() {
       findsOneWidget,
     );
     await _tap(tester, _id('finance_account_report_year_$previousYear'));
-    expect(
-      find.text('$previousYear hesap raporu (KMK 35)'),
-      findsOneWidget,
-    );
+    expect(find.text('$previousYear hesap raporu (KMK 35)'), findsOneWidget);
     await _tap(tester, _id('finance_account_report_pdf'));
     expect(requestedYears, ['$previousYear']);
   });
@@ -655,16 +706,30 @@ void main() {
       'reference': 'R-$code',
       'description': text,
       'lines': [
-        {'account_code': code, 'account_name': 'x', 'debit': '5.00', 'credit': '0'},
+        {
+          'account_code': code,
+          'account_name': 'x',
+          'debit': '5.00',
+          'credit': '0',
+        },
       ],
     };
     await _hub(tester, FinanceSection.ledger, (request) async {
       if (request.url.path == '/api/v1/accounting/journal') {
-        return _json([entry('102', 'Banka hareketi'), entry('120', 'Diğer hesap')]);
+        return _json([
+          entry('102', 'Banka hareketi'),
+          entry('120', 'Diğer hesap'),
+        ]);
       }
       return _json({
         'rows': [
-          {'account_code': '102', 'account_name': 'Bankalar', 'debit': '5.00', 'credit': '0', 'balance': '5.00'},
+          {
+            'account_code': '102',
+            'account_name': 'Bankalar',
+            'debit': '5.00',
+            'credit': '0',
+            'balance': '5.00',
+          },
         ],
         'total_debit': '5.00',
         'total_credit': '5.00',
@@ -676,75 +741,86 @@ void main() {
     expect(find.text('Diğer hesap'), findsNothing);
   });
 
-  testWidgets('a receipt drill-down shows allocation, channel and verification', (
-    tester,
-  ) async {
-    final client = SitePulseApiClient(
-      baseUrlOverride: 'https://example.test',
-      transport: MockClient((request) async {
-        if (request.url.path.endsWith('/reconciliation-queue')) {
-          return _json([
-            {
-              'match_id': 'MATCH-1',
-              'status_code': 'ONAYLANDI',
-              'transaction': {
-                'transaction_id': 'T-1',
-                'date': '2026-11-01',
-                'amount': '1250.00',
-                'currency': 'TRY',
-                'description': 'A6 AIDAT EKIM',
-                'sender_name': 'E AYDIN',
-                'reference_no': 'EKSTRE-77',
+  testWidgets(
+    'a receipt drill-down shows allocation, channel and verification',
+    (tester) async {
+      final client = SitePulseApiClient(
+        baseUrlOverride: 'https://example.test',
+        transport: MockClient((request) async {
+          if (request.url.path.endsWith('/reconciliation-queue')) {
+            return _json([
+              {
+                'match_id': 'MATCH-1',
+                'status_code': 'ONAYLANDI',
+                'transaction': {
+                  'transaction_id': 'T-1',
+                  'date': '2026-11-01',
+                  'amount': '1250.00',
+                  'currency': 'TRY',
+                  'description': 'A6 AIDAT EKIM',
+                  'sender_name': 'E AYDIN',
+                  'reference_no': 'EKSTRE-77',
+                },
               },
-            },
-          ]);
-        }
-        expect(request.url.path, '/api/v1/payments/receipts/TAH-2026-000009');
-        expect(request.url.queryParameters.containsKey('site_id'), isFalse);
-        return _json({
-          'id': 9,
-          'site_id': 13,
-          'unit_id': 4,
-          'receipt_number': 'TAH-2026-000009',
-          'sequence_number': 9,
-          'payer_name': 'Elif Aydın',
-          'payer_role': 'OWNER',
-          'total_amount': '1250.00',
-          'payment_channel': 'BANK_STATEMENT',
-          'channel_reference': 'EKSTRE-77',
-          'allocated_principal': '1200.00',
-          'allocated_penalty': '50.00',
-          'allocated_advance': '0',
-          'allocation_breakdown': [
-            {'period': '2026-10', 'expense_type': 'OPERATIONAL_DUES', 'principal_paid': '1200.00', 'penalty_paid': '50.00'},
-          ],
-          'verification_hash': 'abc123',
-          'issued_at': '2026-11-01T10:00:00Z',
-        });
-      }),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: ReceiptDrillDown(
-              receiptNumber: 'TAH-2026-000009',
-              canReadBankLines: true,
-              repository: ApiPaymentsRepository(
-                client: client,
-                paymentsPhase3Repository: ApiPaymentsPhase3Repository(client: client),
+            ]);
+          }
+          expect(request.url.path, '/api/v1/payments/receipts/TAH-2026-000009');
+          expect(request.url.queryParameters.containsKey('site_id'), isFalse);
+          return _json({
+            'id': 9,
+            'site_id': 13,
+            'unit_id': 4,
+            'receipt_number': 'TAH-2026-000009',
+            'sequence_number': 9,
+            'payer_name': 'Elif Aydın',
+            'payer_role': 'OWNER',
+            'total_amount': '1250.00',
+            'payment_channel': 'BANK_STATEMENT',
+            'channel_reference': 'EKSTRE-77',
+            'allocated_principal': '1200.00',
+            'allocated_penalty': '50.00',
+            'allocated_advance': '0',
+            'allocation_breakdown': [
+              {
+                'period': '2026-10',
+                'expense_type': 'OPERATIONAL_DUES',
+                'principal_paid': '1200.00',
+                'penalty_paid': '50.00',
+              },
+            ],
+            'verification_hash': 'abc123',
+            'issued_at': '2026-11-01T10:00:00Z',
+          });
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ReceiptDrillDown(
+                receiptNumber: 'TAH-2026-000009',
+                canReadBankLines: true,
+                repository: ApiPaymentsRepository(
+                  client: client,
+                  paymentsPhase3Repository: ApiPaymentsPhase3Repository(
+                    client: client,
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('EKSTRE-77'), findsOneWidget);
-    expect(find.textContaining('A6 AIDAT EKIM'), findsOneWidget);
-    expect(find.textContaining('2026-10 · ana para ₺1.200,00 · gecikme ₺50,00'), findsOneWidget);
-    expect(find.textContaining('abc123'), findsOneWidget);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('EKSTRE-77'), findsOneWidget);
+      expect(find.textContaining('A6 AIDAT EKIM'), findsOneWidget);
+      expect(
+        find.textContaining('2026-10 · ana para ₺1.200,00 · gecikme ₺50,00'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('abc123'), findsOneWidget);
+    },
+  );
 
   testWidgets('ReceiptDrillDown defaults canReadBankLines to false', (
     tester,
@@ -785,7 +861,9 @@ void main() {
               receiptNumber: 'TAH-2026-000009',
               repository: ApiPaymentsRepository(
                 client: client,
-                paymentsPhase3Repository: ApiPaymentsPhase3Repository(client: client),
+                paymentsPhase3Repository: ApiPaymentsPhase3Repository(
+                  client: client,
+                ),
               ),
             ),
           ),
@@ -926,11 +1004,16 @@ void _assemblyCta() {
       await tester.pumpAndSettle();
 
       await _tap(tester, _id('finance_journal'));
-      expect(find.byKey(const Key('finance_journal_filtered_summary')), findsOneWidget);
+      expect(
+        find.byKey(const Key('finance_journal_filtered_summary')),
+        findsOneWidget,
+      );
       expect(find.textContaining('2 kayıt'), findsOneWidget);
       await _tap(tester, _id('finance_journal_type_RECEIPT'));
       expect(
-        find.textContaining('1 kayıt (1 tahsilat) · Filtreli bakiye: -₺1.500,00'),
+        find.textContaining(
+          '1 kayıt (1 tahsilat) · Filtreli bakiye: -₺1.500,00',
+        ),
         findsOneWidget,
       );
       await _tap(tester, find.text('Banka tahsilatı'));

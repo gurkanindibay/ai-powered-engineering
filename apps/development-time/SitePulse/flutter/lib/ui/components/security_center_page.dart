@@ -135,6 +135,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   final Map<String, String> _sites = {};
   String? _actorId;
   String? _resourceType;
+  bool _filtersExpanded = false;
   // Actors and record types seen in loaded events, for the filter pickers.
   final Map<String, String> _actors = {};
   final Map<String, String> _resourceTypes = {};
@@ -259,114 +260,125 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     };
   }
 
-  Widget _buildFilters() => Column(
+  Widget _buildFilters(bool compact) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const SizedBox(height: AppSpacing.sm),
-      Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        children: [
-          testId(
-            'security_filter_period',
-            OutlinedButton(
-              key: const Key('security_filter_period'),
-              onPressed: _listLoading
-                  ? null
-                  : () => _pick(
-                      title: 'Dönem',
-                      options: _auditPeriods.keys
-                          .where((k) => k != 'Any time')
-                          .toList(),
-                      selected: _periodLabel == 'Any time'
-                          ? null
-                          : _periodLabel,
-                      assign: (v) => _periodLabel = v ?? 'Any time',
-                      idPrefix: 'security_filter_period',
-                    ),
-              child: Text('Dönem: ${_optionTitle(_periodLabel)}'),
+      if (compact)
+        OutlinedButton.icon(
+          onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
+          icon: const Icon(Icons.filter_list),
+          label: Text(_filtersExpanded ? 'Filtreleri gizle' : 'Filtreler'),
+        ),
+      if (!compact || _filtersExpanded) ...[
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            testId(
+              'security_filter_period',
+              OutlinedButton(
+                key: const Key('security_filter_period'),
+                onPressed: _listLoading
+                    ? null
+                    : () => _pick(
+                        title: 'Dönem',
+                        options: _auditPeriods.keys
+                            .where((k) => k != 'Any time')
+                            .toList(),
+                        selected: _periodLabel == 'Any time'
+                            ? null
+                            : _periodLabel,
+                        assign: (v) => _periodLabel = v ?? 'Any time',
+                        idPrefix: 'security_filter_period',
+                      ),
+                child: Text('Dönem: ${_optionTitle(_periodLabel)}'),
+              ),
             ),
-          ),
-          testId(
-            'security_filter_category',
-            OutlinedButton(
-              key: const Key('security_filter_category'),
-              onPressed: _listLoading
-                  ? null
-                  : () => _pick(
-                      title: 'İşlem kategorisi',
-                      options: _auditCategories,
-                      selected: _category,
-                      assign: (v) => _category = v,
-                      idPrefix: 'security_filter_category',
-                    ),
-              child: Text('Kategori: ${_optionTitle(_category ?? _anyOption)}'),
+            testId(
+              'security_filter_category',
+              OutlinedButton(
+                key: const Key('security_filter_category'),
+                onPressed: _listLoading
+                    ? null
+                    : () => _pick(
+                        title: 'İşlem kategorisi',
+                        options: _auditCategories,
+                        selected: _category,
+                        assign: (v) => _category = v,
+                        idPrefix: 'security_filter_category',
+                      ),
+                child: Text(
+                  'Kategori: ${_optionTitle(_category ?? _anyOption)}',
+                ),
+              ),
             ),
-          ),
-          testId(
-            'security_filter_outcome',
-            OutlinedButton(
-              key: const Key('security_filter_outcome'),
-              onPressed: _listLoading
-                  ? null
-                  : () => _pick(
-                      title: 'Sonuç',
-                      options: _auditOutcomes,
-                      selected: _outcome,
-                      assign: (v) => _outcome = v,
-                      idPrefix: 'security_filter_outcome',
-                    ),
-              child: Text('Sonuç: ${_optionTitle(_outcome ?? _anyOption)}'),
+            testId(
+              'security_filter_outcome',
+              OutlinedButton(
+                key: const Key('security_filter_outcome'),
+                onPressed: _listLoading
+                    ? null
+                    : () => _pick(
+                        title: 'Sonuç',
+                        options: _auditOutcomes,
+                        selected: _outcome,
+                        assign: (v) => _outcome = v,
+                        idPrefix: 'security_filter_outcome',
+                      ),
+                child: Text('Sonuç: ${_optionTitle(_outcome ?? _anyOption)}'),
+              ),
             ),
-          ),
-          if (_sites.isNotEmpty)
-            _seenPicker(
-              id: 'security_filter_site',
-              title: 'Site',
-              seen: _siteChoices(),
-              selected: _siteId,
-              assign: (v) => _siteId = v,
+            if (_sites.isNotEmpty)
+              _seenPicker(
+                id: 'security_filter_site',
+                title: 'Site',
+                seen: _siteChoices(),
+                selected: _siteId,
+                assign: (v) => _siteId = v,
+              ),
+            if (_actors.isNotEmpty)
+              _seenPicker(
+                id: 'security_filter_actor',
+                title: 'Kullanıcı',
+                seen: _actors,
+                selected: _actorId,
+                assign: (v) => _actorId = v,
+              ),
+            if (_resourceTypes.isNotEmpty)
+              _seenPicker(
+                id: 'security_filter_resource_type',
+                title: 'Kayıt türü',
+                seen: _resourceTypes,
+                selected: _resourceType,
+                assign: (v) => _resourceType = v,
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            testId(
+              'security_filter_apply',
+              FilledButton(
+                key: const Key('security_filter_apply'),
+                onPressed: _listLoading ? null : _applyFilters,
+                child: const Text('Filtreleri uygula'),
+              ),
             ),
-          if (_actors.isNotEmpty)
-            _seenPicker(
-              id: 'security_filter_actor',
-              title: 'Kullanıcı',
-              seen: _actors,
-              selected: _actorId,
-              assign: (v) => _actorId = v,
+            testId(
+              'security_filter_clear',
+              TextButton(
+                key: const Key('security_filter_clear'),
+                onPressed: _listLoading ? null : _clearFilters,
+                child: const Text('Filtreleri temizle'),
+              ),
             ),
-          if (_resourceTypes.isNotEmpty)
-            _seenPicker(
-              id: 'security_filter_resource_type',
-              title: 'Kayıt türü',
-              seen: _resourceTypes,
-              selected: _resourceType,
-              assign: (v) => _resourceType = v,
-            ),
-        ],
-      ),
-      const SizedBox(height: AppSpacing.sm),
-      Row(
-        children: [
-          testId(
-            'security_filter_apply',
-            FilledButton(
-              key: const Key('security_filter_apply'),
-              onPressed: _listLoading ? null : _applyFilters,
-              child: const Text('Filtreleri uygula'),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          testId(
-            'security_filter_clear',
-            TextButton(
-              key: const Key('security_filter_clear'),
-              onPressed: _listLoading ? null : _clearFilters,
-              child: const Text('Filtreleri temizle'),
-            ),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     ],
   );
 
@@ -592,7 +604,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               title: const Text('Denetim erişim olaylarını göster'),
             ),
           ),
-          _buildFilters(),
+          _buildFilters(
+            MediaQuery.sizeOf(context).width < AppBreakpoints.medium,
+          ),
           ..._auditList(),
         ],
       ],

@@ -15,35 +15,35 @@ import 'audit_labels.dart';
 
 /// Conditions a SaaS admin should look at on a tenant.
 List<String> siteWarnings(TenantSiteItem site) => [
-      if (site.totalUnits == 0) 'Dairesi yok',
-      if (site.adminName.isEmpty) 'Yönetici yok',
-      if (site.overdueAmount > Decimal.zero) 'Gecikmiş borç',
-      // The manager cannot sign in, so the platform has to renew the password.
-      if (site.adminCredential?.temporaryPasswordExpired ?? false)
-        'Yönetici şifresi süresi doldu',
-    ];
+  if (site.totalUnits == 0) 'Dairesi yok',
+  if (site.adminName.isEmpty) 'Yönetici yok',
+  if (site.overdueAmount > Decimal.zero) 'Gecikmiş borç',
+  // The manager cannot sign in, so the platform has to renew the password.
+  if (site.adminCredential?.temporaryPasswordExpired ?? false)
+    'Yönetici şifresi süresi doldu',
+];
 
 /// Collected share of what was billed, or a dash when nothing was billed.
-String collectionRateLabel(Decimal collected, Decimal billed) => billed >
-        Decimal.zero
+String collectionRateLabel(Decimal collected, Decimal billed) =>
+    billed > Decimal.zero
     ? '%${(collected * Decimal.fromInt(100) / billed).toDecimal(scaleOnInfinitePrecision: 4).toStringAsFixed(1).replaceAll('.', ',')}'
     : '—';
 
 Widget siteWarningBadges(TenantSiteItem site) => Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final warning in siteWarnings(site))
-          SpStatusBadge(label: warning, tone: SpTone.warning),
-      ],
-    );
+  spacing: 6,
+  runSpacing: 6,
+  children: [
+    for (final warning in siteWarnings(site))
+      SpStatusBadge(label: warning, tone: SpTone.warning),
+  ],
+);
 
 String _statusLabel(String status) => switch (status) {
-      'ACTIVE' => 'Aktif',
-      'TRIAL' => 'Deneme',
-      'SUSPENDED' => 'Askıda',
-      _ => recordStatusLabel(status),
-    };
+  'ACTIVE' => 'Aktif',
+  'TRIAL' => 'Deneme',
+  'SUSPENDED' => 'Askıda',
+  _ => recordStatusLabel(status),
+};
 
 String _fold(String text) =>
     text.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
@@ -78,18 +78,21 @@ class _SaasSiteDirectoryState extends State<SaasSiteDirectory> {
   String _status = '';
   String _plan = '';
   bool _attentionOnly = false;
+  bool _filtersExpanded = false;
   SiteSort _sort = SiteSort.registry;
 
   List<TenantSiteItem> get _visible {
     final query = _fold(_query.trim());
     final result = widget.sites
-        .where((s) =>
-            (query.isEmpty ||
-                _fold('${s.name} ${s.city} ${s.adminName} ${s.adminEmail}')
-                    .contains(query)) &&
-            (_status.isEmpty || s.status == _status) &&
-            (_plan.isEmpty || s.planType == _plan) &&
-            (!_attentionOnly || siteWarnings(s).isNotEmpty))
+        .where(
+          (s) =>
+              (query.isEmpty ||
+                  _fold('${s.name} ${s.city} ${s.adminName} ${s.adminEmail}')
+                      .contains(query)) &&
+              (_status.isEmpty || s.status == _status) &&
+              (_plan.isEmpty || s.planType == _plan) &&
+              (!_attentionOnly || siteWarnings(s).isNotEmpty),
+        )
         .toList();
     switch (_sort) {
       case SiteSort.registry:
@@ -115,20 +118,23 @@ class _SaasSiteDirectoryState extends State<SaasSiteDirectory> {
         constraints: const BoxConstraints(minWidth: 220),
         child: IntrinsicWidth(
           child: testId(
-          id,
-          DropdownButtonFormField<T>(
-            key: Key(id),
-            initialValue: value,
-            isExpanded: true,
-            items: [
-              for (final option in options.entries)
-                DropdownMenuItem(value: option.key, child: Text(option.value)),
-            ],
-            onChanged: (next) {
-              if (next != null) setState(() => onChanged(next));
-            },
+            id,
+            DropdownButtonFormField<T>(
+              key: Key(id),
+              initialValue: value,
+              isExpanded: true,
+              items: [
+                for (final option in options.entries)
+                  DropdownMenuItem(
+                    value: option.key,
+                    child: Text(option.value),
+                  ),
+              ],
+              onChanged: (next) {
+                if (next != null) setState(() => onChanged(next));
+              },
+            ),
           ),
-        ),
         ),
       );
 
@@ -137,6 +143,32 @@ class _SaasSiteDirectoryState extends State<SaasSiteDirectory> {
     final visible = _visible;
     final statuses = {for (final s in widget.sites) s.status};
     final plans = {for (final s in widget.sites) s.planType};
+    final compact = MediaQuery.sizeOf(context).width < AppBreakpoints.phone;
+    final filters = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _dropdown('saas_site_status_filter', _status, {
+          '': 'Tüm durumlar',
+          for (final s in statuses) s: _statusLabel(s),
+        }, (v) => _status = v),
+        _dropdown('saas_site_plan_filter', _plan, {
+          '': 'Tüm paketler',
+          for (final p in plans) p: TenantPlanType.labelFor(p),
+        }, (v) => _plan = v),
+        _dropdown('saas_site_sort', _sort, {
+          for (final sort in SiteSort.values) sort: sort.label,
+        }, (v) => _sort = v),
+        SpFilterChip(
+          id: 'saas_site_attention_filter',
+          label: 'Dikkat gerektirenler',
+          tone: SpTone.warning,
+          selected: _attentionOnly,
+          onSelected: () => setState(() => _attentionOnly = !_attentionOnly),
+        ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -154,31 +186,20 @@ class _SaasSiteDirectoryState extends State<SaasSiteDirectory> {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _dropdown('saas_site_status_filter', _status, {
-              '': 'Tüm durumlar',
-              for (final s in statuses) s: _statusLabel(s),
-            }, (v) => _status = v),
-            _dropdown('saas_site_plan_filter', _plan, {
-              '': 'Tüm paketler',
-              for (final p in plans) p: TenantPlanType.labelFor(p),
-            }, (v) => _plan = v),
-            _dropdown('saas_site_sort', _sort, {
-              for (final sort in SiteSort.values) sort: sort.label,
-            }, (v) => _sort = v),
-            SpFilterChip(
-              id: 'saas_site_attention_filter',
-              label: 'Dikkat gerektirenler',
-              tone: SpTone.warning,
-              selected: _attentionOnly,
-              onSelected: () => setState(() => _attentionOnly = !_attentionOnly),
-            ),
+        if (!compact)
+          filters
+        else ...[
+          OutlinedButton.icon(
+            onPressed: () =>
+                setState(() => _filtersExpanded = !_filtersExpanded),
+            icon: const Icon(Icons.filter_list),
+            label: Text(_filtersExpanded ? 'Filtreleri gizle' : 'Filtreler'),
+          ),
+          if (_filtersExpanded) ...[
+            const SizedBox(height: AppSpacing.sm),
+            filters,
           ],
-        ),
+        ],
         const SizedBox(height: AppSpacing.md),
         if (visible.isEmpty)
           const Padding(
@@ -207,12 +228,15 @@ void showSiteDetail(
     ('Bloklar', site.blocks.join(', ')),
     ('Daire sayısı', '${site.totalUnits}'),
     ('Yönetici', site.adminName.isEmpty ? '—' : site.adminName),
-    ('İletişim', [site.adminPhone, site.adminEmail].where((v) => v.isNotEmpty).join(' • ')),
+    (
+      'İletişim',
+      [site.adminPhone, site.adminEmail].where((v) => v.isNotEmpty).join(' • '),
+    ),
     ('Tahakkuk', formatTry(site.monthlyCollectionVolume)),
     ('Tahsilat', formatTry(site.collectedAmount)),
     (
       'Tahsilat Oranı',
-      collectionRateLabel(site.collectedAmount, site.monthlyCollectionVolume)
+      collectionRateLabel(site.collectedAmount, site.monthlyCollectionVolume),
     ),
   ];
   AppFullscreenPage.push<Object?>(

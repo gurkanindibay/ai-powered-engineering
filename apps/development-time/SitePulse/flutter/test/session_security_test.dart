@@ -234,16 +234,25 @@ void main() {
   );
 
   // covers: SC-06-05-13
-  test('loginWithPassword localizes rate limits for empty and JSON responses', () async {
-    final controller = DashboardController();
-    addTearDown(controller.dispose);
-    for (final body in ['', '{"error":{"code":"RATE_LIMITED"}}']) {
-      ApiClient.transport = MockClient((_) async => http.Response(body, 429));
-      expect(await controller.loginWithPassword('user@example.com', 'pass123'), isFalse);
-      expect(controller.authMessage, 'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.');
-      expect(controller.isAuthenticated, isFalse);
-    }
-  });
+  test(
+    'loginWithPassword localizes rate limits for empty and JSON responses',
+    () async {
+      final controller = DashboardController();
+      addTearDown(controller.dispose);
+      for (final body in ['', '{"error":{"code":"RATE_LIMITED"}}']) {
+        ApiClient.transport = MockClient((_) async => http.Response(body, 429));
+        expect(
+          await controller.loginWithPassword('user@example.com', 'pass123'),
+          isFalse,
+        );
+        expect(
+          controller.authMessage,
+          'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.',
+        );
+        expect(controller.isAuthenticated, isFalse);
+      }
+    },
+  );
 
   test('loginWithPassword localizes error envelopes for suspended sites and invalid credentials', () async {
     final controller = DashboardController();
@@ -288,16 +297,25 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('a failed sign-in is reported once, by the inline banner', (tester) async {
+  testWidgets('a failed sign-in is reported once, by the inline banner', (
+    tester,
+  ) async {
     final controller = DashboardController(startAuthenticated: false);
     addTearDown(controller.dispose);
     ApiClient.transport = MockClient(
       (_) async => http.Response(
-        jsonEncode({'error': {'code': 'UNAUTHENTICATED', 'message': 'Invalid credentials'}}),
+        jsonEncode({
+          'error': {
+            'code': 'UNAUTHENTICATED',
+            'message': 'Invalid credentials',
+          },
+        }),
         401,
       ),
     );
-    await tester.pumpWidget(MaterialApp(home: LoginScreen(controller: controller)));
+    await tester.pumpWidget(
+      MaterialApp(home: LoginScreen(controller: controller)),
+    );
     await tester.enterText(find.byType(TextFormField).at(0), 'a@example.com');
     await tester.enterText(find.byType(TextFormField).at(1), 'wrong-pass');
     final submit = find.widgetWithText(ElevatedButton, 'Giriş Yap');
@@ -342,9 +360,7 @@ void main() {
       siteName: 'Site',
       unitName: 'Unit',
       authProvider: AuthProvider.local,
-      permissions: [
-        PermissionScope(code: 'AUDIT_LOG_READ'),
-      ],
+      permissions: [PermissionScope(code: 'AUDIT_LOG_READ')],
     );
     final repo = _AuditRepo();
     await tester.pumpWidget(
@@ -375,9 +391,7 @@ void main() {
       siteName: 'Site',
       unitName: 'Unit',
       authProvider: AuthProvider.local,
-      permissions: [
-        PermissionScope(code: 'AUDIT_LOG_READ'),
-      ],
+      permissions: [PermissionScope(code: 'AUDIT_LOG_READ')],
     );
     final repo = _AuditRepo(pageRows: 100);
     await tester.pumpWidget(
@@ -430,6 +444,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.filters.last.isEmpty, isTrue);
     expect(repo.calls.last.$2, isNull);
+  });
+
+  // covers: SC-03-02-10
+  testWidgets('audit filters collapse behind Filtreler on a phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityCenterPage(
+          session: _auditSession(),
+          repository: _AuditRepo(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Filtreler'), findsOneWidget);
+    expect(find.byKey(const Key('security_filter_period')), findsNothing);
+    await tester.ensureVisible(find.text('Filtreler'));
+    await tester.tap(find.text('Filtreler'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('security_filter_period')), findsOneWidget);
   });
 
   test(
@@ -767,8 +805,7 @@ UserSession _auditSession({bool export = false}) => UserSession(
   authProvider: AuthProvider.local,
   permissions: [
     const PermissionScope(code: 'AUDIT_LOG_READ'),
-    if (export)
-      const PermissionScope(code: 'AUDIT_LOG_EXPORT'),
+    if (export) const PermissionScope(code: 'AUDIT_LOG_EXPORT'),
   ],
 );
 

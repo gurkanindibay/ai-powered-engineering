@@ -194,3 +194,9 @@ Feature: Accountant board across sites
     Given the accountant opens the site board filters
     When the finding filter is shown
     Then it reads Denetim bulgusu rather than Bulgu
+
+  @SC-07-18-32 @layer:flutter @linked @core @role_accountant
+  Scenario: The board filter chips are exposed as a radio group
+    Given the accountant opens the board filters
+    When assistive technology reads the chips
+    Then they are marked as a mutually exclusive checked group

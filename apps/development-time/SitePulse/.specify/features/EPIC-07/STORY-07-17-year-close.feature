@@ -155,3 +155,9 @@ Feature: Fiscal year close
     Given a closing year has months waiting to be closed
     When the manager starts the waiting-month close shortcut
     Then the months are offered in turn, one confirmation each
+
+  @SC-07-17-26 @layer:flutter @linked @core @role_accountant
+  Scenario: Months before the system start collapse into one chip
+    Given a fiscal year with eight months before the system start
+    When the fiscal year page is shown on a phone
+    Then those months are shown as one Sistem öncesi chip

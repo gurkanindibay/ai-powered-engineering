@@ -20,11 +20,13 @@ import 'sp_dialog_pages.dart';
 class UnitMatchingCriteriaCard extends StatefulWidget {
   final DashboardController controller;
   final bool compact;
+  final bool showVirtualIban;
 
   const UnitMatchingCriteriaCard({
     super.key,
     required this.controller,
     this.compact = false,
+    this.showVirtualIban = true,
   });
 
   @override
@@ -623,128 +625,130 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
           const SizedBox(height: 16),
 
           // 1. Dedicated Virtual IBAN (Priority 1)
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? AppColors.lightTextPrimary
-                  : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: AppColors.accentCyan.withValues(alpha: 0.35),
+          if (widget.showVirtualIban) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.lightTextPrimary
+                    : const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.accentCyan.withValues(alpha: 0.35),
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final compact =
-                        constraints.maxWidth < 520 ||
-                        MediaQuery.textScalerOf(context).scale(1) > 1.3;
-                    final title = Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xs,
-                      children: [
-                        const Icon(
-                          Icons.flash_on,
-                          color: AppColors.accentCyan,
-                          size: 16,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final compact =
+                          constraints.maxWidth < 520 ||
+                          MediaQuery.textScalerOf(context).scale(1) > 1.3;
+                      final title = Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          const Icon(
+                            Icons.flash_on,
+                            color: AppColors.accentCyan,
+                            size: 16,
+                          ),
+                          Text(
+                            'Daireme Özel Sanal IBAN (1. Öncelik)',
+                            style: TextStyle(
+                              color: AppColors.textPrimary(context),
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      );
+                      final badge = Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
                         ),
-                        Text(
-                          'Daireme Özel Sanal IBAN (1. Öncelik)',
+                        decoration: BoxDecoration(
+                          color: AppColors.accentCyan.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '%100 Güvenli',
                           style: TextStyle(
-                            color: AppColors.textPrimary(context),
+                            color: AppColors.primaryText(context),
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                      ],
-                    );
-                    final badge = Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
+                      );
+                      return compact
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                title,
+                                const SizedBox(height: AppSpacing.xs),
+                                badge,
+                              ],
+                            )
+                          : Row(
+                              children: [
+                                Expanded(child: title),
+                                const SizedBox(width: AppSpacing.sm),
+                                badge,
+                              ],
+                            );
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  if ((criteria.virtualIban ?? '').trim().isEmpty)
+                    Text(
+                      'Sanal IBAN henüz tahsis edilmedi',
+                      style: TextStyle(
+                        color: AppColors.textSecondary(context),
+                        fontSize: 12,
                       ),
-                      decoration: BoxDecoration(
-                        color: AppColors.accentCyan.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '%100 Güvenli',
-                        style: TextStyle(
-                          color: AppColors.primaryText(context),
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    );
-                    return compact
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              title,
-                              const SizedBox(height: AppSpacing.xs),
-                              badge,
-                            ],
-                          )
-                        : Row(
-                            children: [
-                              Expanded(child: title),
-                              const SizedBox(width: AppSpacing.sm),
-                              badge,
-                            ],
-                          );
-                  },
-                ),
-                const SizedBox(height: 6),
-                if ((criteria.virtualIban ?? '').trim().isEmpty)
-                  Text(
-                    'Sanal IBAN henüz tahsis edilmedi',
-                    style: TextStyle(
-                      color: AppColors.textSecondary(context),
-                      fontSize: 12,
-                    ),
-                  )
-                else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SelectableText(
-                          criteria.virtualIban!,
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primaryText(context),
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SelectableText(
+                            criteria.virtualIban!,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primaryText(context),
+                            ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(
-                          Icons.copy,
-                          size: 16,
-                          color: AppColors.accentCyan,
+                        IconButton(
+                          icon: const Icon(
+                            Icons.copy,
+                            size: 16,
+                            color: AppColors.accentCyan,
+                          ),
+                          tooltip: 'IBAN Kopyala',
+                          onPressed: () =>
+                              spCopyIban(context, criteria.virtualIban!),
                         ),
-                        tooltip: 'IBAN Kopyala',
-                        onPressed: () =>
-                            spCopyIban(context, criteria.virtualIban!),
-                      ),
-                    ],
-                  ),
-                if ((criteria.virtualIban ?? '').trim().isNotEmpty)
-                  Text(
-                    'Bu IBAN\'a yapılan tüm ödemeler açıklama boş olsa bile doğrudan dairenizle eşleşir.',
-                    style: TextStyle(
-                      color: AppColors.textSecondary(context),
-                      fontSize: 12,
+                      ],
                     ),
-                  ),
-              ],
+                  if ((criteria.virtualIban ?? '').trim().isNotEmpty)
+                    Text(
+                      'Bu IBAN\'a yapılan tüm ödemeler açıklama boş olsa bile doğrudan dairenizle eşleşir.',
+                      style: TextStyle(
+                        color: AppColors.textSecondary(context),
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 14),
+          ],
 
           // 2. Remembered Sender IBANs (Priority 2)
           LayoutBuilder(

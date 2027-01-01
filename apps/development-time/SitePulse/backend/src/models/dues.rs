@@ -943,6 +943,9 @@ pub struct SaasSiteSummaryDto {
     pub primary_manager_temporary_password_expires_at: Option<DateTime<Utc>>,
     /// Whether that temporary password has expired; None without an expiry.
     pub primary_manager_temporary_password_expired: Option<bool>,
+    /// When the site was created; shown to tell similarly named sites apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub blocks: Vec<String>,
 }

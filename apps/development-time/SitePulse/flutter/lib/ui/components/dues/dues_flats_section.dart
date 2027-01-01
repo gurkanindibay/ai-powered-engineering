@@ -248,23 +248,15 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
       children: [
         searchField,
         const SizedBox(height: AppSpacing.xs),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final chip in chips.children)
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.sm),
-                  child: chip,
-                ),
-              if (bulkRemindButton != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.sm),
-                  child: bulkRemindButton,
-                ),
-              residentsButton,
-            ],
-          ),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ...chips.children,
+            if (bulkRemindButton != null) bulkRemindButton,
+            residentsButton,
+          ],
         ),
       ],
     );

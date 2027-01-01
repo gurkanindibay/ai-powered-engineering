@@ -88,3 +88,16 @@ Feature: Material 3 resident dashboard screens
     When a resident opens the issue report form
     Then the description minimum is visible before submission
     And the category choices expose mutually exclusive selection semantics
+
+  @SC-01-04-15 @layer:flutter @linked @core @role_homeowner
+  Scenario: Dairem shows one labelled IBAN block with a named copy button
+    Given the resident opens the Dairem tab with a virtual IBAN
+    When the IBAN sections are shown
+    Then only one IBAN block is shown
+    And its copy button has a text label
+
+  @SC-01-04-16 @layer:flutter @linked @core @role_homeowner
+  Scenario: A home action badge sits outside the tile icon
+    Given the resident has an unread announcement count
+    When the home action tiles are shown on a phone
+    Then the count badge does not cover the tile icon

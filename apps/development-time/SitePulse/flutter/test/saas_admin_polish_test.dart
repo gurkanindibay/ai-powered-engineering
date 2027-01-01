@@ -392,6 +392,7 @@ void main() {
       adminName: 'Deniz Arslan',
       adminEmail: 'd@example.com',
       adminPhone: '',
+      createdAt: DateTime(2026, 11, 19),
     );
     controller.setSaasSitesForTesting([site]);
     await tester.pumpWidget(
@@ -414,8 +415,11 @@ void main() {
       find.textContaining('Bu sitede tahakkuk veya tahsilat kaydı yok.'),
       findsOneWidget,
     );
+    // covers: SC-03-02-09
     expect(
-      find.textContaining('İzmir · Yönetici: Deniz Arslan · d@example.com'),
+      find.textContaining(
+        'İzmir · Yönetici: Deniz Arslan · Oluşturma: 19.11.2026 · d@example.com',
+      ),
       findsOneWidget,
     );
 
@@ -441,6 +445,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.saasSites, isEmpty);
   });
+
+  // covers: SC-03-02-08
+  testWidgets(
+    'phone dashboard puts results above KPI and filters behind Filtreler',
+    (tester) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final controller = DashboardController(isTestMode: true);
+      addTearDown(controller.dispose);
+      controller.setSaasSitesForTesting([
+        TenantSiteItem(
+          id: '1',
+          name: 'Papatya',
+          city: 'İstanbul',
+          address: '',
+          status: 'ACTIVE',
+          planType: 'STANDARD',
+          totalUnits: 0,
+          monthlyCollectionVolume: Decimal.zero,
+          adminName: '',
+          adminEmail: '',
+          adminPhone: '',
+        ),
+      ]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SaasAdminView(controller: controller, onAddSiteTap: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final searchY = tester
+          .getTopLeft(find.byKey(const Key('saas_site_search')))
+          .dy;
+      final kpiY = tester
+          .getTopLeft(find.byKey(const Key('saas_overdue_kpi')))
+          .dy;
+      expect(searchY, lessThan(kpiY));
+      expect(find.text('Filtreler'), findsOneWidget);
+      expect(find.byKey(const Key('saas_site_attention_filter')), findsNothing);
+      await tester.ensureVisible(find.text('Filtreler'));
+      await tester.tap(find.text('Filtreler'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('saas_site_attention_filter')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets(
     'password reset asks for the step-up password before any request',

@@ -235,30 +235,34 @@ Future<void> confirmCapitalInstallmentAccrual(
         budget: budget,
       );
       final offsets = (res['advance_offsets'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>().toList();
+          .whereType<Map<String, dynamic>>()
+          .toList();
       if (isSuccess && offsets.isNotEmpty) {
         await showSpPage<void>(
           context: context,
           builder: (ctx) => SpAlertPage(
             title: const Text('Tahakkuk sonucu'),
             content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(message),
-                  const SizedBox(height: 12),
-                  const Text('Otomatik mahsup edilen avanslar'),
-                  for (final offset in offsets)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        "${offset['unit_label']} · ${offset['debtor_type'] == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} · ${formatTry(readDecimal(offset, 'amount'))}",
-                      ),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(message),
+                const SizedBox(height: 12),
+                const Text('Otomatik mahsup edilen avanslar'),
+                for (final offset in offsets)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      "${offset['unit_label']} · ${offset['debtor_type'] == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} · ${formatTry(readDecimal(offset, 'amount'))}",
                     ),
-                ],
-              ),
+                  ),
+              ],
+            ),
             actions: [
-              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Tamam')),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Tamam'),
+              ),
             ],
           ),
         );
@@ -299,7 +303,10 @@ class CapitalProjectsSubTabButton extends StatelessWidget {
           onTap: () => onSelected(index),
           borderRadius: BorderRadius.circular(AppRadius.chip),
           child: Container(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            padding: const EdgeInsets.symmetric(
+              vertical: AppSpacing.sm,
+              horizontal: AppSpacing.sm,
+            ),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected ? AppColors.accentCyan : Colors.transparent,

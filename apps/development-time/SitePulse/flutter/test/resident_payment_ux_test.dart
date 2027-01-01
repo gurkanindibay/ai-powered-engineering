@@ -440,7 +440,10 @@ void main() {
     await tester.enterText(find.byType(TextFormField), '1000,50');
     await tester.pump();
 
-    expect(find.textContaining('Ödeme sonrası kalan: ₺2.122,00'), findsOneWidget);
+    expect(
+      find.textContaining('Ödeme sonrası kalan: ₺2.122,00'),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('→ ₺122,50 gecikme tazminatı + ₺878,00 anapara'),
       findsOneWidget,
@@ -449,10 +452,7 @@ void main() {
       find.textContaining('Eylül 2026: gecikme ₺100,00 + anapara ₺878,00'),
       findsOneWidget,
     );
-    expect(
-      find.textContaining('Kasım 2026: gecikme ₺22,50'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Kasım 2026: gecikme ₺22,50'), findsOneWidget);
   });
 
   testWidgets('partial payment preview uses remaining principal per month', (
@@ -504,14 +504,8 @@ void main() {
     await tester.enterText(find.byType(TextFormField), '150,00');
     await tester.pump();
 
-    expect(
-      find.textContaining('Ekim 2026: anapara ₺100,00'),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('Kasım 2026: anapara ₺50,00'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Ekim 2026: anapara ₺100,00'), findsOneWidget);
+    expect(find.textContaining('Kasım 2026: anapara ₺50,00'), findsOneWidget);
   });
 
   testWidgets(
@@ -628,7 +622,10 @@ void main() {
     tester,
   ) async {
     await _openDetail(tester, _dues());
-    expect(find.text('Eylül 2026 • yasal gecikme tazminatı, aylık %5'), findsOneWidget);
+    expect(
+      find.text('Eylül 2026 • yasal gecikme tazminatı, aylık %5'),
+      findsOneWidget,
+    );
     expect(find.text('Kapat'), findsOneWidget);
 
     await tester.tap(find.text('Öde'));
@@ -717,10 +714,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // covers: SC-09-03-13
     expect(
       find.text('Anapara yaşlandırması (gecikme tazminatı hariç)'),
       findsOneWidget,
     );
+    expect(find.text('Vadesi gelmemiş'), findsOneWidget);
+    expect(find.text('1–30 gün'), findsOneWidget);
+    expect(find.text('31–60 gün'), findsNothing);
+    expect(find.text('61–90 gün'), findsNothing);
+    expect(find.text('90+ gün'), findsNothing);
+    expect(find.textContaining('Toplam borç: ₺4.682,50'), findsOneWidget);
     expect(find.text('₺4.500,00'), findsOneWidget);
     expect(find.text('₺182,50'), findsOneWidget);
     expect(find.text('₺4.682,50'), findsOneWidget);

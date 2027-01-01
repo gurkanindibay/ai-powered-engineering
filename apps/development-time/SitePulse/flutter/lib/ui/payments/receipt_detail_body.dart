@@ -35,33 +35,76 @@ class ReceiptDetailBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (cancellation != null) Text(cancellation!, style: heading),
-          Text('${receipt.payerName} · ${formatTry(receipt.totalAmount)}'),
-          Text('Tarih: ${_date.format(receipt.issuedAt.toLocal())}'),
-          if (receipt.valueDate case final value?)
-            Text('Valör tarihi: ${_date.format(value)}'),
-          Text('Daire: ${receipt.unitLabel ?? receipt.unitId}'),
-          Text('Kanal: ${receipt.channel.label}'),
-          if (receipt.channelReference case final reference?)
-            Text('Banka referansı: $reference'),
-          if (receipt.allocationBreakdown.isEmpty && settledPeriods.isNotEmpty)
-            Text('Mahsup edilen aylar: ${settledPeriods.join(', ')}'),
-          for (final item in receipt.allocationBreakdown)
-            Text(
-              '${item.period} · Anapara: ${formatTry(item.principalPaid)} · '
-              'Gecikme: ${formatTry(item.penaltyPaid)}',
+          Card(
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Makbuz bilgileri', style: heading),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${receipt.payerName} · ${formatTry(receipt.totalAmount)}',
+                  ),
+                  Text('Tarih: ${_date.format(receipt.issuedAt.toLocal())}'),
+                  if (receipt.valueDate case final value?)
+                    Text('Valör tarihi: ${_date.format(value)}'),
+                  Text('Daire: ${receipt.unitLabel ?? receipt.unitId}'),
+                  Text('Kanal: ${receipt.channel.label}'),
+                  if (receipt.channelReference case final reference?)
+                    Text('Banka referansı: $reference'),
+                ],
+              ),
             ),
-          Text(
-            'Anapara toplamı: ${formatTry(receipt.allocatedPrincipal)} · '
-            'Gecikme toplamı: ${formatTry(receipt.allocatedPenalty)}',
           ),
-          Text('Avans: ${formatTry(receipt.allocatedAdvance)}'),
+          Card(
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Dağıtım', style: heading),
+                  const SizedBox(height: 4),
+                  if (receipt.allocationBreakdown.isEmpty &&
+                      settledPeriods.isNotEmpty)
+                    Text('Mahsup edilen aylar: ${settledPeriods.join(', ')}'),
+                  for (final item in receipt.allocationBreakdown)
+                    Text(
+                      '${item.period} · Anapara: ${formatTry(item.principalPaid)} · '
+                      'Gecikme: ${formatTry(item.penaltyPaid)}',
+                    ),
+                  Text(
+                    'Anapara toplamı: ${formatTry(receipt.allocatedPrincipal)} · '
+                    'Gecikme toplamı: ${formatTry(receipt.allocatedPenalty)}',
+                  ),
+                  Text('Avans: ${formatTry(receipt.allocatedAdvance)}'),
+                ],
+              ),
+            ),
+          ),
           if (line != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text('Banka ekstre satırı', style: heading),
-            Text('${_date.format(line.date)} · ${formatTry(line.amount)}'),
-            Text(line.description),
-            if (line.senderName case final sender?) Text('Gönderen: $sender'),
-            if (line.senderIban case final iban?) Text('Gönderen IBAN: $iban'),
+            Card(
+              margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Banka ekstre satırı', style: heading),
+                    Text(
+                      '${_date.format(line.date)} · ${formatTry(line.amount)}',
+                    ),
+                    Text(line.description),
+                    if (line.senderName case final sender?)
+                      Text('Gönderen: $sender'),
+                    if (line.senderIban case final iban?)
+                      Text('Gönderen IBAN: $iban'),
+                  ],
+                ),
+              ),
+            ),
           ],
           const SizedBox(height: AppSpacing.md),
           testId(

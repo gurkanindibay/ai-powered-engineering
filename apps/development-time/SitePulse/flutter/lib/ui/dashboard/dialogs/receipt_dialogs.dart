@@ -308,6 +308,7 @@ Widget _buildReceiptItem(
                       color: AppColors.textSecondary(context),
                       fontSize: 12,
                     ),
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],

@@ -133,6 +133,7 @@ void openCapitalDisbursement(
   ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
   showSpSheetPage<Object?>(
     context: context,
+    title: 'Müteahhit Hakediş / İlerleme Ödemesi',
     backgroundColor: AppColors.card(context),
     builder: (_) => RecordDisbursementModal(
       activeProject: activeProject,

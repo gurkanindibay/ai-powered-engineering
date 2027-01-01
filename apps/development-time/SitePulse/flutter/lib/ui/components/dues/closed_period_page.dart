@@ -28,6 +28,7 @@ import '../../features/dues_governance/view_models/accrual_corrections_view_mode
 import '../../features/dues_governance/views/bulk_tariff_correction_page.dart';
 import '../../features/dues_governance/views/request_accrual_correction_page.dart';
 import '../../payments/resident_statement_page.dart';
+import 'closed_period_figures_card.dart';
 import '../app_fullscreen_page.dart';
 import '../audit_labels.dart';
 import '../sp_dialog_pages.dart';
@@ -432,23 +433,35 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
             spacing: 32,
             runSpacing: 16,
             children: [
-              _figures('Kapanışta (sabit)', [
-                'Tahakkuk: ${formatTry(latest.accrued)}',
-                if ((latest.lateFees ?? Decimal.zero) > Decimal.zero) ...[
-                  'Aidat: ${formatTry(latest.accrued - latest.lateFees!)}',
-                  'Gecikme bedeli: ${formatTry(latest.lateFees!)}',
+              ClosedPeriodFiguresCard(
+                heading: 'Kapanışta (sabit)',
+                rows: [
+                  ('Tahakkuk', formatTry(latest.accrued)),
+                  if ((latest.lateFees ?? Decimal.zero) > Decimal.zero) ...[
+                    ('Aidat', formatTry(latest.accrued - latest.lateFees!)),
+                    ('Gecikme bedeli', formatTry(latest.lateFees!)),
+                  ],
+                  ('Tahsilat', formatTry(latest.collected)),
+                  ('Açık', formatTry(latest.outstanding)),
+                  ('Düzeltme', formatTry(latest.corrections)),
                 ],
-                'Tahsilat: ${formatTry(latest.collected)}',
-                'Açık: ${formatTry(latest.outstanding)}',
-                'Düzeltme: ${formatTry(latest.corrections)}',
-              ]),
-              _figures('Kapanıştan sonra tahsil edilen (güncel)', [
-                'Tahsilat: ${formatTry(live.collectedAfterClose)}',
-                'Tahsil edilen gecikme bedeli: ${formatTry(live.lateFeesAfterClose)}',
-                'Tahakkuk eden gecikme bedeli (net): ${formatTry(live.chargedLateFeesAfterClose)}',
-                'Düzeltme: ${formatTry(live.correctionsAfterClose)}',
-                'Bugün açık: ${formatTry(live.currentOutstanding)}',
-              ]),
+              ),
+              ClosedPeriodFiguresCard(
+                heading: 'Kapanıştan sonra tahsil edilen (güncel)',
+                rows: [
+                  ('Tahsilat', formatTry(live.collectedAfterClose)),
+                  (
+                    'Tahsil edilen gecikme bedeli',
+                    formatTry(live.lateFeesAfterClose),
+                  ),
+                  (
+                    'Tahakkuk eden gecikme bedeli (net)',
+                    formatTry(live.chargedLateFeesAfterClose),
+                  ),
+                  ('Düzeltme', formatTry(live.correctionsAfterClose)),
+                  ('Bugün açık', formatTry(live.currentOutstanding)),
+                ],
+              ),
             ],
           ),
           if ((latest.lateFees ?? Decimal.zero) > Decimal.zero) ...[
@@ -558,14 +571,6 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
         ],
       );
     },
-  );
-
-  Widget _figures(String heading, List<String> lines) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(heading, style: Theme.of(context).textTheme.titleMedium),
-      for (final line in lines) Text(line),
-    ],
   );
 
   Future<void> _openCorrectionGuidance(BuildContext context) async {

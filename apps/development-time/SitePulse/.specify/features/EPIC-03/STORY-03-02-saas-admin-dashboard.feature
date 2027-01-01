@@ -97,3 +97,22 @@ Feature: SaaS super admin management dashboard
     Given a SaaS admin dashboard with a site needing attention
     When the dashboard KPI is shown
     Then its label reads Dikkat gerektiren site without Listede
+
+  @SC-03-02-08 @layer:flutter @linked @core @role_saas
+  Scenario: SaaS results appear above the KPI card on a phone with filters behind Filtreler
+    Given the SaaS admin opens the dashboard at 375 px
+    When the search and directory are shown
+    Then the directory is above the KPI card
+    And the filters open from a Filtreler button
+
+  @SC-03-02-09 @layer:flutter @linked @core @role_saas
+  Scenario: The delete dialog identifies a site by city, creation date and e-mail
+    Given a site with a city, creation date and manager e-mail
+    When the SaaS admin opens its delete confirmation
+    Then all three identifying details are shown
+
+  @SC-03-02-10 @layer:flutter @linked @core @role_saas
+  Scenario: Audit record filters collapse behind Filtreler on a phone
+    Given the platform admin opens the audit records at 375 px
+    When the screen loads
+    Then the filters open from a Filtreler button
