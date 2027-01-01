@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/payments/resident_year_statements.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/resident_year_statement.dart';
 import 'package:sitepulse_domain/domain/repositories/resident_year_statement_repository.dart';
 
@@ -19,12 +20,17 @@ class _Years implements ResidentYearStatementRepository {
 
 Future<void> _pump(
   WidgetTester tester,
-  List<ResidentYearStatement> rows,
-) async {
+  List<ResidentYearStatement> rows, {
+  List<StatementDebtor> currentDebtors = const [],
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: ResidentYearStatements(unitId: '1', repository: _Years(rows)),
+        body: ResidentYearStatements(
+          unitId: '1',
+          repository: _Years(rows),
+          currentDebtors: currentDebtors,
+        ),
       ),
     ),
   );
@@ -120,5 +126,51 @@ void main() {
     await _pump(tester, const []);
 
     expect(find.text('Yıllık ekstre'), findsNothing);
+  });
+
+  // covers: SC-07-20-25
+  testWidgets('bridges the year-end closing balance to the live total', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      [
+        ResidentYearStatement.fromJson(const {
+          'fiscal_year': 2026,
+          'is_final': true,
+          'debtor_type': 'TENANT',
+          'opening_balance': '0.00',
+          'charges': '6000.00',
+          'late_fees': '612.50',
+          'paid': '0.00',
+          'closing_balance': '6612.50',
+        }),
+      ],
+      currentDebtors: [
+        StatementDebtor.fromJson(const {
+          'debtor_type': 'TENANT',
+          'name': 'Ayşe Kiracı',
+          'total_outstanding': '8225.00',
+          'open_items': [
+            {
+              'due_id': 'jan-2027',
+              'period': 'Ocak 2027',
+              'principal_outstanding': '1500.00',
+              'penalty_outstanding': '0.00',
+              'total_outstanding': '1500.00',
+              'days_overdue': 0,
+            },
+          ],
+        }),
+      ],
+    );
+
+    expect(
+      find.text(
+        'Kapanıştan sonra: Ocak 2027 aidatı ₺1.500,00 + gecikme ₺112,50 '
+        '= güncel borç ₺8.225,00',
+      ),
+      findsOneWidget,
+    );
   });
 }

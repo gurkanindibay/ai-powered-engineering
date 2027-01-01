@@ -26,6 +26,10 @@ void main() {
     test('maps catalog actions', () {
       expect(auditActionLabel('PAYMENT_REVERSED'), 'Ödeme geri alındı');
       expect(auditActionLabel('AUDIT_LOG_READ'), 'Denetim kaydı görüntülendi');
+      expect(
+        auditActionLabel('SITE_MANAGER_EMAIL_CHANGED'),
+        'Yönetici e-postası değiştirildi',
+      );
     });
 
     test('maps table.OPERATION secondary actions', () {

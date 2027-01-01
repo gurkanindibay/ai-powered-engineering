@@ -60,6 +60,12 @@ bool isUnitChargeable(HomeOwnerItem unit, {bool prorationEnabled = false}) {
       unit.occupancy == OccupancyStatus.tenantOccupied;
 }
 
+String _blockKey(String block) => block
+    .toUpperCase()
+    .replaceAll('BLOK', '')
+    .replaceAll(RegExp(r'[^A-Z0-9]'), '')
+    .trim();
+
 /// Unit counts per tariff, and how many units [period] still has to accrue.
 String accrualTariffSummary(
   List<HomeOwnerItem> units,
@@ -71,14 +77,15 @@ String accrualTariffSummary(
   // A second run of a month adds only the flats it has not billed yet.
   final billed = {
     for (final flat in monthFlats)
-      if (flat.billedAmount > Decimal.zero) (flat.block, flat.unitNo),
+      if (flat.billedAmount > Decimal.zero)
+        (_blockKey(flat.block), flat.unitNo),
   };
   final partial = period != null && period.accruedUnitsCount > 0;
   final chargeableUnits = units
       .where(
         (unit) =>
             isUnitChargeable(unit, prorationEnabled: prorationEnabled) &&
-            !billed.contains((unit.block, unit.unitNo)),
+            !billed.contains((_blockKey(unit.block), unit.unitNo)),
       )
       .toList();
   final counts = <(String, Decimal), int>{};

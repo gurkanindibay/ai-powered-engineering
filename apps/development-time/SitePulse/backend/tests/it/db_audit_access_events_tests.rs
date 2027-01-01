@@ -290,6 +290,115 @@ async fn audit_events_resolve_actor_name_inside_the_tenant_only() {
     db.drop_db().await;
 }
 
+// covers: SC-06-08-12
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn platform_admin_sees_site_manager_email_change_with_actor_and_masked_values() {
+    let db = crate::test_db::create("audit_manager_email").await;
+    let hash = auth::hash_password(manager_password()).expect("hash");
+    let client = db.owner.get().await.expect("connection");
+    let site_a: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("site a")
+        .get(0);
+    let site_b: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'kardelen-rezidans'", &[])
+        .await
+        .expect("site b")
+        .get(0);
+    client
+        .execute(
+            "WITH s AS (SELECT id FROM sites WHERE deleted_at IS NULL),
+                  p AS (INSERT INTO persons (full_name, email, person_type)
+                        SELECT 'Manager ' || id, 'manager' || id || '@audit.test', 'SITE_MANAGER' FROM s
+                        RETURNING id, email)
+             INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password)
+             SELECT s.id, p.id, p.email, $1, 'SITE_MANAGER', FALSE
+             FROM s JOIN p ON p.email = 'manager' || s.id || '@audit.test'",
+            &[&hash],
+        )
+        .await
+        .expect("seed managers");
+    let admin_id: i64 = client
+        .query_one(
+            "WITH p AS (INSERT INTO persons (full_name, email)
+                        VALUES ('Platform Admin', 'platform@audit.test')
+                        RETURNING id, email)
+             INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password)
+             SELECT NULL, id, email, $1, 'SAAS_ADMIN', FALSE FROM p
+             RETURNING id",
+            &[&hash],
+        )
+        .await
+        .expect("seed platform admin")
+        .get(0);
+    let manager_id: i64 = client
+        .query_one(
+            "SELECT id FROM users WHERE email = $1",
+            &[&format!("manager{site_a}@audit.test")],
+        )
+        .await
+        .expect("manager a")
+        .get(0);
+    client
+        .execute(
+            "INSERT INTO audit_events(request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes)
+             VALUES ('manager-email-change','USER',$1,'SAAS_ADMIN',$2,'SITE_MANAGER_EMAIL_CHANGED','users',$3,'SUCCESS',
+                     '{\"before\":{\"email\":\"p***e@sitepulse.test\"},\"after\":{\"email\":\"p***r@sitepulse.test\"}}'::jsonb)",
+            &[&admin_id.to_string(), &site_a, &manager_id.to_string()],
+        )
+        .await
+        .expect("seed manager email event");
+
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let app = build_router(state);
+    let admin = login(&app, "platform@audit.test").await;
+    let (status, all) = get(&app, "/api/v1/audit/events", &admin).await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    let event = all["events"]
+        .as_array()
+        .expect("events")
+        .iter()
+        .find(|e| e["action"] == "SITE_MANAGER_EMAIL_CHANGED")
+        .expect("platform admin sees the site-scoped manager e-mail event");
+    assert_eq!(event["actor_name"], "Platform Admin");
+    assert_eq!(event["changes"]["before"]["email"], "p***e@sitepulse.test");
+    assert_eq!(event["changes"]["after"]["email"], "p***r@sitepulse.test");
+    assert_eq!(event["scope_site_id"], serde_json::json!(site_a));
+
+    let (status, chosen) = get(
+        &app,
+        &format!("/api/v1/audit/events?scope_site_id={site_a}"),
+        &admin,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{chosen}");
+    assert!(actions(&chosen).contains(&"SITE_MANAGER_EMAIL_CHANGED".to_string()));
+    let (status, other) = get(
+        &app,
+        &format!("/api/v1/audit/events?scope_site_id={site_b}"),
+        &admin,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{other}");
+    assert!(!actions(&other).contains(&"SITE_MANAGER_EMAIL_CHANGED".to_string()));
+
+    let manager = login(&app, &format!("manager{site_a}@audit.test")).await;
+    let (status, own) = get(&app, "/api/v1/audit/events", &manager).await;
+    assert_eq!(status, StatusCode::OK, "{own}");
+    let manager_event = own["events"]
+        .as_array()
+        .expect("events")
+        .iter()
+        .find(|e| e["action"] == "SITE_MANAGER_EMAIL_CHANGED")
+        .expect("site manager sees the event");
+    assert_eq!(manager_event["actor_name"], "Platform Admin");
+    drop(client);
+    db.drop_db().await;
+}
+
 // covers: SC-06-08-90
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]

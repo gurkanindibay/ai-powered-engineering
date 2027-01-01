@@ -241,13 +241,13 @@ void main() {
     expect(find.text('Duyuru Yayınla'), findsOneWidget);
   });
 
-  testWidgets('Tapping Dekontlar action button opens receipts dialog aligned with account transactions and allows opening receipt detail', (WidgetTester tester) async {
+  testWidgets('Tapping Makbuzlar action button opens receipts dialog aligned with account transactions and allows opening receipt detail', (WidgetTester tester) async {
     final controller = _createTestController(startAuthenticated: true);
     await tester.pumpWidget(SitePulseApp(controller: controller));
     await tester.pumpAndSettle();
 
-    // Verify Dekontlar button exists in ResidentActionsRow
-    final receiptsButton = find.text('Dekontlar');
+    // Verify Makbuzlar button exists in ResidentActionsRow
+    final receiptsButton = find.text('Makbuzlar');
     expect(receiptsButton, findsOneWidget);
     await tester.ensureVisible(receiptsButton);
     await tester.pumpAndSettle();
@@ -267,7 +267,7 @@ void main() {
     await tester.tap(viewBtn);
     await tester.pumpAndSettle();
 
-    expect(find.text('Ödeme Dekontu Detayı'), findsOneWidget);
+    expect(find.text('Ödeme Makbuzu Detayı'), findsOneWidget);
     expect(find.text('TAHSİLAT MAKBUZU'), findsOneWidget);
     expect(find.text('ONAYLANDI'), findsOneWidget);
 

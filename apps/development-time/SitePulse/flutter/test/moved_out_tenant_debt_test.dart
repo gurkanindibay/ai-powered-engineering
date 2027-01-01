@@ -293,7 +293,7 @@ void main() {
       expect(find.textContaining('D:0'), findsNothing);
       expect(find.text('A Blok D:2'), findsWidgets);
 
-      // Open Dekontlar via Tümü -> no D:0 in header.
+      // Open Makbuzlar via Tümü -> no D:0 in header.
       await tester.ensureVisible(find.text('Tümü'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tümü'));

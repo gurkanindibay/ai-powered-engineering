@@ -159,3 +159,10 @@ Feature: Year-end pack PDF and final per-unit year statements
     Then the budget category and default line label read "Temizlik"
     And the cancellation is shown as "Düzeltme (İptal)"
     And custom budget descriptions remain unchanged
+
+  @SC-07-20-25 @layer:flutter @linked @core @role_resident
+  Scenario: The year statement bridges the closing balance to the live total
+    Given a resident has a closed year and charges added after the year end
+    When the resident opens the year statement
+    Then a line names the post-close dues and late fee
+    And it ends with the current total debt

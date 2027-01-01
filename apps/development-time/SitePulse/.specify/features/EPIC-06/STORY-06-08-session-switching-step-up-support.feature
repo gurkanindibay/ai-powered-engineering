@@ -83,3 +83,10 @@ Feature: Multi-site and multi-profile switching, step-up auth, refresh cookies, 
     Given a period action recorded both an explicit event and a table change
     When the audit records are listed
     Then only the explicit event is shown
+
+  @SC-06-08-12 @layer:backend @layer:flutter @linked @core @role_saas @role_manager
+  Scenario: The platform admin sees the manager e-mail change with actor and distinct masked values
+    Given a platform admin changes a site manager's e-mail address
+    When the audit list is read by the platform admin and the site manager
+    Then the change event appears with the actor name and Turkish action label
+    And the old and new masked e-mail addresses can be told apart

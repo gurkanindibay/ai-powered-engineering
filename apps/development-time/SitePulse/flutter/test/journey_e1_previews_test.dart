@@ -27,7 +27,10 @@ void main() {
   // covers: SC-07-07-15
   test('a second accrual previews only the flats not billed yet', () {
     final text = accrualTariffSummary(
-      [unit(1, '1750.75'), unit(2, '1250.50')],
+      [
+        unit(1, '1750.75').copyWith(block: 'A Blok'),
+        unit(2, '1250.50').copyWith(block: 'A Blok'),
+      ],
       const [],
       null,
       monthFlats: [
@@ -45,6 +48,7 @@ void main() {
     );
 
     expect(text, contains('Tahmini toplam: ₺1.250,50'));
+    expect(text, isNot(contains('4.251,75')));
   });
 
   // covers: SC-07-13-06
