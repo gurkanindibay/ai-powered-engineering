@@ -65,7 +65,7 @@ AccountTransactionItem _paid(String id, String title, String? receiptNumber) =>
 void main() {
   // covers: SC-09-04-08
   testWidgets(
-    'Dekontlar lists payments with a receipt and leaves out advance offsets',
+    'Makbuzlar lists payments with a receipt and leaves out advance offsets',
     (tester) async {
       final controller = DashboardController(startAuthenticated: true)
         ..setAccountTransactionsForTesting([
@@ -144,7 +144,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Henüz onaylanmış bir ödeme dekontu bulunmuyor.'),
+        find.text('Henüz onaylanmış bir ödeme makbuzu bulunmuyor.'),
         findsNothing,
       );
       expect(find.text('Geçmiş dairelerim'), findsOneWidget);
@@ -193,7 +193,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Henüz onaylanmış bir ödeme dekontu bulunmuyor.'),
+        find.text('Henüz onaylanmış bir ödeme makbuzu bulunmuyor.'),
         findsNothing,
       );
       expect(find.text('Geçmiş dairelerim'), findsOneWidget);
@@ -231,7 +231,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Henüz onaylanmış bir ödeme dekontu bulunmuyor.'),
+        find.text('Henüz onaylanmış bir ödeme makbuzu bulunmuyor.'),
         findsOneWidget,
       );
       expect(find.text('Geçmiş dairelerim'), findsNothing);

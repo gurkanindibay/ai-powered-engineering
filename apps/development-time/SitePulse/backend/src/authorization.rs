@@ -739,14 +739,15 @@ pub async fn audit_events(
         "SELECT (row_to_json(e)::jsonb || jsonb_build_object('actor_name', \
          (SELECT p.full_name FROM users u JOIN persons p ON p.id = u.person_id \
           WHERE u.id = CASE WHEN e.actor_id ~ '^[0-9]{{1,18}}$' THEN e.actor_id::bigint END \
-          AND u.site_id IS NOT DISTINCT FROM e.site_id LIMIT 1), \
+          AND (u.site_id IS NOT DISTINCT FROM e.site_id \
+               OR (u.site_id IS NULL AND e.actor_role = 'SAAS_ADMIN')) LIMIT 1), \
          'scope_site_id', {scope_site}, \
          'resource_name', CASE WHEN e.resource_type='dues_period' THEN \
           (SELECT d.period_name FROM dues_periods d WHERE d.site_id = e.site_id \
            AND d.id = CASE WHEN e.resource_id ~ '^[0-9]{{1,18}}$' THEN e.resource_id::bigint END) END, \
          'site_name', (SELECT s.name FROM sites s WHERE s.id = {scope_site}), \
          'site_deleted', (SELECT s.deleted_at IS NOT NULL FROM sites s WHERE s.id = {scope_site})))::text \
-         FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates}{once} ORDER BY event_id DESC LIMIT $3",
+         FROM audit_events e WHERE ($1::bigint IS NULL OR e.site_id IS NOT DISTINCT FROM $1::bigint) AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates}{once} ORDER BY event_id DESC LIMIT $3",
         once = crate::audit_filter::ONE_ROW_PER_ACTION_SQL
     );
     let mut params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =

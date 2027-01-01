@@ -62,8 +62,10 @@ final moneyInputFormatter = FilteringTextInputFormatter.allow(RegExp(r'[0-9.,₺
 ///
 /// Parses with [MoneyFormatter.tryParse], reports the parsed value through
 /// [onAmountChanged] (`null` while the text is empty or not an amount), and
-/// never reformats while the user types. Money never passes through `double`.
-class SpMoneyFormField extends StatelessWidget {
+/// never reformats while the user types. When the field loses focus a valid
+/// amount is shown with Turkish thousands separators and two kuruş digits.
+/// Money never passes through `double`.
+class SpMoneyFormField extends StatefulWidget {
   final TextEditingController? controller;
   final InputDecoration decoration;
   final bool required;
@@ -104,27 +106,94 @@ class SpMoneyFormField extends StatelessWidget {
   });
 
   @override
+  State<SpMoneyFormField> createState() => _SpMoneyFormFieldState();
+}
+
+class _SpMoneyFormFieldState extends State<SpMoneyFormField> {
+  late TextEditingController _controller;
+  late bool _ownsController;
+  final FocusNode _focusNode = FocusNode();
+  bool _hadFocus = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _adoptController(widget.controller);
+    _focusNode.addListener(_onFocusChanged);
+  }
+
+  void _adoptController(TextEditingController? controller) {
+    if (controller == null) {
+      _controller = TextEditingController();
+      _ownsController = true;
+    } else {
+      _controller = controller;
+      _ownsController = false;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SpMoneyFormField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      final previous = _controller;
+      final owned = _ownsController;
+      _adoptController(widget.controller);
+      if (owned) previous.dispose();
+    }
+  }
+
+  void _onFocusChanged() {
+    final hasFocus = _focusNode.hasFocus;
+    if (_hadFocus && !hasFocus) _formatOnBlur();
+    _hadFocus = hasFocus;
+  }
+
+  void _formatOnBlur() {
+    final amount = MoneyInput.parse(_controller.text).amount;
+    if (amount == null) return;
+    final formatted = MoneyFormatter.formatPlain(amount);
+    if (_controller.text == formatted) return;
+    _controller.value = _controller.value.copyWith(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+      composing: TextRange.empty,
+    );
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChanged);
+    _focusNode.dispose();
+    if (_ownsController) _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return TextFormField(
-      controller: controller,
-      decoration: decoration,
-      style: style,
-      autofocus: autofocus,
-      enabled: enabled,
-      textInputAction: textInputAction,
-      onFieldSubmitted: onFieldSubmitted,
-      autovalidateMode: autovalidateMode,
+      controller: _controller,
+      focusNode: _focusNode,
+      decoration: widget.decoration,
+      style: widget.style,
+      autofocus: widget.autofocus,
+      enabled: widget.enabled,
+      textInputAction: widget.textInputAction,
+      onFieldSubmitted: widget.onFieldSubmitted,
+      autovalidateMode: widget.autovalidateMode,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: restrictInput ? [moneyInputFormatter] : null,
+      inputFormatters: widget.restrictInput ? [moneyInputFormatter] : null,
       validator: (v) => validateMoneyInput(
         v,
-        required: required,
-        positive: positive,
-        extra: extraValidator,
-        requiredMessage: requiredMessage,
-        invalidMessage: invalidMessage,
+        required: widget.required,
+        positive: widget.positive,
+        extra: widget.extraValidator,
+        requiredMessage: widget.requiredMessage,
+        invalidMessage: widget.invalidMessage,
       ),
-      onChanged: onAmountChanged == null ? null : (v) => onAmountChanged!(MoneyInput.parse(v).amount),
+      onChanged: widget.onAmountChanged == null
+          ? null
+          : (v) => widget.onAmountChanged!(MoneyInput.parse(v).amount),
     );
   }
 }

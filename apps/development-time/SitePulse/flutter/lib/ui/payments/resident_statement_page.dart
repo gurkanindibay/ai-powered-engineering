@@ -258,6 +258,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 ResidentYearStatements(
                   unitId: widget.unitId,
                   repository: years,
+                  currentDebtors: st.debtors,
                 ),
               for (final card in _debtorCards(st)) ...[
                 card,

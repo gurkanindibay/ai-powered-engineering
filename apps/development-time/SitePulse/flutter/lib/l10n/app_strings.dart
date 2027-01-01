@@ -113,7 +113,7 @@ class AppStrings {
   static const receiptExpenseCapital = 'Demirbaş aidatı';
   static const receiptExpenseOperational = 'İşletme aidatı';
   static const receiptExpenseDefault = 'Aidat';
-  static const receiptPageTitle = 'Ödeme Dekontu Detayı';
+  static const receiptPageTitle = 'Ödeme Makbuzu Detayı';
   static const receiptPageSubtitle = 'Resmi Dijital Tahsilat Belgesi';
   static const receiptRowTaxId = 'Site Vergi No:';
   static const receiptRowNumber = 'İşlem / Makbuz No:';

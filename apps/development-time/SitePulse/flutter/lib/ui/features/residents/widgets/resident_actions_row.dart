@@ -36,7 +36,7 @@ class ResidentActionsRow extends StatelessWidget {
         _buildActionButton(
           context,
           icon: Icons.receipt_long_outlined,
-          label: 'Dekontlar',
+          label: 'Makbuzlar',
           actionId: 'receipts',
           color: AppColors.primary,
           onTap: onReceiptsTap,

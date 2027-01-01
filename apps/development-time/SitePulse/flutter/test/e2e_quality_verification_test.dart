@@ -353,8 +353,8 @@ void main() {
 
       expect(find.byType(PaymentCheckoutDialog), findsNothing);
 
-      // 4. Open Dekontlar (Receipts) Dialog
-      final receiptsBtn = find.text('Dekontlar');
+      // 4. Open Makbuzlar (Receipts) Dialog
+      final receiptsBtn = find.text('Makbuzlar');
       expect(receiptsBtn, findsOneWidget);
       await tester.ensureVisible(receiptsBtn);
       await tester.pumpAndSettle();

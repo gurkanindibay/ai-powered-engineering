@@ -489,7 +489,7 @@ class PaymentTrackingActions {
                       textInputAction: TextInputAction.done,
                       controller: descCtrl,
                       decoration: const InputDecoration(
-                        labelText: 'Açıklama / Dekont Notu',
+                        labelText: 'Açıklama / Makbuz Notu',
                         floatingLabelBehavior: FloatingLabelBehavior.always,
                         hintText: 'Örn: Asansör ve Demirbaş Harcaması Payı',
                         border: OutlineInputBorder(),
