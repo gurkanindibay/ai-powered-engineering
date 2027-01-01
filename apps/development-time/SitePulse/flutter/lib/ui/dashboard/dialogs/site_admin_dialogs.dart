@@ -11,6 +11,7 @@ import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../components/step_up_prompt.dart';
+import '../../components/tr_formats.dart';
 import '../../design_system/sp_feedback.dart';
 
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -609,9 +610,7 @@ class _DeleteSitePageState extends State<_DeleteSitePage> {
     final created = site.createdAt;
     final createdLabel = created == null
         ? null
-        : 'Oluşturma: ${created.toLocal().day.toString().padLeft(2, '0')}.'
-              '${created.toLocal().month.toString().padLeft(2, '0')}.'
-              '${created.toLocal().year}';
+        : 'Oluşturma: ${trDayInTurkey(created.toIso8601String())}';
     final identity = [
       if (site.city.isNotEmpty) site.city,
       if (site.adminName.isNotEmpty) 'Yönetici: ${site.adminName}',

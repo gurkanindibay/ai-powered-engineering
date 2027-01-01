@@ -249,7 +249,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Toplam borç: ${formatTry(totalDebt)} · Avans: ${formatTry(totalAdvance)}',
+                'Dairenin toplam borcu: ${formatTry(totalDebt)} · Avans: ${formatTry(totalAdvance)}',
                 style: TextStyle(
                   color: AppColors.textPrimary(context),
                   fontSize: SpFontSize.body,
