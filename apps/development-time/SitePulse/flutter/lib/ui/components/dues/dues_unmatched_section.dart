@@ -298,7 +298,7 @@ class _DuesUnmatchedSectionState extends State<DuesUnmatchedSection> {
                   children: [
                     for (final flat in flats)
                       testId(
-                        'unmatched_flat_${item.matchId}_${flat.id}',
+                        'assign_flat_${flat.id}',
                         ListTile(
                           key: Key(
                             'unmatched_flat_${item.matchId}_${flat.id}',
