@@ -737,8 +737,12 @@ mod grouping_tests {
 
     #[test]
     fn audit_report_title_has_no_internal_state_code() {
-        assert_eq!(audit_report_title(2026), "2026 DENETİM RAPORU");
-        assert!(!audit_report_title(2026).contains("(Y"));
+        let title = audit_report_title(2026);
+        assert_eq!(title, "2026 DENETİM RAPORU");
+        assert!(!title
+            .as_bytes()
+            .windows(2)
+            .any(|w| w[0] == b'Y' && w[1].is_ascii_digit()));
     }
 
     #[test]

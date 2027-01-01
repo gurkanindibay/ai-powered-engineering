@@ -578,6 +578,12 @@ async fn signed_audit_report_and_pdf_keep_close_warnings_and_accepted_reasons() 
 
     let pdf_doc = audit_report_pdf(&state, SITE, 2026).await.unwrap();
     assert!(!pdf_doc.document.title.contains("(Y3)"));
+    assert!(!pdf_doc
+        .document
+        .title
+        .as_bytes()
+        .windows(2)
+        .any(|w| w[0] == b'Y' && w[1].is_ascii_digit()));
     let findings_section = pdf_doc
         .document
         .sections
