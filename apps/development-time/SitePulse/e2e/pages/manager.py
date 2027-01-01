@@ -36,10 +36,13 @@ class ManagerCockpit:
         by_id(self.page, f"btn_approve_{request_id}").click()
         password = by_id(self.page, "approval_credentials_password")
         confirm = by_id(self.page, "btn_confirm_tenant_approval")
-        # A tenant application asks for confirmation before it is approved.
-        confirm.or_(password).wait_for(timeout=15_000)
+        owner_confirm = by_id(self.page, "btn_confirm_owner_approval")
+        # Both applicant types ask for confirmation before approval.
+        confirm.or_(owner_confirm).or_(password).wait_for(timeout=15_000)
         if confirm.count():
             confirm.click()
+        elif owner_confirm.count():
+            owner_confirm.click()
         password.wait_for(timeout=15_000)
         value = text_of(password)
         by_id(self.page, "btn_close_approval_dialog").click()

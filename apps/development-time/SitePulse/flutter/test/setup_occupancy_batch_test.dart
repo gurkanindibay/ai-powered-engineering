@@ -8,6 +8,7 @@ import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/dues/correction_guidance_sheet.dart';
 import 'package:sitepulse/ui/payments/advance_exit_settlement_queue.dart';
 import 'package:sitepulse/ui/residents/land_share.dart';
+import 'package:sitepulse/ui/residents/approve_registration_button.dart';
 import 'package:sitepulse/ui/residents/tenant_approval_page.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
@@ -344,6 +345,36 @@ void main() {
     expect(find.text(AppStrings.correctionGuidanceReadOnly), findsOneWidget);
     expect(find.text('Dört göz onayı'), findsWidgets);
     expect(find.byType(Chip), findsNothing);
+  });
+
+  // covers: SC-04-05-08
+  testWidgets('owner approval previews the flat and can be cancelled', (tester) async {
+    var approvals = 0;
+    final request = RegistrationRequestItem(
+      id: 'owner1', block: 'A Blok', unitNo: 3, floor: 1,
+      fullName: 'Deniz Ak', email: 'deniz@example.com', phone: '05320000001',
+      isResident: false, duesAmount: Decimal.fromInt(1000), timeAgoStr: '',
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ApproveRegistrationButton(
+      request: request,
+      homeOwners: () => [_flat(3, '1/1')],
+      loadHomeOwners: () async {},
+      occupancyState: (_) async => null,
+      approve: (_) async => approvals++,
+    ))));
+    final approve = find.text('Onayla & Şifre Üret');
+    await tester.tap(approve);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Kat maliki: Burak Şahin'), findsOneWidget);
+    expect(find.textContaining('Deniz Ak kat maliki ve oturan'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_cancel_owner_approval')));
+    await tester.pumpAndSettle();
+    expect(approvals, 0);
+    await tester.tap(approve);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('btn_confirm_owner_approval')));
+    await tester.pumpAndSettle();
+    expect(approvals, 1);
   });
 
   // covers: SC-04-05-06
