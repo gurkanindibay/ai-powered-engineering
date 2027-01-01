@@ -92,18 +92,7 @@ impl PaymentTrackingService {
         let holder_name = match held_by {
             Some(person) => {
                 let inner = self.state.inner.read().await;
-                inner
-                    .users
-                    .iter()
-                    .find(|u| u.person_id == Some(person))
-                    .map(|u| u.full_name.clone())
-                    .or_else(|| {
-                        inner
-                            .unit_occupancies
-                            .get(&unit.id)
-                            .and_then(|history| history.iter().find(|h| h.person_id == person))
-                            .map(|h| h.person_name.clone())
-                    })
+                crate::services::party_names::person_or_occupant_name(&inner, person)
             }
             None => None,
         };

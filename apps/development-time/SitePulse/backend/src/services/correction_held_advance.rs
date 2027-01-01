@@ -47,6 +47,15 @@ pub(crate) async fn offset_held_advance(
         .transfer_from_hold(request, held.person_id)
         .await
     {
-        tracing::warn!(site_id, unit_id, %error, "held advance offset after a correction failed");
+        // Nothing retries this: the departed payer's statement keeps showing both the
+        // held advance and the open share until someone settles it.
+        tracing::error!(
+            site_id,
+            unit_id,
+            person_id = held.person_id,
+            amount = %held.amount,
+            %error,
+            "held advance offset after a correction failed; the payer's share stays open"
+        );
     }
 }

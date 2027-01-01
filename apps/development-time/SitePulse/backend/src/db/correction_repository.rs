@@ -27,8 +27,9 @@ pub struct CorrectionWrite<'a> {
     pub paid_principal: Decimal,
     pub paid_penalty: Decimal,
     pub advance_credit: Decimal,
-    /// The person who owed (and paid) the corrected liability. Once they have left
-    /// the role, `advance_credit` is held in their name.
+    /// The liable person of the corrected liability, taken to be the one who paid it:
+    /// when someone else paid on their behalf, the credit is still theirs. Once they
+    /// have left the role, `advance_credit` is held in their name.
     pub payer_person_id: Option<i64>,
     /// Reference stored on the advance ledger entry (`KOR-<id>`).
     pub reference: &'a str,

@@ -406,21 +406,8 @@ fn debtor_sections(
             .and_then(|id| inner.users.iter().find(|u| &u.id == id))
             .map(|u| u.full_name.clone())
     };
-    let name_of_person = |pid: i64| -> Option<String> {
-        inner
-            .users
-            .iter()
-            .find(|u| u.person_id == Some(pid) || u.id == format!("person-{pid}"))
-            .map(|u| u.full_name.clone())
-            .or_else(|| {
-                inner
-                    .unit_occupancies
-                    .values()
-                    .flat_map(|items| items.iter())
-                    .find(|occ| occ.person_id == pid)
-                    .map(|occ| occ.person_name.clone())
-            })
-    };
+    let name_of_person =
+        |pid: i64| crate::services::party_names::person_or_occupant_name(inner, pid);
 
     // Roles the viewer may read. A signed-in resident reads their own role, and a
     // former owner or tenant whose only remaining tie to the unit is a charge
