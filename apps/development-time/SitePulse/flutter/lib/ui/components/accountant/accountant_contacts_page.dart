@@ -121,7 +121,7 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
                     },
                     child: Text(
                       _onlyOpenDebt
-                          ? 'Tümünü göster'
+                          ? AppStrings.showAll
                           : AppStrings.accountantContactsSearchClear,
                     ),
                   ),

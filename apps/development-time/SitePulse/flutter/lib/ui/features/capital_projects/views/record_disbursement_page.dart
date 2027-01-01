@@ -17,6 +17,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 
 import '../../../../l10n/app_strings.dart';
+import '../../../../l10n/capital_project_strings.dart';
 import '../../../../l10n/presubmit_strings.dart';
 import '../../../components/site_today.dart';
 import '../../../components/sp_effective_date_field.dart';
@@ -263,7 +264,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                     if (project == null) return null;
                     final available = _availableBalance(project);
                     return amount > available
-                        ? 'Tutar kullanılabilir proje bakiyesini (${formatTry(available)}) aşamaz.'
+                        ? CapitalProjectStrings.balanceExceeded(formatTry(available))
                         : null;
                   },
                   decoration: InputDecoration(

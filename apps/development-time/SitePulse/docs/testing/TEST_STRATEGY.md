@@ -1,6 +1,7 @@
 # SitePulse Test Strategy and Report (single source)
 
 Title transfer widget coverage checks inline buyer and seller-pays reason errors, their clearing after correction, and preservation of the confirmation and password check.
+The reusable person picker test covers its error slot in both themes at twice the text scale.
 
 Accountant board and contact widget tests cover disabled empty filters and clearing filters that return no results. Shared filter-chip tests cover disabled interaction, themes and text scaling. Capital project widget tests require an explicit category and show over-balance payment errors inline.
 

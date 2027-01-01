@@ -390,12 +390,10 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                     value: newOwner,
                     onChanged: (value) => setDlgState(() => newOwner = value),
                     id: 'module_transfer_new_owner_name_input',
+                    errorText: attemptedValidation && newOwner == null
+                        ? 'Yeni kat malikini seçin veya oluşturun.'
+                        : null,
                   ),
-                  if (attemptedValidation && newOwner == null)
-                    Text(
-                      'Yeni kat malikini seçin veya oluşturun.',
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
                   const SizedBox(height: 12),
                   AdvanceExitSettlementFields(
                     advanceBalance: ho.advanceBalance,
