@@ -70,7 +70,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
       return 'Lütfen tüm alanları eksiksiz doldurunuz.';
     }
     if (next != _confirm.text.trim()) return 'Yeni şifreler birbiriyle uyuşmuyor.';
-    if (next.length < kMinPasswordLength) return 'Yeni şifre en az $kMinPasswordLength karakter olmalıdır.';
+    if (next.runes.length < kMinPasswordLength) return 'Yeni şifre en az $kMinPasswordLength karakter olmalıdır.';
     if (next == current) return 'Yeni şifre mevcut şifreden farklı olmalıdır.';
     return null;
   }
@@ -90,6 +90,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
 
     // Give immediate guidance using the identity already available in the session.
     // The server still checks the account and its complete password policy.
+    // The backend's fold_turkish also removes these decomposed combining marks.
     String fold(String text) => foldTurkish(text.trim())
         .replaceAll(RegExp('[\u0306\u0308\u0327]'), '');
     final folded = fold(next);
@@ -157,7 +158,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
         // Mirrors the server's WRONG_CURRENT_PASSWORD message.
         if (_error!.contains('Mevcut şifre yanlış')) {
           _refusedCurrent = _current.text.trim();
-        } else if (_error!.startsWith('Şifre ')) {
+        } else if (_passwordPolicyErrors.contains(_error)) {
           _refusedNew = _new.text.trim();
           _newError = _error;
           _error = null;
@@ -165,6 +166,14 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
       });
     }
   }
+
+  static const _passwordPolicyErrors = {
+    'Şifre çok uzun.',
+    'Şifre en az 10 karakter olmalı.',
+    'Şifre e-posta adresiniz veya adınızla aynı olamaz.',
+    'Şifre çok yaygın. Tahmin edilmesi daha zor bir şifre seçin.',
+    'Şifre çok kolay tahmin edilebilir. Tekrar eden veya sıralı karakterler kullanmayın.',
+  };
 
   Widget _field(
     String id,

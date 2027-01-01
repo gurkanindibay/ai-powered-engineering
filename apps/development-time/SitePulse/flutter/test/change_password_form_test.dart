@@ -103,6 +103,7 @@ void main() {
       'ece yildiz',
       'ECE YILDIZ',
       'ECE YİLDİZ',
+      'Ece Yı\u0308ldız',
       'ece.yildiz',
     ]) {
       await tester.enterText(next, value);
@@ -164,4 +165,33 @@ void main() {
       );
     },
   );
+
+  testWidgets('server failure stays in the banner and can be retried', (tester) async {
+    ApiClient.transport = MockClient((request) async {
+      changes.add(request.url.path);
+      return http.Response('', 500);
+    });
+    await pumpForm(tester);
+    await tester.enterText(find.byKey(const Key('change_password_current')), 'temporary');
+    await tester.enterText(find.byKey(const Key('change_password_new')), 'Better-passphrase-2026!');
+    await tester.enterText(find.byKey(const Key('change_password_confirm')), 'Better-passphrase-2026!');
+    await tester.tap(find.byKey(const Key('btn_submit_change_password')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('change_password_error')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_submit_change_password')));
+    await tester.pumpAndSettle();
+    expect(changes, hasLength(2));
+  });
+
+  testWidgets('password length counts Unicode characters in both messages', (tester) async {
+    await pumpForm(tester);
+    await tester.enterText(find.byKey(const Key('change_password_current')), 'temporary');
+    await tester.enterText(find.byKey(const Key('change_password_new')), '😀😀😀😀😀');
+    await tester.enterText(find.byKey(const Key('change_password_confirm')), '😀😀😀😀😀');
+    await tester.tap(find.byKey(const Key('btn_submit_change_password')));
+    await tester.pumpAndSettle();
+    expect(find.text('Yeni şifre en az 10 karakter olmalıdır.'), findsOneWidget);
+    expect(find.text('En az 10 karakter girin.'), findsOneWidget);
+    expect(changes, isEmpty);
+  });
 }
