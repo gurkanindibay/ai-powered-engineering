@@ -89,6 +89,8 @@ declined (PR #2209).
 - Some testers set up state through the API or directly in their own test databases; each journey report says where.
 - Tester 5's browser helper was briefly overwritten by tester 6, causing a few stray sign-in attempts against
   tester 6's stack. No result depends on them.
+- Ledger points: tester 2 (J-MGR-07..12) did not run the ledger invariant script; those points rest on on-screen and
+  database reconciliation. Read execution scores with that in mind when comparing testers.
 - Ambiguities are in [AMBIGUITIES.md](AMBIGUITIES.md).
 
 ## Not tested

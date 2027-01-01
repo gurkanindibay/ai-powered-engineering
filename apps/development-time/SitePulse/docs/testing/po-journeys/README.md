@@ -47,6 +47,17 @@ runs/2026-12-24-5010196d/
   gaps/, verify/    optional extra coverage and fix checks; not part of the grade
 ```
 
+Every journey report starts with the same two parts, so runs can be parsed and compared:
+
+```text
+# J-MGR-01: <journey title>
+
+**Execution N/100 · Experience N/100 · Quadrant: <quadrant>**
+```
+
+The report also says how its ledger points were earned: by the ledger invariant script, or by
+reconciling on-screen and database figures without it.
+
 A run's `kind` is `full` (every active journey) or `targeted`. A closed run is history: do not
 rewrite its scores or reports. Fixes are confirmed by a new run.
 
