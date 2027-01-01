@@ -49,7 +49,8 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
   late bool _includeLaterMonths = widget.impact?.hasLaterClosedPeriods ?? false;
 
   // Match the server's trimmed Unicode character count.
-  int get _reasonLength => _reasonController.text.trim().runes.length;
+  static int _trimmedLength(String value) => value.trim().runes.length;
+  int get _reasonLength => _trimmedLength(_reasonController.text);
 
   @override
   void dispose() {
@@ -165,7 +166,8 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
                   ),
                 ),
                 validator: (value) =>
-                    value == null || value.trim().runes.length < _minimumReasonLength
+                    value == null ||
+                        _trimmedLength(value) < _minimumReasonLength
                     ? 'Lütfen en az $_minimumReasonLength karakterlik bir neden yazın.'
                     : null,
               ),
