@@ -176,3 +176,9 @@ Feature: Accountant board across sites
     When the accountant opens the home screen
     Then the waiting list counts them per site
     And the waiting list is hidden when no site has a pending request
+
+  @SC-07-18-29 @layer:flutter @linked @role_accountant
+  Scenario: Empty board filters are unavailable
+    Given the accountant board has no sites matching a filter
+    When the accountant views the board filters
+    Then that filter is disabled while the current filter remains selectable

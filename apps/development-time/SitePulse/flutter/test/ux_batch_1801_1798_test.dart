@@ -392,6 +392,15 @@ void main() {
       expect(find.textContaining('₺12.000,00 toplam'), findsOneWidget);
       expect(find.textContaining('₺3.000,00 / taksit'), findsOneWidget);
 
+      final category = find.byKey(
+        const Key('dropdown_capital_project_category'),
+      );
+      await tester.ensureVisible(category);
+      await tester.tap(category);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Çatı & Dış Cephe Yalıtımı').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('btn_submit_capital_project')));
       await tester.tap(find.byKey(const Key('btn_submit_capital_project')));
       await tester.pumpAndSettle();
       expect(submittedInstallments?.length, 4);

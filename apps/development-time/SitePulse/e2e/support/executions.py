@@ -67,11 +67,6 @@ def overall_status(phases: dict) -> str:
 # ---------------------------------------------------------------- collection
 
 def pytest_bdd_apply_tag(tag, function):
-    if tag == "allow_capital_disbursement_conflict":
-        pytest.mark.allow_client_errors(
-            r"^409 POST \S+/api/v1/capital-projects/\d+/disbursements$"
-        )(function)
-        return True
     if TRACE_TAG.match(tag) or ":" in tag:
         return True  # identifiers and key:value tags are read from the scenario, not turned into markers
     if GUI_TAG.match(tag):

@@ -13,7 +13,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 class SpFilterChip extends StatelessWidget {
   final String label;
   final bool selected;
-  final VoidCallback onSelected;
+  final VoidCallback? onSelected;
   final SpTone tone;
 
   /// Optional automation id (also used as the widget key).
@@ -40,7 +40,7 @@ class SpFilterChip extends StatelessWidget {
       key: id == null ? null : Key(id!),
       label: Text(label),
       selected: selected,
-      onSelected: (_) => onSelected(),
+      onSelected: onSelected == null ? null : (_) => onSelected!(),
       selectedColor: accent.withValues(alpha: 0.2),
       checkmarkColor: accent,
       labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -56,6 +56,7 @@ class SpFilterChip extends StatelessWidget {
         identifier: kE2E ? chipId : null,
         label: label,
         selected: selected,
+        enabled: onSelected != null,
         onTap: onSelected,
         excludeSemantics: true,
         child: chip,

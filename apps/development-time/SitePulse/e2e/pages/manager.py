@@ -348,6 +348,8 @@ class CapitalProjects:
         by_id(self.page, "input_capital_project_title").wait_for(timeout=10_000)
         fill(self.page, "input_capital_project_title", title)
         fill(self.page, "input_capital_project_budget", budget)
+        by_id(self.page, "dropdown_capital_project_category").click()
+        self.page.get_by_label("Asansör & Revizyon", exact=True).last.click()
         by_id(self.page, "radio_allocation_by_land_share" if by_land_share else "radio_allocation_equal").click()
         by_id(self.page, f"chip_installments_{installments}").click()
         by_id(self.page, "btn_submit_capital_project").click()

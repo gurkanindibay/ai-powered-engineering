@@ -166,12 +166,27 @@ def record_disbursement(page, milestone: str, amount: Decimal, recipient: str) -
 
 @when(_parse('the manager attempts disbursement "{milestone}" of {amount:Money} to "{recipient}"'))
 def attempt_disbursement(page, milestone: str, amount: Decimal, recipient: str) -> None:
-    with page.expect_response(
-        lambda response: response.request.method == "POST"
-        and re.search(r"/api/v1/capital-projects/\d+/disbursements$", response.url)
-    ) as response:
+    requests = []
+
+    def capture(request):
+        if request.method == "POST" and re.search(
+            r"/api/v1/capital-projects/\d+/disbursements$", request.url
+        ):
+            requests.append(request.url)
+
+    page.on("request", capture)
+    try:
         record_disbursement(page, milestone, amount, recipient)
-    assert response.value.status == 409
+        page.wait_for_function(
+            """() => [...document.querySelectorAll('flt-semantics, [aria-label]')]
+                .some(e => (e.getAttribute('aria-label') || e.textContent || '')
+                    .includes('Tutar kullanılabilir proje bakiyesini'))""",
+            timeout=10_000,
+        )
+        assert not requests, f"Unexpected disbursement requests: {requests}"
+        assert by_id(page, "btn_submit_disbursement").count() == 1
+    finally:
+        page.remove_listener("request", capture)
 
 
 @then("the disbursement dialog closes")

@@ -76,7 +76,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   final _contractorTaxController = TextEditingController();
   final _contractorIbanController = TextEditingController();
 
-  String _selectedCategory = 'ELEVATOR';
+  String? _selectedCategory;
   String _allocationBasis = 'BY_LAND_SHARE';
   int _installmentsCount = 4;
   late DateTime _firstDueDate;
@@ -302,7 +302,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
       CapitalProjectDraft(
         siteId: project.siteId,
         title: _titleController.text.trim(),
-        category: _selectedCategory,
+        category: _selectedCategory!,
         description: _descController.text.trim(),
         totalBudget: budget,
         allocationBasis: _allocationBasis,
@@ -456,6 +456,9 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
               DropdownButtonFormField<String>(
                 key: const Key('dropdown_capital_project_category'),
                 value: _selectedCategory,
+                hint: const Text('Kategori seçiniz'),
+                validator: (value) =>
+                    value == null ? 'Kategori seçimi zorunludur' : null,
                 decoration: InputDecoration(
                   filled: true,
                   fillColor: AppColors.isDark(context)

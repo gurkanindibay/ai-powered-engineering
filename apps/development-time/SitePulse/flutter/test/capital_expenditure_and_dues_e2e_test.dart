@@ -125,6 +125,15 @@ void main() {
         await tester.tap(installment3Option);
         await tester.pumpAndSettle();
 
+        final category = find.byKey(
+          const Key('dropdown_capital_project_category'),
+        );
+        await tester.ensureVisible(category);
+        await tester.tap(category);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Çatı & Dış Cephe Yalıtımı').last);
+        await tester.pumpAndSettle();
+
         // Submit form
         final submitProjectBtn = find.byKey(
           const Key('btn_submit_capital_project'),
@@ -190,6 +199,15 @@ void main() {
         );
         expect(find.text('Tahakkuk Etti'), findsWidgets);
 
+        // Contractor payments require collected funds. Select the funded fixture.
+        final fundedProject = controller.capitalProjects.firstWhere(
+          (project) => project.title == 'Asansör Revizyonu ve Yeşil Etiket',
+        );
+        final fundedProjectTab = find.byKey(Key('project_tab_${fundedProject.id}'));
+        await tester.ensureVisible(fundedProjectTab);
+        await tester.tap(fundedProjectTab);
+        await tester.pumpAndSettle();
+
         // 9. Switch to Subtab 2: Müteahhit Hakedişleri and record disbursement (STORY-10-05)
         final hakedisSubtab = find.byKey(const Key('subtab_button_2'));
         expect(hakedisSubtab, findsOneWidget);
@@ -220,7 +238,7 @@ void main() {
         );
         await tester.enterText(
           find.byKey(const Key('input_disbursement_amount')),
-          '50000.00',
+          '15000.00',
         );
         await tester.enterText(
           find.byKey(const Key('input_disbursement_recipient')),
@@ -340,6 +358,15 @@ void main() {
         await tester.ensureVisible(installment3Option);
         await tester.pumpAndSettle();
         await tester.tap(installment3Option);
+        await tester.pumpAndSettle();
+
+        final category = find.byKey(
+          const Key('dropdown_capital_project_category'),
+        );
+        await tester.ensureVisible(category);
+        await tester.tap(category);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Çatı & Dış Cephe Yalıtımı').last);
         await tester.pumpAndSettle();
 
         await tester.ensureVisible(submitProjectBtn);

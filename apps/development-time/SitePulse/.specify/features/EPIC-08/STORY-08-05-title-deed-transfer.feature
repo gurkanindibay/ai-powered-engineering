@@ -118,3 +118,10 @@ Feature: Title deed transfer and ownership sale handover
     When the manager presses Devri Onayla
     Then a confirmation summarises the flat, seller, buyer and date
     And the transfer is sent only after the manager confirms
+
+  @SC-08-05-18 @layer:flutter @linked @edge @role_manager
+  Scenario: Invalid transfer details are explained beside the fields
+    Given the manager opens a title transfer
+    When the buyer is missing or the seller-pays reason is shorter than five characters
+    Then the form shows the relevant error beside each invalid field
+    And correcting a field clears its error before the transfer is confirmed

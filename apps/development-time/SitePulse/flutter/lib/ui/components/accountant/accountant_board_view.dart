@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
@@ -360,13 +362,30 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
                   '${filter.label} (${_rows.where(filter.matches).length})',
                 ),
                 selected: _filter == filter,
-                onSelected: (_) => setState(() => _filter = filter),
+                onSelected: _filter == filter || _rows.any(filter.matches)
+                    ? (_) => setState(() => _filter = filter)
+                    : null,
               ),
             ),
         ],
       ),
       const SizedBox(height: AppSpacing.md),
-      if (visible.isEmpty) const Text('Bu filtrede site yok.'),
+      if (visible.isEmpty)
+        SpGuidanceCard(
+          icon: Icons.filter_alt_off_outlined,
+          title: 'Bu filtrede site yok.',
+          message: _filter == AccountantBoardFilter.all
+              ? 'Henüz atanmış site bulunmuyor.'
+              : 'Diğer siteleri görmek için filtreyi temizleyin.',
+          tone: SpTone.neutral,
+          action: _filter == AccountantBoardFilter.all
+              ? null
+              : TextButton(
+                  onPressed: () =>
+                      setState(() => _filter = AccountantBoardFilter.all),
+                  child: const Text('Tümünü göster'),
+                ),
+        ),
       if (visible.isNotEmpty)
         AccountantBoardSites(
           rows: visible,

@@ -132,6 +132,36 @@ void main() {
     );
   });
 
+  testWidgets('disables empty debt filters and resets an empty search', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_buildPage());
+    await tester.pumpAndSettle();
+    final search = find.byKey(const Key('accountant_contacts_search'));
+    final debt = find.byKey(const Key('accountant_contacts_open_debt_filter'));
+    await tester.enterText(search, 'Çağrı');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(debt).onSelected, isNull);
+
+    await tester.enterText(search, 'unknown');
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.accountantContactsNoMatches), findsOneWidget);
+    await tester.tap(find.text(AppStrings.accountantContactsSearchClear).last);
+    await tester.pumpAndSettle();
+    expect(find.text('A Blok D:5 · Deniz Yılmaz'), findsOneWidget);
+    expect(tester.widget<FilterChip>(debt).onSelected, isNotNull);
+
+    await tester.tap(debt);
+    await tester.pumpAndSettle();
+    await tester.enterText(search, 'unknown');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(debt).onSelected, isNotNull);
+    await tester.tap(find.text('Tümünü göster'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(debt).selected, isFalse);
+    expect(find.text('B Blok D:12 · Çağrı Öztürk'), findsOneWidget);
+  });
+
   testWidgets('marks flats with open debt and filters by open debt', (
     tester,
   ) async {

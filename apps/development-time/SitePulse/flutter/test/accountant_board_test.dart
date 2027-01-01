@@ -10,7 +10,6 @@ import 'package:sitepulse/ui/components/dues/month_check_labels.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
 import 'package:sitepulse/ui/navigation/app_routes.dart';
-import 'package:sitepulse/ui/navigation/sub_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
 import 'package:sitepulse/ui/components/saas_admin_view.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
@@ -490,6 +489,33 @@ void main() {
       find.byKey(const Key('accountant_pending_corrections_3')),
       findsNothing,
     );
+  });
+
+  // covers: SC-07-18-29
+  testWidgets('disables board filters without matching sites', (tester) async {
+    final repository = _FakeAccountantRepository();
+    repository.rows = [(await repository.board()).first];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AccountantBoardView(repository: repository),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final ready = find.byKey(const Key('accountant_filter_ready'));
+    final blocked = find.byKey(const Key('accountant_filter_blocked'));
+    expect(tester.widget<ChoiceChip>(ready).onSelected, isNull);
+    expect(tester.widget<ChoiceChip>(blocked).onSelected, isNotNull);
+    await tester.tap(ready, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Akasya'), findsOneWidget);
+    await tester.tap(blocked);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(blocked).selected, isTrue);
   });
 
   testWidgets('filters the board and opens a site', (tester) async {

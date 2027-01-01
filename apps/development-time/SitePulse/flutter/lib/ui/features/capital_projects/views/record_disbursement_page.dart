@@ -101,9 +101,13 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
     super.dispose();
   }
 
-  Widget _buildProjectBalanceCard(CapitalProjectItem project) {
+  Decimal _availableBalance(CapitalProjectItem project) {
     final rawAvailable = project.collectedAmount - project.disbursedAmount;
-    final available = rawAvailable > Decimal.zero ? rawAvailable : Decimal.zero;
+    return rawAvailable > Decimal.zero ? rawAvailable : Decimal.zero;
+  }
+
+  Widget _buildProjectBalanceCard(CapitalProjectItem project) {
+    final available = _availableBalance(project);
     final entered = MoneyInput.parse(_amountController.text).amount;
     final excess = entered != null && entered > available
         ? entered - available
@@ -255,6 +259,13 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                   controller: _amountController,
                   requiredMessage: 'Geçerli tutar girin',
                   invalidMessage: 'Geçerli tutar girin',
+                  extraValidator: (amount) {
+                    if (project == null) return null;
+                    final available = _availableBalance(project);
+                    return amount > available
+                        ? 'Tutar kullanılabilir proje bakiyesini (${formatTry(available)}) aşamaz.'
+                        : null;
+                  },
                   decoration: InputDecoration(
                     labelText: 'Ödeme Tutarı (₺) *',
                     filled: true,
