@@ -56,3 +56,10 @@ Feature: Resident view separates operational and capital dues
     Then neither the tax number nor the IBAN is in the response
     And the site's collected total is still shown
     And the site manager still receives both fields
+
+  @SC-10-06-09 @layer:flutter @linked @core @role_homeowner
+  Scenario: The resident capital view names the unpaid installment debt and its basis
+    Given a resident views a capital project with an accrued installment
+    When the breakdown figures render
+    Then the remaining share is labelled as unpaid installment debt
+    And the total share explains which accrued installment it was calculated from

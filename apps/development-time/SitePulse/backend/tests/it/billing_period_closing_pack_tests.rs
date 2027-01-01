@@ -112,6 +112,27 @@ async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
         .starts_with(b"%PDF"));
 }
 
+// covers: SC-07-14-93
+#[tokio::test]
+async fn closing_pack_breaks_down_the_reconciliation_difference() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "25.00").await;
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-breakdown")
+        .await
+        .unwrap();
+    let pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
+    let mizan = section(&pack.document, "Mizan");
+    let labels: Vec<&str> = mizan.rows.iter().map(|(label, _)| label.as_str()).collect();
+    assert!(labels.contains(&"120 hesabı bakiyesi"), "{labels:?}");
+    assert!(
+        labels.contains(&"120 açılış (önceki dönemler)"),
+        "{labels:?}"
+    );
+    assert!(labels.contains(&"Bu ay 120 tahakkuku"), "{labels:?}");
+    assert!(labels.contains(&"Mutabakat farkı"), "{labels:?}");
+}
+
 // covers: SC-07-14-03
 #[tokio::test]
 async fn re_closing_yields_a_revised_pack_with_the_difference_from_the_previous_version() {

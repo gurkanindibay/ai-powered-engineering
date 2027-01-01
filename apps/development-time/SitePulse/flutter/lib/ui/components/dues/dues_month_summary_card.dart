@@ -143,7 +143,9 @@ class DuesMonthSummaryCard extends StatelessWidget {
                 tone: SpTone.danger,
               ),
               SpMetricValue(
-                label: AppStrings.remainingDebt,
+                label: selectedMonth.isEmpty
+                    ? '${AppStrings.remainingDebt} (eski borçlar dahil)'
+                    : '${AppStrings.remainingDebt} (${trMonthLabel(selectedMonth)})',
                 value: formatTry(summary.totalOverdueAmount),
                 tone: SpTone.warning,
               ),

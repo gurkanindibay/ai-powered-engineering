@@ -22,3 +22,12 @@ Feature: Deletion of inactive or action-free sites
     When SaaS Admin asks to delete the site without typing its exact name
     Then the site is kept and an inline error is shown
     And the confirmation lists the site, its blocks and the manager account
+
+  @SC-03-06-04 @layer:flutter @linked @core @role_saas
+  Scenario: Platform admin opens overdue money per site and sees site totals
+    Given sites with and without an accrual exist
+    When the platform admin opens the overdue KPI, a site edit form and the delete screen
+    Then the overdue sites are listed with their open receivable
+    And a card without accrual says there is no accrual yet
+    And the edit header repeats the site totals
+    And the delete screen says the site has no financial records

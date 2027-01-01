@@ -147,7 +147,9 @@ class _PaymentReassignmentRequestPageState
       try {
         preview = await request();
       } on ApiException catch (error) {
-        if (error.code != 'STEP_UP_REQUIRED' || !mounted || version != _previewVersion) {
+        if (error.code != 'STEP_UP_REQUIRED' ||
+            !mounted ||
+            version != _previewVersion) {
           rethrow;
         }
         final verified = widget.verifyStepUp != null
@@ -504,6 +506,22 @@ class _ReassignmentPreviewView extends StatelessWidget {
   }
 }
 
+/// Per-period distribution lines of a reassignment preview; shared by the
+/// approval card and its confirmation dialog.
+List<String> reassignmentPreviewLines(PaymentReassignmentPreview preview) {
+  final applied = preview.items.where((item) => item.applied > Decimal.zero);
+  return [
+    for (final item in applied)
+      '${trMonthLabel(item.period)} (${expenseTypeLabel(item.expenseType)}): '
+          '${formatTry(item.applied)} '
+          '(anapara ${formatTry(item.appliedPrincipal)}, gecikme ${formatTry(item.appliedPenalty)})'
+          ' · kalan ${formatTry(item.remaining)}',
+    if (preview.advance > Decimal.zero) 'Avans: ${formatTry(preview.advance)}',
+    if (preview.excess > Decimal.zero)
+      'Fazla tutar: ${formatTry(preview.excess)}',
+  ];
+}
+
 /// Site managers review pending reassignment requests here.
 class PaymentReassignmentQueuePage extends StatefulWidget {
   final PaymentsPhase3Repository? repository;
@@ -537,6 +555,9 @@ class _PaymentReassignmentQueuePageState
   /// `siteId/unitId` to the flat label the approver recognises.
   final _unitLabels = <String, String>{};
 
+  /// Indicative per-period distribution by request id; absent when unavailable.
+  final _previews = <String, PaymentReassignmentPreview>{};
+
   @override
   void initState() {
     super.initState();
@@ -565,6 +586,27 @@ class _PaymentReassignmentQueuePageState
         );
       }
     }
+    _previews.clear();
+    if (_repo case final PaymentReassignmentPreviewRepository previews) {
+      for (final item in items.where((item) => item.status == 'PENDING')) {
+        try {
+          _previews[item.id] = await previews.previewPaymentReassignment(
+            siteId: item.siteId,
+            receipt: item.originalReceiptNumber,
+            targetUnitId: item.targetUnitId,
+            targetPayerRole: item.targetPayerRole,
+            targetPayerName: item.targetPayerName ?? '',
+            reason: item.reason,
+          );
+        } catch (error) {
+          // The distribution is informative; approval still works without it.
+          AppLogger.warn(
+            'Reassignment preview unavailable for ${item.id}',
+            error: error,
+          );
+        }
+      }
+    }
     return items;
   }
 
@@ -572,11 +614,18 @@ class _PaymentReassignmentQueuePageState
       _unitLabels['$siteId/$unitId'] ?? 'Daire $unitId';
 
   Future<void> _decide(PaymentReassignment item, bool approve) async {
+    final preview = _previews[item.id];
+    final lines = preview == null
+        ? const <String>[]
+        : reassignmentPreviewLines(preview);
+    final distribution = lines.isEmpty
+        ? ''
+        : '\n\nDağılım:\n${lines.join('\n')}';
     final confirmed = await AppFullscreenPage.pushConfirmation(
       context: context,
       title: approve ? 'Ödeme aktarımını onayla' : 'Ödeme aktarımını reddet',
       message: approve
-          ? '${item.originalReceiptNumber} ters kaydedilecek ve ${formatTry(item.amount)} hedef daireye (${_unitLabel(item.siteId, item.targetUnitId)}) işlenecek.'
+          ? '${item.originalReceiptNumber} ters kaydedilecek ve ${formatTry(item.amount)} hedef daireye (${_unitLabel(item.siteId, item.targetUnitId)}) işlenecek.$distribution'
           : '${item.originalReceiptNumber} için aktarım talebi reddedilecek.',
       confirmLabel: approve ? 'Onayla' : 'Reddet',
     );
@@ -673,6 +722,17 @@ class _PaymentReassignmentQueuePageState
                         '${item.targetPayerRole == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} · ${item.targetPayerName ?? ''}',
                       ),
                       Text('Gerekçe: ${item.reason}'),
+                      if (_previews[item.id] case final preview?) ...[
+                        const SizedBox(height: 8),
+                        testId(
+                          'reassignment_preview_${item.id}',
+                          Text(
+                            key: Key('reassignment_preview_${item.id}'),
+                            'Dağılım:\n${reassignmentPreviewLines(preview).join('\n')}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
                       Text('Talep eden: ${accessActorLabel(item.requestedBy)}'),
                       if (!item.callerCanApprove)
                         const Text(

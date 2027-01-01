@@ -171,13 +171,15 @@ class PeriodUnitCollection {
   final Decimal accrued;
   final Decimal collected;
   final Decimal outstanding;
+  final Decimal lateFees;
 
-  const PeriodUnitCollection({
+  PeriodUnitCollection({
     required this.unitLabel,
     required this.accrued,
     required this.collected,
     required this.outstanding,
-  });
+    Decimal? lateFees,
+  }) : lateFees = lateFees ?? Decimal.zero;
 
   factory PeriodUnitCollection.fromJson(Map<String, dynamic> json) =>
       PeriodUnitCollection(
@@ -185,6 +187,7 @@ class PeriodUnitCollection {
         accrued: readDecimal(json, 'accrued'),
         collected: readDecimal(json, 'collected'),
         outstanding: readDecimal(json, 'outstanding'),
+        lateFees: readDecimal(json, 'late_fees'),
       );
 }
 

@@ -210,9 +210,10 @@ class _FinanceRepository implements FinanceOperationsRepository {
         'site_id': '9',
         'site_name': 'Kardelen',
         'units': 4,
-        'overdue_items': 0,
+        'overdue_items': 5,
+        'overdue_units': 2,
         'open_cases': 0,
-        'open_receivables': '0',
+        'open_receivables': '4500.00',
         'monthly_fee': '100.00',
         'vat_rate': '20',
       },
@@ -750,6 +751,17 @@ void main() {
     await _tap(tester, 'btn_confirm_ok');
     expect(repo.saved, {'id': 44, 'period': month});
     expect(find.text('1 fatura kesildi.'), findsOneWidget);
+  });
+
+  // covers: SC-11-13-99
+  testWidgets('portfolio site row labels open receivables and flats owing', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_company_44');
+    expect(find.text('Açık alacak: ₺4.500,00'), findsOneWidget);
+    expect(find.textContaining('2 gecikmiş daire'), findsOneWidget);
   });
 
   // covers: SC-11-13-90

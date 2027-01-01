@@ -11,6 +11,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../components/audit_labels.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 
 /// Opens a full-screen guidance page explaining why a collection case lacks
@@ -19,12 +20,15 @@ Future<void> showEvidenceGuidancePage(
   BuildContext context,
   CaseItem collectionCase,
 ) {
-  final debtorLabel = collectionCase.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki';
+  final debtorLabel = collectionCase.debtorType == 'TENANT'
+      ? 'Kiracı'
+      : 'Kat maliki';
   return AppFullscreenPage.push<void>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: 'Hukuki Dayanak Rehberi',
-      subtitle: '${collectionCase.unitLabel} · $debtorLabel'
+      subtitle:
+          '${collectionCase.unitLabel} · $debtorLabel'
           '${collectionCase.debtorName.isEmpty ? '' : ': ${collectionCase.debtorName}'}',
       icon: Icon(Icons.gavel_outlined, color: SpTone.warning.accent(ctx)),
       actions: [
@@ -43,8 +47,7 @@ Future<void> showEvidenceGuidancePage(
           SpGuidanceCard(
             icon: Icons.info_outline,
             title: 'İcra ve delil dosyası için hukuki dayanak gerekli',
-            message:
-                'İcra takibi başlatılabilmesi ve delil dosyasının (PDF) oluşturulabilmesi için bu takip dosyasındaki tüm borç kalemlerinin yasal dayanağı tanımlı olmalıdır.',
+            message: 'İcra takibi başlatılabilmesi ve delil dosyasının (PDF) oluşturulabilmesi için bu takip dosyasındaki tüm borç kalemlerinin yasal dayanağı tanımlı olmalıdır.',
             tone: SpTone.warning,
             prominent: true,
           ),
@@ -52,20 +55,17 @@ Future<void> showEvidenceGuidancePage(
           _GuidanceItem(
             id: 'evidence_step_budget',
             title: '1. Aidat ve işletme giderleri',
-            body:
-                'Yönetim Kokpiti → İşletme Projesi üzerinden yıllık işletme projesini onaylayın ve varsa genel kurul karar numarasını bağlayın.',
+            body: 'Yönetim Kokpiti → İşletme Projesi üzerinden yıllık işletme projesini onaylayın ve varsa genel kurul karar numarasını bağlayın.',
           ),
           _GuidanceItem(
             id: 'evidence_step_capital',
             title: '2. Demirbaş ve yatırım giderleri',
-            body:
-                'Aidat Yönetimi → Demirbaş & Yatırım üzerinden ilgili yatırım veya demirbaş projesini tanımlayıp yayınlayın.',
+            body: 'Aidat Yönetimi → Demirbaş & Yatırım üzerinden ilgili yatırım veya demirbaş projesini tanımlayıp yayınlayın.',
           ),
           _GuidanceItem(
             id: 'evidence_step_heat',
             title: '3. Isınma gideri paylaşımları',
-            body:
-                'İlgili döneme ait ısınma gideri paylaşım hesaplamasının borç kalemine bağlı olduğundan emin olun.',
+            body: 'İlgili döneme ait ısınma gideri paylaşım hesaplamasının borç kalemine bağlı olduğundan emin olun.',
           ),
         ],
       ),
@@ -152,15 +152,14 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
     final debtorLabel = p.debtorType.isEmpty
         ? null
         : (p.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki');
-    final party = [
-      p.unitLabel,
-      ?debtorLabel,
-    ].join(' · ');
+    final party = [p.unitLabel, ?debtorLabel].join(' · ');
     final title = p.debtorName.isEmpty ? party : '$party: ${p.debtorName}';
-    final hasFourEyes = p.status != 'REJECTED' &&
+    final hasFourEyes =
+        p.status != 'REJECTED' &&
         (p.createdBy?.isNotEmpty ?? false) &&
         (p.approvedBy?.isNotEmpty ?? false);
-    final hasCreatorOnly = (p.createdBy?.isNotEmpty ?? false) &&
+    final hasCreatorOnly =
+        (p.createdBy?.isNotEmpty ?? false) &&
         !(p.approvedBy?.isNotEmpty ?? false);
 
     return testId(
@@ -182,28 +181,50 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(children: [
-                    Expanded(
-                      child: Text(
-                        title,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            color: AppColors.textPrimary(context),
+                            fontSize: SpFontSize.body,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        formatTry(p.total),
                         style: TextStyle(
                           color: AppColors.textPrimary(context),
                           fontSize: SpFontSize.body,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      SpStatusBadge(
+                        label: p.statusLabel,
+                        tone: widget.statusTone,
+                      ),
+                    ],
+                  ),
+                  if (p.status == 'PENDING' &&
+                      p.currentDebt != null &&
+                      p.currentDebt != p.total) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    testId(
+                      'plan_debt_changed_${p.id}',
+                      Text(
+                        key: Key('plan_debt_changed_${p.id}'),
+                        'Plan ${formatTry(p.total)} · güncel açık borç ${formatTry(p.currentDebt!)} — borç değişti, onaydan önce planı yeniden oluşturun.',
+                        style: TextStyle(
+                          color: SpTone.warning.foreground(context),
+                          fontSize: SpFontSize.caption,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    Text(
-                      formatTry(p.total),
-                      style: TextStyle(
-                        color: AppColors.textPrimary(context),
-                        fontSize: SpFontSize.body,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    SpStatusBadge(label: p.statusLabel, tone: widget.statusTone),
-                  ]),
+                  ],
                   const SizedBox(height: AppSpacing.xs),
                   Row(
                     children: [
@@ -220,9 +241,15 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
                         'plan_toggle_${p.id}',
                         TextButton.icon(
                           key: Key('plan_toggle_${p.id}'),
-                          onPressed: () => setState(() => _expanded = !_expanded),
-                          icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more, size: 18),
-                          label: Text(_expanded ? 'Detayları gizle' : 'Detayları gör'),
+                          onPressed: () =>
+                              setState(() => _expanded = !_expanded),
+                          icon: Icon(
+                            _expanded ? Icons.expand_less : Icons.expand_more,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _expanded ? 'Detayları gizle' : 'Detayları gör',
+                          ),
                         ),
                       ),
                     ],
@@ -353,7 +380,9 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
                     else
                       for (final inst in p.installments)
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.xs,
+                          ),
                           child: Row(
                             children: [
                               Expanded(

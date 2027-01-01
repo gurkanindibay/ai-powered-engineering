@@ -65,3 +65,10 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     Given a flat has an overdue charge and one not yet due
     When the resident reads the account history
     Then only the overdue charge is labelled late
+
+  @SC-09-03-92 @layer:flutter @linked @core @role_homeowner
+  Scenario: The flat statement shows pending changes and the total after approval
+    Given a flat has a pending waiver and a pending correction
+    When the resident or accountant opens the flat statement
+    Then both pending changes are listed with their amounts
+    And the statement shows the total after approval

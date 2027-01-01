@@ -442,13 +442,30 @@ class ManagerCockpitView extends StatelessWidget {
                       tone: SpTone.danger,
                     ),
                   ),
-                  testId(
-                    'cockpit_remaining_debt',
-                    SpMetricValue(
-                      label: AppStrings.remainingDebt,
-                      value: formatTry(summary.totalOverdueAmount),
-                      tone: SpTone.warning,
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      testId(
+                        'cockpit_remaining_debt',
+                        SpMetricValue(
+                          label: AppStrings.remainingDebt,
+                          value: formatTry(summary.totalOverdueAmount),
+                          tone: SpTone.warning,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          controller.selectedDuesMonth.isEmpty
+                              ? 'Tüm dönemler'
+                              : '${controller.selectedDuesMonth} dönemi',
+                          style: TextStyle(
+                            color: AppColors.textSecondary(context),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   if (summary.totalAdvanceBalance > Decimal.zero)
                     SpMetricValue(label: 'Toplam Avans', value: formatTry(summary.totalAdvanceBalance), tone: SpTone.info),

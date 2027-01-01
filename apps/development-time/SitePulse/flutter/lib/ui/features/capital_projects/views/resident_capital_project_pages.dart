@@ -182,7 +182,11 @@ class _ResidentCapitalProjectDetailsPageState
               inst.installmentBudget)
           .toDecimal(scaleOnInfinitePrecision: 12)
           .round(scale: 2);
-      return (share, 'Tahakkuk eden taksitten hesaplandı');
+      return (
+        share,
+        'Dairenizin toplam payı, tahakkuk eden '
+            '${formatTry(due.principalAmount)} taksitten hesaplandı.',
+      );
     }
     if (project.allocationBasis != 'BY_LAND_SHARE' &&
         project.totalUnitsCount > 0 &&
@@ -347,10 +351,23 @@ class _ResidentCapitalProjectDetailsPageState
                     tone: SpTone.accent,
                   ),
                   if (flatShare != null)
-                    SpMetricValue(
-                      label: 'Dairenizin Toplam Payı',
-                      value: formatTry(flatShare.$1),
-                      tone: SpTone.info,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SpMetricValue(
+                          label: 'Dairenizin Toplam Payı',
+                          value: formatTry(flatShare.$1),
+                          tone: SpTone.info,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          flatShare.$2,
+                          style: TextStyle(
+                            color: AppColors.textSecondary(context),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                     ),
                   SpMetricValue(
                     label: 'Tahakkuk Eden Borç',
@@ -359,7 +376,7 @@ class _ResidentCapitalProjectDetailsPageState
                   ),
                   if (flatShare != null)
                     SpMetricValue(
-                      label: 'Kalan Payınız',
+                      label: 'Ödenmemiş taksit borcu',
                       value: formatTry(_remainingShare()),
                       tone: SpTone.warning,
                     ),
@@ -367,16 +384,6 @@ class _ResidentCapitalProjectDetailsPageState
               );
             },
           ),
-          if (_flatTotalShare() case (_, final basisNote)) ...[
-            const SizedBox(height: 4),
-            Text(
-              basisNote,
-              style: TextStyle(
-                color: AppColors.textSecondary(context),
-                fontSize: 12,
-              ),
-            ),
-          ],
           if (project.description?.trim().isNotEmpty == true) ...[
             const SizedBox(height: 16),
             Text(

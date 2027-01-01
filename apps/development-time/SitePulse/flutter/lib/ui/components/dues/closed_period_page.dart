@@ -276,10 +276,21 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
     }
   }
 
+  String? _findingTotals() {
+    final live = controller.collection;
+    if (live == null) return null;
+    return 'Tahakkuk: ${formatTry(live.accrued)} · '
+        'Tahsil: ${formatTry(live.collectedByClose + live.collectedAfterClose)} · '
+        'Açık: ${formatTry(live.currentOutstanding)}';
+  }
+
   Future<void> _finding() async {
     final comment = await AppFullscreenPage.push<String>(
       context: context,
-      builder: (_) => AuditorFindingPage(periodName: widget.period.periodName),
+      builder: (_) => AuditorFindingPage(
+        periodName: widget.period.periodName,
+        totals: _findingTotals(),
+      ),
     );
     if (!mounted || comment == null) return;
     await _review(PeriodReviewStatus.findingRaised, comment: comment);
@@ -488,6 +499,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
                 highlight: unit.outstanding > Decimal.zero,
                 values: [
                   ('Tahakkuk', formatTry(unit.accrued)),
+                  ('Gecikme bedeli', formatTry(unit.lateFees)),
                   ('Ödenen', formatTry(unit.collected)),
                 ],
                 onTap: () => _openUnitHistory(unit),

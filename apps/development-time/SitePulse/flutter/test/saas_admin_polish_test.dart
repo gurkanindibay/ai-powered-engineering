@@ -345,6 +345,8 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Yönetici hesabı devre dışı bırakılır: Deniz Arslan'), findsOneWidget);
+    expect(find.textContaining('Bu sitede tahakkuk veya tahsilat kaydı yok.'), findsOneWidget);
+    expect(find.textContaining('İzmir · Yönetici: Deniz Arslan · d@example.com'), findsOneWidget);
 
     final confirm = find.byKey(const Key('btn_confirmation_confirm'));
     await tester.tap(confirm);

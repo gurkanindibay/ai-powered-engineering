@@ -969,9 +969,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('TAH-1'), findsOneWidget);
+    expect(find.byKey(const Key('reassignment_preview_PRG-1')), findsOneWidget);
+    expect(find.textContaining('Eylül 2026'), findsOneWidget);
     await tester.tap(find.byKey(const Key('reassignment_approve_PRG-1')));
     await tester.pumpAndSettle();
     expect(repo.decisionCount, 0);
+    expect(find.textContaining('Dağılım:'), findsOneWidget);
+    expect(find.textContaining('Eylül 2026'), findsWidgets);
+    // covers: SC-09-09-12
     await tester.tap(find.byKey(const Key('btn_confirmation_confirm')));
     await tester.pumpAndSettle();
     expect(repo.approved, true);

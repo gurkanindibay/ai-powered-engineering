@@ -124,6 +124,16 @@ class _StatementDetail extends StatelessWidget {
           _ => SpTone.warning,
         },
       ),
+      if ([statement.ownerName, statement.tenantName].any(
+        (name) => name != null && name.trim().isNotEmpty,
+      ))
+        Text(
+          [
+            if (statement.ownerName case final name?) 'Malik: $name',
+            if (statement.tenantName case final name?) 'Kiracı: $name',
+          ].join(' · '),
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
       if (statement.snapshotStatus == 'DRAFT')
         const Text(
           'Genel kurul kararına kadar taslaktır; karar kaydedilince kesinleşir.',
@@ -150,40 +160,16 @@ class _StatementDetail extends StatelessWidget {
         '${_dueDateLabel(statement.periodStart)} – '
         '${_dueDateLabel(statement.periodEnd)} · v${statement.snapshotVersion}',
       ),
-      ListTile(
-        title: const Text('Açılış bakiyesi'),
-        subtitle: Text(formatTry(statement.openingBalance)),
-      ),
+      _figure(context, 'Açılış bakiyesi', formatTry(statement.openingBalance)),
       if (statement.openingCredit > Decimal.zero)
-        ListTile(
-          title: const Text('Devir alacağı (avans)'),
-          subtitle: Text(formatTry(statement.openingCredit)),
-        ),
-      ListTile(
-        title: const Text('Tahakkuk'),
-        subtitle: Text(formatTry(statement.accrued)),
-      ),
-      ListTile(
-        title: const Text('Gecikme bedeli'),
-        subtitle: Text(formatTry(statement.lateFees)),
-      ),
-      ListTile(
-        title: const Text('Düzeltmeler'),
-        subtitle: Text(formatTry(statement.adjustments)),
-      ),
-      ListTile(
-        title: const Text('Ödenen'),
-        subtitle: Text(formatTry(statement.paid)),
-      ),
-      ListTile(
-        title: const Text('Kapanış bakiyesi'),
-        subtitle: Text(formatTry(statement.closingBalance)),
-      ),
+        _figure(context, 'Devir alacağı (avans)', formatTry(statement.openingCredit)),
+      _figure(context, 'Tahakkuk', formatTry(statement.accrued)),
+      _figure(context, 'Gecikme bedeli', formatTry(statement.lateFees)),
+      _figure(context, 'Düzeltmeler', formatTry(statement.adjustments)),
+      _figure(context, 'Ödenen', formatTry(statement.paid)),
+      _figure(context, 'Kapanış bakiyesi', formatTry(statement.closingBalance)),
       if ((statement.advanceBalance ?? Decimal.zero) > Decimal.zero)
-        ListTile(
-          title: const Text('Avans bakiyesi'),
-          subtitle: Text(formatTry(statement.advanceBalance!)),
-        ),
+        _figure(context, 'Avans bakiyesi', formatTry(statement.advanceBalance!)),
       if (statement.carriedForwardDebts.isNotEmpty)
         Text(
           'Devreden borçlar',
@@ -198,5 +184,22 @@ class _StatementDetail extends StatelessWidget {
         ),
       ?download,
     ],
+  );
+
+  Widget _figure(BuildContext context, String label, String amount) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        Text(
+          amount,
+          textAlign: TextAlign.right,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    ),
   );
 }

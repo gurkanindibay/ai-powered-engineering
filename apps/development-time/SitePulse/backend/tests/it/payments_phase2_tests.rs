@@ -7,6 +7,7 @@
 use axum::extract::{Json, Query, State};
 use chrono::{Datelike, Days, NaiveDate, Utc};
 use rust_decimal::Decimal;
+use sitepulse_backend::authorization::StatementAccess;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::card_payment_service::{self, CardPaymentError};
 use sitepulse_backend::services::finance_common::Caller;
@@ -963,6 +964,220 @@ async fn when_a_statement_is_built_then_items_are_aged_and_each_debtor_sees_only
     let own = resident_statement::build_statement(&inner, unit, Some("OWNER"), today());
     assert_eq!(own.debtors.len(), 1);
     assert_eq!(own.debtors[0].debtor_type, "OWNER");
+}
+
+// covers: SC-09-03-92
+#[tokio::test]
+async fn statement_lists_pending_waivers_and_corrections_with_total_after_approval() {
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.push(DuesLiability {
+            id: "p-1".to_string(),
+            unit_id: "d-14".to_string(),
+            period: "2026-10".to_string(),
+            principal_amount: d("100.00"),
+            delay_penalty: Decimal::ZERO,
+            total_amount: d("100.00"),
+            due_date: today(),
+            status: DebtStatus::Pending,
+            paid_principal: Decimal::ZERO,
+            paid_penalty: Decimal::ZERO,
+            debtor_type: DebtorType::Owner,
+            expense_type: ExpenseType::OperationalDues,
+            penalty_accrued_through: None,
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: None,
+        });
+        inner.finance.adjustments.push(LedgerAdjustment {
+            id: 7,
+            site_id: SITE.to_string(),
+            unit_id: "d-14".to_string(),
+            due_id: "p-1".to_string(),
+            kind: ADJUSTMENT_WRITE_OFF.to_string(),
+            amount: d("40.00"),
+            reason: "Goodwill write-off".to_string(),
+            source: "MANUAL".to_string(),
+            requested_by: "manager-1".to_string(),
+            requested_at: chrono::DateTime::UNIX_EPOCH,
+            status: REQUEST_PENDING.to_string(),
+            decided_by: None,
+            decided_at: None,
+            decision_note: None,
+            principal_before: None,
+            penalty_before: None,
+            booked_on: None,
+            self_approved: false,
+        });
+        inner.finance.corrections.push(AccrualCorrection {
+            id: 3,
+            site_id: SITE.to_string(),
+            unit_id: "d-14".to_string(),
+            due_id: "p-1".to_string(),
+            period: "2026-10".to_string(),
+            debtor_type: "OWNER".to_string(),
+            kind: CORRECTION_CREDIT_NOTE.to_string(),
+            amount: d("20.00"),
+            new_due_date: None,
+            new_debtor_type: None,
+            reason: "Billing error".to_string(),
+            requested_by: "manager-1".to_string(),
+            requested_at: chrono::DateTime::UNIX_EPOCH,
+            status: REQUEST_PENDING.to_string(),
+            decided_by: None,
+            decided_at: None,
+            decision_note: None,
+            principal_before: Some(d("100.00")),
+            penalty_before: Some(Decimal::ZERO),
+            paid_before: Some(Decimal::ZERO),
+            penalty_reversed: None,
+            advance_credited: None,
+            replacement_due_id: None,
+            replacement_shares: Vec::new(),
+            replacement_due_ids: Vec::new(),
+            self_approved: false,
+            occupancy_origin: false,
+        });
+    }
+    let inner = state.inner.read().await;
+    let unit = inner.units.iter().find(|u| u.id == "d-14").unwrap();
+    let staff = resident_statement::build_statement(&inner, unit, None, today());
+
+    assert_eq!(staff.pending_changes.len(), 2);
+    assert_eq!(staff.pending_changes[0].kind, CORRECTION_CREDIT_NOTE);
+    assert_eq!(staff.pending_changes[0].estimated_reduction, d("20.00"));
+    assert_eq!(staff.pending_changes[1].kind, ADJUSTMENT_WRITE_OFF);
+    assert_eq!(staff.pending_changes[1].estimated_reduction, d("40.00"));
+    assert_eq!(staff.pending_total_after, Some(d("40.00")));
+}
+
+#[tokio::test]
+async fn statement_pending_changes_respect_viewer_role_and_access() {
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.push(DuesLiability {
+            id: "p-priv".to_string(),
+            unit_id: "d-14".to_string(),
+            period: "2026-10".to_string(),
+            principal_amount: d("100.00"),
+            delay_penalty: Decimal::ZERO,
+            total_amount: d("100.00"),
+            due_date: today(),
+            status: DebtStatus::Pending,
+            paid_principal: Decimal::ZERO,
+            paid_penalty: Decimal::ZERO,
+            debtor_type: DebtorType::Owner,
+            expense_type: ExpenseType::OperationalDues,
+            penalty_accrued_through: None,
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: None,
+        });
+        inner.finance.adjustments.push(LedgerAdjustment {
+            id: 11,
+            site_id: SITE.to_string(),
+            unit_id: "d-14".to_string(),
+            due_id: "p-priv".to_string(),
+            kind: ADJUSTMENT_WRITE_OFF.to_string(),
+            amount: d("40.00"),
+            reason: "Owner-only request".to_string(),
+            source: "MANUAL".to_string(),
+            requested_by: "manager-1".to_string(),
+            requested_at: chrono::DateTime::UNIX_EPOCH,
+            status: REQUEST_PENDING.to_string(),
+            decided_by: None,
+            decided_at: None,
+            decision_note: None,
+            principal_before: None,
+            penalty_before: None,
+            booked_on: None,
+            self_approved: false,
+        });
+    }
+    let inner = state.inner.read().await;
+    let unit = inner.units.iter().find(|u| u.id == "d-14").unwrap();
+
+    let tenant =
+        resident_statement::build_statement_for_person(&inner, unit, Some("TENANT"), None, today());
+    assert!(tenant.pending_changes.is_empty());
+    assert_eq!(tenant.pending_total_after, None);
+
+    let owner =
+        resident_statement::build_statement_for_person(&inner, unit, Some("OWNER"), None, today());
+    assert_eq!(owner.pending_changes.len(), 1);
+    assert_eq!(owner.pending_changes[0].amount, d("40.00"));
+    assert_eq!(owner.pending_total_after, Some(d("60.00")));
+
+    let former = resident_statement::build_statement_for_access(
+        &inner,
+        unit,
+        Some("OWNER"),
+        Some(987_654),
+        StatementAccess::Historical,
+        today(),
+    );
+    assert!(former.pending_changes.is_empty());
+    assert_eq!(former.pending_total_after, None);
+}
+
+#[tokio::test]
+async fn statement_pending_total_caps_reductions_at_the_due_outstanding() {
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        for (id, period) in [("p-cap-1", "2026-10"), ("p-cap-2", "2026-11")] {
+            inner.dues.push(DuesLiability {
+                id: id.to_string(),
+                unit_id: "d-14".to_string(),
+                period: period.to_string(),
+                principal_amount: d("100.00"),
+                delay_penalty: Decimal::ZERO,
+                total_amount: d("100.00"),
+                due_date: today(),
+                status: DebtStatus::Pending,
+                paid_principal: Decimal::ZERO,
+                paid_penalty: Decimal::ZERO,
+                debtor_type: DebtorType::Owner,
+                expense_type: ExpenseType::OperationalDues,
+                penalty_accrued_through: None,
+                grace_days: 0,
+                effective_due_date: None,
+                liable_person_id: None,
+            });
+        }
+        for id in [21, 22] {
+            inner.finance.adjustments.push(LedgerAdjustment {
+                id,
+                site_id: SITE.to_string(),
+                unit_id: "d-14".to_string(),
+                due_id: "p-cap-1".to_string(),
+                kind: ADJUSTMENT_WRITE_OFF.to_string(),
+                amount: d("70.00"),
+                reason: "Duplicate pending write-off".to_string(),
+                source: "MANUAL".to_string(),
+                requested_by: "manager-1".to_string(),
+                requested_at: chrono::DateTime::UNIX_EPOCH,
+                status: REQUEST_PENDING.to_string(),
+                decided_by: None,
+                decided_at: None,
+                decision_note: None,
+                principal_before: None,
+                penalty_before: None,
+                booked_on: None,
+                self_approved: false,
+            });
+        }
+    }
+    let inner = state.inner.read().await;
+    let unit = inner.units.iter().find(|u| u.id == "d-14").unwrap();
+    let staff = resident_statement::build_statement(&inner, unit, None, today());
+
+    assert_eq!(staff.pending_changes.len(), 2);
+    assert_eq!(staff.pending_changes[0].estimated_reduction, d("70.00"));
+    assert_eq!(staff.pending_changes[1].estimated_reduction, d("30.00"));
+    assert_eq!(staff.pending_total_after, Some(d("100.00")));
 }
 
 #[tokio::test]

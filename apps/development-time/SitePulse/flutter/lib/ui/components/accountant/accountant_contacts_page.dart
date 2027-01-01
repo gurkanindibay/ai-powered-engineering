@@ -128,24 +128,7 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
                 ),
               )
             else
-              for (final unit in filtered) ...[
-                _person(
-                  unit,
-                  unit.ownerFullName,
-                  'Malik',
-                  unit.phone,
-                  unit.email,
-                  openDebt: _openDebt(unit),
-                ),
-                if (unit.tenantFullName case final tenant?)
-                  _person(
-                    unit,
-                    tenant,
-                    'Kiracı',
-                    unit.tenantPhone,
-                    unit.tenantEmail,
-                  ),
-              ],
+              for (final unit in filtered) _flatCard(context, unit),
           ],
         );
       },
@@ -227,56 +210,100 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
     ],
   );
 
-  Widget _person(
-    HomeOwnerItem unit,
-    String name,
-    String role,
-    String? phone,
-    String? email, {
-    Decimal? openDebt,
-  }) {
+  Widget _flatCard(BuildContext context, HomeOwnerItem unit) {
     final label = unitLabel(unit.block, unit.unitNo);
-    final hasOpenDebt = openDebt != null && openDebt > Decimal.zero;
-    final contactLine = name.isEmpty
-        ? null
-        : [
-            role,
-            if (phone != null && phone.isNotEmpty) phone,
-            if (email != null && email.isNotEmpty) email,
-          ].join(' · ');
-    final subtitle = (contactLine == null && !hasOpenDebt)
-        ? null
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (contactLine != null) Text(contactLine),
-              if (hasOpenDebt) ...[
-                if (contactLine != null) const SizedBox(height: AppSpacing.xs),
-                SpStatusBadge(
-                  label:
-                      '${AppStrings.accountantContactsOpenDebtLabel}: ${formatTry(openDebt)}',
-                  tone: SpTone.danger,
-                  icon: Icons.warning_amber_rounded,
-                ),
-              ],
-            ],
-          );
+    final debt = _openDebt(unit);
+    final tenant = unit.tenantFullName?.trim() ?? '';
+    final hasOwner = unit.ownerFullName.trim().isNotEmpty;
+    final hasTenant = tenant.isNotEmpty;
+    Widget personRow(String name, String role, String? phone, String? email) {
+      final contactLine = [
+        role,
+        if (phone != null && phone.isNotEmpty) phone,
+        if (email != null && email.isNotEmpty) email,
+      ].join(' · ');
+      return ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        dense: true,
+        title: Text('$label · $name'),
+        subtitle: Text(contactLine),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _openStatement(context, unit),
+      );
+    }
 
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text('$label · ${name.isEmpty ? 'Kayıtlı kişi yok' : name}'),
-      // An empty flat has nobody to give a role to.
-      subtitle: subtitle,
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => AppFullscreenPage.push<void>(
-        context: context,
-        builder: (_) => ResidentStatementPage(
-          unitId: unit.unitId,
-          subtitle: label,
-          repository: widget.statementRepository,
-          staffView: true,
-          readOnlyRole: true,
+    return testId(
+      'accountant_flat_${unit.unitId}',
+      Container(
+        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: AppColors.card(context),
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border.all(color: AppColors.border(context)),
         ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+                child: Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    if (debt > Decimal.zero)
+                      SpStatusBadge(
+                        label:
+                            '${AppStrings.accountantContactsOpenDebtLabel}: ${formatTry(debt)}',
+                        tone: SpTone.danger,
+                        icon: Icons.warning_amber_rounded,
+                      ),
+                    Text(
+                      debt > Decimal.zero
+                          ? 'Dairenin borcu (malik ve kiracıya aittir)'
+                          : 'Dairenin açık borcu yok',
+                      style: TextStyle(
+                        color: AppColors.textSecondary(context),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!hasOwner && !hasTenant)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  title: Text('$label · Kayıtlı kişi yok'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openStatement(context, unit),
+                ),
+              if (hasOwner)
+                personRow(unit.ownerFullName, 'Malik', unit.phone, unit.email),
+              if (hasTenant)
+                personRow(tenant, 'Kiracı', unit.tenantPhone, unit.tenantEmail),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openStatement(BuildContext context, HomeOwnerItem unit) {
+    final label = unitLabel(unit.block, unit.unitNo);
+    AppFullscreenPage.push<void>(
+      context: context,
+      builder: (_) => ResidentStatementPage(
+        unitId: unit.unitId,
+        subtitle: label,
+        repository: widget.statementRepository,
+        staffView: true,
+        readOnlyRole: true,
       ),
     );
   }

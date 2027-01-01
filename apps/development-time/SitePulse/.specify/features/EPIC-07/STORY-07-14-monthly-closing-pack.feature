@@ -134,3 +134,10 @@ Feature: Monthly closing pack
     When the pack is rendered
     Then a nonzero difference shows its arithmetic and explanation
     And a zero difference is shown without an explanation of discrepancies
+
+  @SC-07-14-93 @layer:backend @linked @core @role_accountant
+  Scenario: The closing pack breaks down the reconciliation difference
+    Given the receivable balance differs from the open amount of the flats
+    When the accountant renders the closing pack
+    Then the reconciliation section splits the 120 balance into opening and monthly movements
+    And the difference stays traceable to its sources

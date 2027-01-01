@@ -1,5 +1,7 @@
 //! Accountant board across assigned sites (UX-7).
 
+use std::collections::BTreeMap;
+
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -67,4 +69,7 @@ pub struct AccountantBoardRow {
     /// Pending payment reassignment requests another person asked to approve.
     #[serde(default)]
     pub pending_payment_reassignments: u32,
+    /// Open debt grouped by billing period name (sums to `outstanding`).
+    #[serde(default)]
+    pub open_by_month: BTreeMap<String, Decimal>,
 }

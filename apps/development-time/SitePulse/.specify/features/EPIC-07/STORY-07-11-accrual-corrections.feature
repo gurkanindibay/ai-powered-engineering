@@ -218,3 +218,9 @@ Feature: Accrual corrections with cancel, re-issue and credit note
   # Managers already have a separate four-eyes bulk tariff workflow for closed
   # periods. Extending that authority to accountant requests needs a dedicated
   # batch request and approval contract, including partial failures and audit.
+
+  @SC-07-11-96 @layer:flutter @linked @core @role_manager
+  Scenario: A split correction states what each owner owes including the late fee
+    Given a pending split correction with two owners
+    When the manager reads the correction card and the approval confirmation
+    Then each owner's share is shown with its late fee and total

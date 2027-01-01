@@ -399,7 +399,7 @@ class _AuditFigures extends StatelessWidget {
     children: [
       if (report.figures case final figures?)
         for (final (label, value) in [
-          ('Toplam gelir', formatTry(figures.totalIncome)),
+          ('Toplam gelir (tahakkuk)', formatTry(figures.totalIncome)),
           ('Toplam gider', formatTry(figures.totalExpense)),
           ('Net fark', formatTry(figures.netResult)),
           ('Yedek akçe bakiyesi', formatTry(figures.reserveBalance)),

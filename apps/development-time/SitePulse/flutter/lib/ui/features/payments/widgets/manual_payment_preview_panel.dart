@@ -152,22 +152,31 @@ class _ManualPaymentPreviewPanelState extends State<ManualPaymentPreviewPanel> {
             for (final item in preview.items)
               ListTile(
                 dense: true,
+                isThreeLine: true,
                 contentPadding: EdgeInsets.zero,
                 title: Text(
                   '${item.period} · ${item.debtorType == 'TENANT' ? 'Kiracı' : 'Kat Maliki'}',
                 ),
-                subtitle: Text('Kalan: ${formatTry(item.remaining)}'),
-                trailing: Text(
-                  item.applied > Decimal.zero
-                      ? 'Ödenecek: ${formatTry(item.applied)}'
-                      : 'Pay yok',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: item.applied > Decimal.zero
-                        ? AppColors.successText(context)
-                        : AppColors.textSecondary(context),
-                  ),
+                subtitle: Text(
+                  'Ödeme öncesi: ${formatTry(item.remaining + item.applied)}'
+                  '${item.applied > Decimal.zero ? ' · Ödenecek: ${formatTry(item.applied)}' : ''}'
+                  ' · Ödeme sonrası kalan: ${formatTry(item.remaining)}'
+                  '${item.applied > Decimal.zero ? '\n${item.appliedPenalty > Decimal.zero ? 'Anapara ${formatTry(item.appliedPrincipal)} + gecikme ${formatTry(item.appliedPenalty)}' : 'Anapara ${formatTry(item.appliedPrincipal)}'}' : ''}',
                 ),
+                trailing: item.applied > Decimal.zero
+                    ? Text(
+                        formatTry(item.applied),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.successText(context),
+                        ),
+                      )
+                    : Text(
+                        'Pay yok',
+                        style: TextStyle(
+                          color: AppColors.textSecondary(context),
+                        ),
+                      ),
               ),
             if ((preview.excess ?? Decimal.zero) > Decimal.zero)
               testId(

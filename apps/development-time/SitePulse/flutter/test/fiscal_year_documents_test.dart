@@ -243,6 +243,9 @@ void main() {
       // SC-07-20-12: dates read as dd.MM.yyyy, not ISO.
       expect(find.textContaining('31.12.2025'), findsOneWidget);
       expect(find.text('Kapanış bakiyesi'), findsOneWidget);
+      // covers: SC-07-25-29
+      expect(find.textContaining('Malik: Zeynep Ak'), findsOneWidget);
+      expect(find.text('Gecikme bedeli'), findsOneWidget);
       // SC-07-20-16: the advance held at year end, as residents see it.
       expect(find.text('Avans bakiyesi'), findsOneWidget);
       expect(find.text('₺1.335,95'), findsOneWidget);
@@ -298,7 +301,7 @@ void main() {
     await tap(tester, 'fiscal_year_audit_report_open');
 
     for (final label in [
-      'Toplam gelir',
+      'Toplam gelir (tahakkuk)',
       'Toplam gider',
       'Net fark',
       'Yedek akçe bakiyesi',

@@ -70,3 +70,9 @@ Feature: Month close wizard
     Given a bank statement line dated today is approved
     When the month is closed the same day
     Then nothing is shown as collected after the close
+
+  @SC-07-15-12 @layer:flutter @linked @core @role_accountant
+  Scenario: Re-closing a month shows the previous version figures before closing
+    Given a reopened month has a previous closing snapshot
+    When the accountant reaches the re-close confirmation
+    Then the card shows the previous version and the new accrued, collected and open amounts

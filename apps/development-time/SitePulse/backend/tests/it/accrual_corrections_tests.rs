@@ -1715,6 +1715,65 @@ async fn an_approved_split_card_names_the_people_and_its_new_debts() {
     assert_eq!(card.new_debts[0].debtor_name, "Eski Malik");
 }
 
+// A split card states what each owner will owe, including the late fee the seller keeps.
+// covers: SC-07-11-96
+#[tokio::test]
+async fn a_split_card_shows_each_owners_debt_including_the_late_fee() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(person(501, "Eski Malik"));
+        inner.users.push(person(502, "Yeni Malik"));
+    }
+    let mut due = liability("card-fee", "1500.00", today());
+    due.delay_penalty = d("22.50");
+    due.total_amount = d("1522.50");
+    due.liable_person_id = Some(501);
+    push_due(&state, due).await;
+    let mut split = request(
+        "card-fee",
+        CORRECTION_SPLIT_REISSUE,
+        None,
+        "Title transfer effective 2026-11-19 splits period 2026-11",
+    );
+    split.replacement_shares = vec![
+        CorrectionReplacementShare {
+            debtor_type: DebtorType::Owner,
+            amount: d("900.00"),
+            liable_person_id: Some(501),
+            due_date: None,
+        },
+        CorrectionReplacementShare {
+            debtor_type: DebtorType::Owner,
+            amount: d("600.00"),
+            liable_person_id: Some(502),
+            due_date: None,
+        },
+    ];
+    let service = CorrectionService::new(&state);
+    let requested = service.request(&first_manager(), split).await.unwrap();
+    assert_eq!(requested.principal_before, Some(d("1500.00")));
+    assert_eq!(requested.penalty_before, Some(d("22.50")));
+    let closed = service
+        .decide(&second_manager(), requested.id, approve())
+        .await
+        .unwrap();
+    let card = sitepulse_backend::services::approval_views::correction_view(
+        &state,
+        &second_manager(),
+        closed,
+    )
+    .await;
+
+    assert_eq!(card.new_debts.len(), 2);
+    assert_eq!(card.new_debts[0].debtor_name, "Eski Malik");
+    assert_eq!(card.new_debts[0].amount, d("900.00"));
+    assert_eq!(card.new_debts[0].late_fee, d("13.50"));
+    assert_eq!(card.new_debts[1].debtor_name, "Yeni Malik");
+    assert_eq!(card.new_debts[1].amount, d("600.00"));
+    assert_eq!(card.new_debts[1].late_fee, Decimal::ZERO);
+}
+
 // covers: SC-07-11-20
 #[tokio::test]
 async fn when_a_credit_noted_liability_is_cancelled_then_the_books_take_the_credit_note_off_once() {

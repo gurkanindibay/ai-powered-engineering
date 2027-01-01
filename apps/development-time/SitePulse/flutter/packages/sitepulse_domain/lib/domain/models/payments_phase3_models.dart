@@ -374,7 +374,10 @@ class PlanItem {
   /// The signed-in person may approve or reject this pending request.
   final bool canDecide;
   final String? decisionNote;
-  const PlanItem({this.canDecide = false, this.decisionNote, required this.id, required this.unitLabel, this.debtorType = '', this.debtorName = '', required this.status, required this.total, required this.paid, this.requiredToDate, this.openedOn, this.closedOn, this.createdBy, this.approvedBy, this.graceDays = 0, this.waivePenaltyOnCompletion = false, this.note, required this.installments});
+
+  /// Open debt of the plan's liabilities today when it differs from [total].
+  final Decimal? currentDebt;
+  const PlanItem({this.canDecide = false, this.decisionNote, this.currentDebt, required this.id, required this.unitLabel, this.debtorType = '', this.debtorName = '', required this.status, required this.total, required this.paid, this.requiredToDate, this.openedOn, this.closedOn, this.createdBy, this.approvedBy, this.graceDays = 0, this.waivePenaltyOnCompletion = false, this.note, required this.installments});
   factory PlanItem.fromJson(Map<String, dynamic> j) => PlanItem(
         id: _i(j, 'id'),
         unitLabel: _s(j, 'unit_label'),
@@ -394,6 +397,7 @@ class PlanItem {
         installments: _list(j['installments']).map(PlanInstallmentItem.fromJson).toList(),
         canDecide: j['can_decide'] == true,
         decisionNote: _so(j, 'decision_note'),
+        currentDebt: readDecimalOrNull(j, 'current_debt'),
       );
 
   String get statusLabel => labelForStatus(status);

@@ -333,6 +333,12 @@ class ResidentStatement {
   final List<StatementAdvancePayout> advancePayouts;
   final List<StatementAdvanceCredit> advanceCredits;
 
+  /// Waivers and corrections still waiting for approval.
+  final List<StatementPendingChange> pendingChanges;
+
+  /// The statement total if every pending change is approved.
+  final Decimal? pendingTotalAfter;
+
   const ResidentStatement({
     required this.unitId,
     required this.unitLabel,
@@ -343,6 +349,8 @@ class ResidentStatement {
     required this.receipts,
     this.advancePayouts = const [],
     this.advanceCredits = const [],
+    this.pendingChanges = const [],
+    this.pendingTotalAfter,
   });
 
   factory ResidentStatement.fromJson(Map<String, dynamic> j) =>
@@ -362,6 +370,44 @@ class ResidentStatement {
         advanceCredits: _list(j['advance_credits'])
             .map(StatementAdvanceCredit.fromJson)
             .toList(),
+        pendingChanges: _list(j['pending_changes'])
+            .map(StatementPendingChange.fromJson)
+            .toList(),
+        pendingTotalAfter: j['pending_total_after'] == null
+            ? null
+            : _dec(j['pending_total_after']),
+      );
+}
+
+/// A waiver or correction still waiting for approval on the statement.
+class StatementPendingChange {
+  final int id;
+  final String kind;
+  final String period;
+  final String debtorType;
+  final Decimal amount;
+  final String reason;
+  final Decimal estimatedReduction;
+
+  StatementPendingChange({
+    required this.id,
+    required this.kind,
+    required this.period,
+    required this.debtorType,
+    required this.amount,
+    required this.reason,
+    Decimal? estimatedReduction,
+  }) : estimatedReduction = estimatedReduction ?? Decimal.zero;
+
+  factory StatementPendingChange.fromJson(Map<String, dynamic> j) =>
+      StatementPendingChange(
+        id: int.tryParse('${j['id']}') ?? 0,
+        kind: j['kind']?.toString() ?? '',
+        period: j['period']?.toString() ?? '',
+        debtorType: j['debtor_type']?.toString() ?? 'OWNER',
+        amount: _dec(j['amount']),
+        reason: j['reason']?.toString() ?? '',
+        estimatedReduction: _dec(j['estimated_reduction']),
       );
 }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
@@ -60,7 +61,10 @@ Future<void> showEditSiteDialog(
       );
       return;
     }
-    final emailError = validatePersonEmail(adminEmailCtrl.text, required: false);
+    final emailError = validatePersonEmail(
+      adminEmailCtrl.text,
+      required: false,
+    );
     if (emailError != null) {
       SpToast.error(context, emailError);
       return;
@@ -176,6 +180,30 @@ Future<void> showEditSiteDialog(
         ),
         child: Column(
           children: [
+            testId(
+              'edit_site_totals',
+              Container(
+                key: const Key('edit_site_totals'),
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.border(context)),
+                ),
+                child: Text(
+                  'Daire: ${site.totalUnits} · '
+                  'Tahakkuk: ${formatTry(site.monthlyCollectionVolume)} · '
+                  'Tahsilat: ${formatTry(site.collectedAmount)} · '
+                  'Gecikmiş: ${formatTry(site.overdueAmount)}',
+                  style: TextStyle(
+                    color: AppColors.textPrimary(context),
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ),
             testId(
               'edit_site_name_field',
               TextFormField(
@@ -566,6 +594,11 @@ class _DeleteSitePageState extends State<_DeleteSitePage> {
     final site = widget.site;
     final manager = site.adminName.isEmpty ? site.adminEmail : site.adminName;
     final blocks = site.blocks.isEmpty ? '' : ' (${site.blocks.join(', ')})';
+    final identity = [
+      if (site.city.isNotEmpty) site.city,
+      if (site.adminName.isNotEmpty) 'Yönetici: ${site.adminName}',
+      if (site.adminEmail.isNotEmpty) site.adminEmail,
+    ].join(' · ');
     final affected = [
       '• Site kaydı: ${site.name}',
       '• Bloklar ve site ayarları$blocks',
@@ -604,6 +637,15 @@ class _DeleteSitePageState extends State<_DeleteSitePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Text(
+            'Bu sitede tahakkuk veya tahsilat kaydı yok.'
+            '${identity.isEmpty ? '' : '\n$identity'}',
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 8),
           Text(
             '${site.name} platformdan silinecek. Bu işlem geri alınamaz.\n\nEtkilenecekler:\n$affected',
             style: TextStyle(

@@ -83,3 +83,9 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     When the manager reads the waiting approval queues
     Then the payment reassignment queue is counted for the manager
     And the manager's own reassignment request is not counted
+
+  @SC-09-09-12 @layer:flutter @linked @core @role_manager
+  Scenario: A reassignment approver sees the per-period distribution
+    Given a pending payment reassignment covers several months
+    When the approver reads the request card and opens the confirmation
+    Then both show the per-period principal, late fee and remaining amount

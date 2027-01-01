@@ -696,10 +696,33 @@ pub fn build_statement_for_access(
             viewer,
             viewer_person_id,
         );
+    let pending_changes = crate::services::resident_statement_credits::pending_changes(
+        inner,
+        unit,
+        viewer,
+        viewer_person_id,
+        access,
+        today,
+    );
+    let pending_total_after = if pending_changes.is_empty() {
+        None
+    } else {
+        let current: Decimal = debtors
+            .iter()
+            .map(|section| section.total_outstanding)
+            .sum();
+        let reduction: Decimal = pending_changes
+            .iter()
+            .map(|change| change.estimated_reduction)
+            .sum();
+        Some((current - reduction).max(Decimal::ZERO))
+    };
 
     ResidentStatement {
         corrections,
         advance_credits,
+        pending_changes,
+        pending_total_after,
         advance_payouts: advance_payouts(inner, unit, viewer, viewer_person_id),
         unit_id: unit.id.clone(),
         unit_label: inner.unit_label(&unit.block_id, unit.unit_number),

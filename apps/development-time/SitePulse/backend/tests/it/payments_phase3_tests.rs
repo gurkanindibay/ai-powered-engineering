@@ -2261,6 +2261,60 @@ async fn when_a_waiver_is_approved_by_a_second_person_then_what_is_owed_drops_an
 }
 
 #[tokio::test]
+// covers: SC-11-10-31
+async fn a_pending_plan_flags_the_debt_when_the_underlying_liability_changes() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability(
+            "pl-chg",
+            "d-14",
+            "Mayıs",
+            "600.00",
+            days_ago(60),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    let plans = PlanService::new(&state);
+    let created = plans
+        .create_plan(
+            &manager(),
+            CreatePaymentPlanRequest {
+                unit_id: "d-14".into(),
+                debtor_type: None,
+                due_ids: vec![],
+                installment_count: 3,
+                first_due_date: today(),
+                grace_days: Some(5),
+                waive_penalty_on_completion: false,
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.current_debt, None);
+
+    {
+        let mut inner = state.inner.write().await;
+        let due = inner
+            .dues
+            .iter_mut()
+            .find(|due| due.id == "pl-chg")
+            .unwrap();
+        due.principal_amount = d("500.00");
+        due.total_amount = d("500.00");
+    }
+    let views = plans.plans_for(&manager(), Some("d-14")).await;
+    let view = views
+        .iter()
+        .find(|view| view.plan.id == created.plan.id)
+        .unwrap();
+    assert_eq!(view.current_debt, Some(d("500.00")));
+}
+
+#[tokio::test]
 // covers: SC-11-10-02
 // covers: SC-11-10-91
 async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_it_breaks() {

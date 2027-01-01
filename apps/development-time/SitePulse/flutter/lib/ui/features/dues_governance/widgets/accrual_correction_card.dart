@@ -10,6 +10,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 
 import '../../../components/audit_labels.dart';
+import '../views/correction_owed_copy.dart';
 
 /// Describes the submitted terms without presenting an uncalculated ledger result.
 String correctionApprovalSummary(AccrualCorrection correction) {
@@ -74,6 +75,8 @@ class AccrualCorrectionCard extends StatelessWidget {
     _debtorLabel(debt.debtorType),
     if (debt.debtorName.isNotEmpty) debt.debtorName,
     formatTry(debt.amount),
+    if (debt.lateFee > Decimal.zero)
+      '(+ ${formatTry(debt.lateFee)} gecikme = ${formatTry(debt.amount + debt.lateFee)})',
   ].join(' ');
 
   @override
@@ -140,6 +143,22 @@ class AccrualCorrectionCard extends StatelessWidget {
                 ].join(' · '),
                 style: textTheme.bodyMedium,
               ),
+              if (correction.principalBefore case final before?) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Anapara: ${formatTry(before)} → ${formatTry(switch (correction.kind) {
+                    'CANCEL' => Decimal.zero,
+                    'CREDIT_NOTE' => before - correction.amount < Decimal.zero ? Decimal.zero : before - correction.amount,
+                    'REISSUE' => correction.amount,
+                    'SPLIT_REISSUE' || 'RESPONSIBILITY_TRANSFER' => correction.replacementShares.fold<Decimal>(Decimal.zero, (sum, share) => sum + share.amount),
+                    _ => before,
+                  })}',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: SpTone.info.foreground(context),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.xs),
               Text(
                 correction.reason,
@@ -179,24 +198,46 @@ class AccrualCorrectionCard extends StatelessWidget {
                           in correction.replacementShares.indexed)
                         Padding(
                           padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  [
-                                    _debtorLabel(share.debtorType),
-                                    if (index < correction.shareNames.length &&
-                                        correction.shareNames[index].isNotEmpty)
-                                      correction.shareNames[index],
-                                    if (share.dueDate != null)
-                                      'vade ${dayFmt.format(share.dueDate!)}',
-                                  ].join(' · '),
-                                  style: textTheme.bodySmall,
-                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      [
+                                        _debtorLabel(share.debtorType),
+                                        if (index <
+                                                correction.shareNames.length &&
+                                            correction
+                                                .shareNames[index]
+                                                .isNotEmpty)
+                                          correction.shareNames[index],
+                                        if (share.dueDate != null)
+                                          'vade ${dayFmt.format(share.dueDate!)}',
+                                      ].join(' · '),
+                                      style: textTheme.bodySmall,
+                                    ),
+                                  ),
+                                  Text(
+                                    formatTry(
+                                      share.amount +
+                                          correctionShareLateFee(
+                                            correction,
+                                            index,
+                                          ),
+                                    ),
+                                    style: textTheme.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                               ),
                               Text(
-                                formatTry(share.amount),
-                                style: textTheme.bodySmall,
+                                correctionShareOwedLine(correction, index),
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: secondary,
+                                ),
                               ),
                             ],
                           ),

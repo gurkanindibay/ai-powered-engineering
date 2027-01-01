@@ -182,3 +182,9 @@ Feature: Accountant board across sites
     Given the accountant board has no sites matching a filter
     When the accountant views the board filters
     Then that filter is disabled while the current filter remains selectable
+
+  @SC-07-18-30 @layer:flutter @linked @core @role_accountant
+  Scenario: The accountant board shows open debt broken down by month
+    Given assigned sites have open debt in several months
+    When the accountant opens the board summary
+    Then the open amount per month is listed under the total

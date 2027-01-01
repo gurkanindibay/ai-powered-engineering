@@ -205,6 +205,7 @@ fn add_figures(
     // stored fee lags until the daily job runs (#2112).
     let calc = DuesCalculationService::new();
     let today = site_today_at(inner, &row.site_id, now);
+    let mut open_by_month = std::collections::BTreeMap::new();
     for due in &inner.dues {
         if !is_open(due) || !units.contains(&id_key(&due.unit_id)) {
             continue;
@@ -213,8 +214,12 @@ fn add_figures(
         if open > Decimal::ZERO {
             row.outstanding += open;
             owing.insert(due.unit_id.as_str());
+            *open_by_month
+                .entry(due.period.clone())
+                .or_insert(Decimal::ZERO) += open;
         }
     }
+    row.open_by_month = open_by_month;
     // The same figure as the manager's home: money held for a former owner or
     // tenant is still advance the site holds (#2082).
     row.advance_balance = inner
@@ -368,6 +373,7 @@ fn site_row(
         pending_exit_settlements: None,
         pending_corrections: 0,
         pending_payment_reassignments: 0,
+        open_by_month: std::collections::BTreeMap::new(),
     };
     (row, open.map(|(month, _)| (month, today)))
 }

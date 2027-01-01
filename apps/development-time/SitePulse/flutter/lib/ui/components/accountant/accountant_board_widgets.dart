@@ -63,6 +63,12 @@ class AccountantBoardSummary extends StatelessWidget {
           (row) => row.checklistStatus == AccountantChecklistStatus.blocked,
         )
         .length;
+    final byMonth = <String, Decimal>{};
+    for (final row in rows) {
+      for (final entry in row.openByMonth.entries) {
+        byMonth[entry.key] = (byMonth[entry.key] ?? Decimal.zero) + entry.value;
+      }
+    }
     Widget figure(String id, String label, String value, SpTone tone) => testId(
       'accountant_total_$id',
       SpMetricValue(label: label, value: value, tone: tone, large: true),
@@ -103,6 +109,17 @@ class AccountantBoardSummary extends StatelessWidget {
                 ),
               ],
             ),
+            if (byMonth.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              testId(
+                'accountant_total_open_by_month',
+                Text(
+                  key: const Key('accountant_total_open_by_month'),
+                  'Aylara göre açık: ${byMonth.entries.map((e) => '${e.key}: ${formatTry(e.value)}').join(' · ')}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
           ],
         ),
       ),

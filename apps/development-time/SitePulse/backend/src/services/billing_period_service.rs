@@ -3,6 +3,7 @@
 #[path = "billing_period_close_evaluation.rs"]
 mod close_evaluation;
 mod closing_pack;
+mod closing_pack_breakdown;
 mod collection;
 use collection::collection_for;
 pub(crate) use collection::{

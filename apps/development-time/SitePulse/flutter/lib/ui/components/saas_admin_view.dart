@@ -227,10 +227,20 @@ class SaasAdminView extends StatelessWidget {
                   SpMetricValue(label: 'Toplam Bağımsız Bölüm', value: '$totalUnits Daire'),
                   SpMetricValue(label: 'Toplam Tahakkuk Hacmi', value: formatTry(monthlyVolume), tone: SpTone.success),
                   SpMetricValue(label: 'Toplam Tahsilat', value: formatTry(collected), tone: SpTone.success),
-                  SpMetricValue(
-                    label: 'Gecikmiş Alacak',
-                    value: formatTry(overdue),
-                    tone: overdue > Decimal.zero ? SpTone.danger : SpTone.neutral,
+                  testId(
+                    'saas_overdue_kpi',
+                    InkWell(
+                      key: const Key('saas_overdue_kpi'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _openOverdueSites(context, sites),
+                      child: SpMetricValue(
+                        label: 'Gecikmiş Alacak',
+                        value: formatTry(overdue),
+                        tone: overdue > Decimal.zero
+                            ? SpTone.danger
+                            : SpTone.neutral,
+                      ),
+                    ),
                   ),
                   SpMetricValue(label: 'Tahsilat Oranı', value: collectionRate),
                   SpMetricValue(label: 'Aktif Site', value: '$activeSites / $siteCount', tone: SpTone.info),
@@ -326,6 +336,52 @@ class SaasAdminView extends StatelessWidget {
         else
           SaasSiteDirectory(sites: sites, itemBuilder: _buildTenantSiteCard),
       ],
+    );
+  }
+
+  Future<void> _openOverdueSites(
+    BuildContext context,
+    List<TenantSiteItem> sites,
+  ) async {
+    final overdue = sites
+        .where((site) => site.overdueAmount > Decimal.zero)
+        .toList()
+      ..sort((a, b) => b.overdueAmount.compareTo(a.overdueAmount));
+    final total = overdue.fold<Decimal>(
+      Decimal.zero,
+      (sum, site) => sum + site.overdueAmount,
+    );
+    await AppFullscreenPage.push<void>(
+      context: context,
+      builder: (_) => AppFullscreenPage(
+        title: 'Gecikmiş Alacak',
+        subtitle: '${overdue.length} site · ${formatTry(total)}',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (overdue.isEmpty)
+              const Text('Gecikmiş alacağı olan site yok.')
+            else
+              for (final site in overdue)
+                testId(
+                  'saas_overdue_site_${site.id}',
+                  ListTile(
+                    key: Key('saas_overdue_site_${site.id}'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(site.name),
+                    subtitle: Text('${site.totalUnits} daire'),
+                    trailing: Text(
+                      'Açık alacak: ${formatTry(site.overdueAmount)}',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    onTap: () => _openDetail(context, site),
+                  ),
+                ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -514,7 +570,11 @@ class SaasAdminView extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 testId('site_card_finance_${site.id}', Text(
-                  'Tahakkuk ${formatTry(site.monthlyCollectionVolume)} • Tahsilat ${formatTry(site.collectedAmount)} • Gecikmiş ${formatTry(site.overdueAmount)}',
+                  site.monthlyCollectionVolume == Decimal.zero &&
+                          site.collectedAmount == Decimal.zero &&
+                          site.overdueAmount == Decimal.zero
+                      ? 'Henüz tahakkuk yok'
+                      : 'Tahakkuk ${formatTry(site.monthlyCollectionVolume)} • Tahsilat ${formatTry(site.collectedAmount)} • Gecikmiş ${formatTry(site.overdueAmount)}',
                   style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
                 )),
                 const SizedBox(height: 10),
