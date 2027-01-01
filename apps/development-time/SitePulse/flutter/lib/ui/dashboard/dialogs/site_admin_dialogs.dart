@@ -122,6 +122,8 @@ Future<void> showEditSiteDialog(
     final lower = reason.toLowerCase();
     if (lower.contains('e-posta') || lower.contains('email')) {
       setDialogState(() => emailRefusal = reason);
+    } else if (reason.isNotEmpty) {
+      SpToast.error(ctx, reason);
     }
   }
 

@@ -101,3 +101,9 @@ Feature: Material 3 resident dashboard screens
     Given the resident has an unread announcement count
     When the home action tiles are shown on a phone
     Then the count badge does not cover the tile icon
+
+@SC-01-04-17 @layer:flutter @linked @core @role_homeowner
+  Scenario: The owner's joint liability uses one Turkish term on the home screen
+    Given an owner's home screen shows a jointly liable tenant amount
+    When the statement entry and its chip are read
+    Then both use müşterek sorumluluk and never müteselsil

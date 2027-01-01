@@ -69,6 +69,7 @@ void main() {
   });
 
   // covers: SC-01-01-92
+  // covers: SC-03-02-11
   testWidgets('a refused manager e-mail keeps the edit form and its input', (
     tester,
   ) async {
@@ -114,6 +115,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('edit_site_admin_email_field')), findsOneWidget);
     expect(find.text('used@ornek.com'), findsOneWidget);
-    expect(find.textContaining(refusal), findsWidgets);
+    expect(find.textContaining(refusal), findsOneWidget);
+    expect(controller.authMessage, isNull);
   });
 }

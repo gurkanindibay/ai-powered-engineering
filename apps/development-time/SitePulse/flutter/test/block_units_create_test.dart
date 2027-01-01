@@ -145,10 +145,16 @@ http.Response _json(Object? data, [int status = 200]) => http.Response(
 );
 
 void main() {
-  test('duplicate flat message accepts the legacy block suffix', () {
+  test('duplicate flat refusal names each flat in the block', () {
     expect(
-      AppStrings.localizeBackendMessage('Units already exist in block A Blok: [1, 2]'),
-      'Blok A içinde şu daireler zaten mevcut: [1, 2]',
+      AppStrings.localizeBackendMessage(
+        'Units already exist in block A Blok: [1, 2]',
+      ),
+      'A Blok D:1, D:2 zaten var',
+    );
+    expect(
+      AppStrings.localizeBackendMessage('Units already exist in block A: [1]'),
+      'A Blok D:1 zaten var',
     );
   });
 
@@ -705,10 +711,7 @@ void main() {
           find.byKey(const Key(BlockUnitsCreatePage.errorId)),
           findsOneWidget,
         );
-        expect(
-          find.text('Blok A içinde şu daireler zaten mevcut: [1, 2]'),
-          findsOneWidget,
-        );
+        expect(find.text('A Blok D:1, D:2 zaten var'), findsOneWidget);
         expect(controller.homeOwners, isEmpty);
       },
     );

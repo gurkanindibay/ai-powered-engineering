@@ -553,13 +553,8 @@ class AppStrings {
     if (ownAdvance != null) {
       return 'Yalnızca size ait avans kaydını (${ownAdvance.group(1)}) taşıyabilirsiniz.';
     }
-    final existingUnits = RegExp(
-      r'^Units already exist in block (.+?)(?: Blok)?: (\[\d+(?:,\s*\d+)*\])$',
-      caseSensitive: false,
-    ).firstMatch(text);
-    if (existingUnits != null) {
-      return 'Blok ${existingUnits.group(1)} içinde şu daireler zaten mevcut: ${existingUnits.group(2)}';
-    }
+    final duplicateUnits = trDuplicateUnitsRefusal(text);
+    if (duplicateUnits != null) return duplicateUnits;
     if (namesTakenEmail(normalized)) {
       return HandoffStrings.emailTaken;
     }

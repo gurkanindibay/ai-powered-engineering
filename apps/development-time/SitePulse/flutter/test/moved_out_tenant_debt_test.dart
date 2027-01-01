@@ -450,6 +450,48 @@ void main() {
     },
   );
 
+  // covers: SC-01-05-06
+  test('a capital installment keeps its project title in the ledger', () {
+    final load = ResidentDashboardLoad();
+    final statement = ResidentStatement.fromJson({
+      'unit_id': '7',
+      'unit_label': 'A Blok D:7',
+      'as_of': '2026-12-29',
+      'debtors': [
+        {
+          'debtor_type': 'OWNER',
+          'name': 'Ayşe Yılmaz',
+          'total_outstanding': '1000.00',
+          'advance_balance': '0.00',
+          'open_items': [
+            {
+              'due_id': 'cap-1',
+              'period': 'Exterior Facade Insulation: Taksit 1/3',
+              'expense_type': 'CAPITAL_DUES',
+              'due_date': '2026-12-01',
+              'days_overdue': 0,
+              'principal_outstanding': '1000.00',
+              'penalty_outstanding': '0.00',
+              'total_outstanding': '1000.00',
+              'operating_budget_id': null,
+              'limitation_warning': false,
+            },
+          ],
+        },
+      ],
+      'receipts': <dynamic>[],
+    });
+    final fallback = load.buildHistoricalFallback(
+      ApartmentUnit.empty,
+      statement,
+    );
+    expect(fallback, isNotNull);
+    expect(
+      fallback!.transactions.single.title,
+      'Exterior Facade Insulation: Taksit 1/3',
+    );
+  });
+
   test(
     'buildHistoricalFallback prefers structured block and unit_number over unit_label',
     () {

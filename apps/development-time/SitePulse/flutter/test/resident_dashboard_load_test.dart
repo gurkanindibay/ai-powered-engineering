@@ -138,6 +138,7 @@ void main() {
   );
 
   // covers: SC-13-10-11
+  // covers: SC-01-04-17
   testWidgets('the statement entry names the jointly liable amount', (
     tester,
   ) async {
@@ -171,6 +172,7 @@ void main() {
       find.textContaining('müşterek sorumluluk (KMK 22): ₺750,00'),
       findsOneWidget,
     );
+    expect(find.textContaining('müteselsil'), findsNothing);
     controller.dispose();
     await tester.pump(const Duration(seconds: 30));
   });

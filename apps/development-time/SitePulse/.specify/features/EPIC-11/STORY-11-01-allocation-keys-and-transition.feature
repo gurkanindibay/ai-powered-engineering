@@ -25,3 +25,9 @@ Feature: Allocation keys and the 90-day transition
     Given a draft budget with a heating line split by m²
     When a unit has no floor area
     Then the split is refused and names the unit
+
+@SC-11-01-05 @layer:flutter @linked @core @role_manager
+  Scenario: A smaller budget draft is shown as a decrease with a positive rate
+    Given a draft budget whose annual amount is smaller than the baseline
+    When the manager views the budget card
+    Then the change reads azalış with a positive percentage

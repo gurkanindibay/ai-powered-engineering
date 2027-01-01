@@ -614,6 +614,25 @@ void main() {
     expect(find.text('2026 · Denetlendi'), findsOneWidget);
   });
 
+
+  // covers: SC-07-26-93
+  testWidgets('assembly decision labels use plain Turkish without state codes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: _FakeYears(),
+          periods: _FakePeriods(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Onayla ve kilitle'), findsOneWidget);
+    expect(find.text('Reddet'), findsOneWidget);
+    expect(find.textContaining('(Y4)'), findsNothing);
+    expect(find.textContaining('(Y6)'), findsNothing);
+  });
 }
 
 class _ForbiddenYears extends _FakeYears {
@@ -627,4 +646,5 @@ class _ForbiddenYears extends _FakeYears {
   @override
   Future<CloseEvaluation> yearCloseChecks(int year) =>
       _inner.yearCloseChecks(year);
+
 }

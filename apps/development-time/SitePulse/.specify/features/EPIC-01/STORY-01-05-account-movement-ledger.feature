@@ -27,3 +27,15 @@ Feature: Account movement ledger and payment receipts
     When a browser opens a receipt verification link
     Then the response includes responsive styling and a policy allowing only that style
     And the receipt values remain escaped and the response is not cached
+
+@SC-01-05-05 @layer:flutter @linked @core @role_homeowner
+  Scenario: A delay penalty row is shown as a debt without a plus sign
+    Given an itemised KMK delay penalty ledger row
+    When the resident reads the account movements
+    Then the amount has no plus sign because it is a debt
+
+  @SC-01-05-06 @layer:flutter @linked @core @role_homeowner
+  Scenario: A capital installment keeps its project title in the ledger
+    Given a capital installment whose period names the project and installment
+    When the resident reads the account movements
+    Then the row title keeps that label without appending Aidatı

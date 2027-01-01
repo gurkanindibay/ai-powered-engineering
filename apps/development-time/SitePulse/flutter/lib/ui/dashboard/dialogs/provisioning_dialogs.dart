@@ -328,26 +328,30 @@ void showHomeOwnerProvisionedDialog(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          testId(
-            'resident_activation_status',
-            SpGuidanceCard(
-              icon: creds.activationStatus == 'SENT'
-                  ? Icons.mark_email_read_outlined
-                  : Icons.report_gmailerrorred_outlined,
-              title: creds.activationStatus == 'SENT'
-                  ? 'Etkinleştirme bağlantısı gönderildi'
-                  : 'Etkinleştirme bekliyor',
-              message: activationStatusMessage(
+          if (creds.activationStatus != null)
+            testId(
+              'resident_activation_status',
+              SpGuidanceCard(
+                icon: creds.activationStatus == 'SENT'
+                    ? Icons.mark_email_read_outlined
+                    : Icons.report_gmailerrorred_outlined,
+                title: creds.activationStatus == 'SENT'
+                    ? 'Etkinleştirme bağlantısı gönderildi'
+                    : 'Etkinleştirme bekliyor',
+                message: activationStatusMessage(
+                  creds.activationStatus,
+                  creds.email,
+                ),
+                tone: creds.activationStatus == 'SENT'
+                    ? SpTone.success
+                    : SpTone.warning,
+                tonedBorder: true,
+              ),
+              label: activationStatusMessage(
                 creds.activationStatus,
                 creds.email,
               ),
-              tone: creds.activationStatus == 'SENT'
-                  ? SpTone.success
-                  : SpTone.warning,
-              tonedBorder: true,
             ),
-            label: activationStatusMessage(creds.activationStatus, creds.email),
-          ),
           for (final warning in creds.warnings) ...[
             const SizedBox(height: AppSpacing.md),
             testId(
