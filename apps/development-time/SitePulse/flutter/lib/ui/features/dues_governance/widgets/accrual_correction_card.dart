@@ -275,8 +275,7 @@ class AccrualCorrectionCard extends StatelessWidget {
                   'Talep: ${accessActorLabel(correction.requestedBy)}',
                   if (correction.requestedAt != null)
                     dateFmt.format(correction.requestedAt!.toLocal()),
-                  if (correction.isPending)
-                    'Onay: site yöneticisi veya bağımsız denetçi',
+                  if (correction.isPending) 'Onay: ${correction.approverLabel}',
                 ].join(' · '),
                 style: textTheme.labelSmall?.copyWith(color: secondary),
               ),

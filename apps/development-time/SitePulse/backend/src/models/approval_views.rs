@@ -26,6 +26,9 @@ pub struct AdjustmentView {
     pub is_own_request: bool,
     /// False on the caller's own request unless the sole-manager exception applies.
     pub caller_can_approve: bool,
+    /// Who may decide a pending request, from the site roster and permissions.
+    #[serde(default)]
+    pub approver_label: String,
 }
 
 /// One debt an approved correction created.
@@ -65,6 +68,9 @@ pub struct AccrualCorrectionView {
     pub is_own_request: bool,
     /// False on the caller's own request unless the sole-manager exception applies.
     pub caller_can_approve: bool,
+    /// Who may decide a pending request, from the site roster and permissions.
+    #[serde(default)]
+    pub approver_label: String,
 }
 
 /// A capital installment an approved seller-pays override would bill to the seller.

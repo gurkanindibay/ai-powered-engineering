@@ -95,6 +95,28 @@ fn may_approve(inner: &AppStateInner, caller: &Caller, requested_by: &str) -> bo
     .is_ok()
 }
 
+/// Who can approve an adjustment or correction on this site. Derived from the
+/// same role permissions and accountant presence the four-eyes rule uses.
+fn approver_label(inner: &AppStateInner, site_id: &str) -> String {
+    let has_permission = |role: Role| {
+        Permission::permissions_for_role(role).contains(&Permission::AdjustmentApprove)
+    };
+    let has_accountant =
+        crate::services::accountant_service::site_has_accountant_in_memory(inner, site_id);
+    let mut labels = Vec::new();
+    if has_permission(Role::SiteManager) {
+        labels.push("site yöneticisi");
+    }
+    if has_accountant && has_permission(Role::Accountant) {
+        labels.push("muhasebeci");
+    }
+    if labels.is_empty() {
+        "yetkili onaylayan yok".to_string()
+    } else {
+        labels.join(" veya ")
+    }
+}
+
 pub async fn adjustment_views(
     state: &AppState,
     caller: &Caller,
@@ -130,6 +152,7 @@ pub async fn adjustment_views(
                 debt_before,
                 is_own_request,
                 caller_can_approve,
+                approver_label: approver_label(&inner, &caller.site_id),
                 adjustment,
             }
         })
@@ -250,6 +273,7 @@ fn card_of(
         penalty_reversed_estimate,
         is_own_request,
         caller_can_approve,
+        approver_label: approver_label(inner, &correction.site_id),
         correction,
     }
 }

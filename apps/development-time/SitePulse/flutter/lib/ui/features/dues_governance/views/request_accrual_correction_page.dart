@@ -417,7 +417,7 @@ class _RequestAccrualCorrectionPageState
     try {
       final created = await widget.viewModel.requestCorrection(input);
       if (!mounted) return;
-      SpToast.success(context, 'Tahakkuk düzeltme talebi gönderildi. Onay: site yöneticisi veya denetçi.');
+      SpToast.success(context, 'Tahakkuk düzeltme talebi gönderildi. Onay: site yöneticisi veya muhasebeci.');
       Navigator.pop(context, created);
     } catch (error) {
       if (mounted) SpToast.error(context, AppStrings.userErrorMessage(error));

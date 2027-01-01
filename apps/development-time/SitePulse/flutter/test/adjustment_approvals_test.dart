@@ -95,7 +95,7 @@ void main() {
     );
     expect(find.text('Geri çek'), findsOneWidget);
     expect(
-      find.textContaining('Onay: site yöneticisi veya bağımsız denetçi'),
+      find.textContaining('Onay: site yöneticisi veya muhasebeci'),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('adjustment_reject_4')));

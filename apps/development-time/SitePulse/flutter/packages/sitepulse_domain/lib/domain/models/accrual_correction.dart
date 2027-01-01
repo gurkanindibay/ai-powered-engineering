@@ -149,6 +149,9 @@ class AccrualCorrection {
   /// False on the caller's own request unless the sole-manager exception applies.
   final bool callerCanApprove;
 
+  /// Who may decide a pending request, from the site roster and permissions.
+  final String approverLabel;
+
   const AccrualCorrection({
     required this.id,
     required this.siteId,
@@ -185,6 +188,7 @@ class AccrualCorrection {
     this.unitLabel = '',
     this.debtorName = '',
     this.callerCanApprove = true,
+    this.approverLabel = 'site yöneticisi veya muhasebeci',
   });
 
   bool get isPending => status == 'PENDING';
@@ -254,6 +258,9 @@ class AccrualCorrection {
       unitLabel: json['unit_label']?.toString() ?? '',
       debtorName: json['debtor_name']?.toString() ?? '',
       callerCanApprove: json['caller_can_approve'] != false,
+      approverLabel: (json['approver_label']?.toString() ?? '').trim().isEmpty
+          ? 'site yöneticisi veya muhasebeci'
+          : json['approver_label'].toString(),
     );
   }
 }

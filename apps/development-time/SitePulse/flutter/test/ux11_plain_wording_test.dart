@@ -34,7 +34,7 @@ void main() {
     expect(find.text('Günlere bölerek yeniden düzenle'), findsOneWidget);
     expect(find.text('Geri çek'), findsOneWidget);
     expect(
-      find.textContaining('Onay: site yöneticisi veya bağımsız denetçi'),
+      find.textContaining('Onay: site yöneticisi veya muhasebeci'),
       findsOneWidget,
     );
     expect(find.text('Reddet'), findsNothing);

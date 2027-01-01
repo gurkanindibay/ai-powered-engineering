@@ -7,8 +7,8 @@ use rust_decimal::Decimal;
 use sitepulse_backend::domain::fiscal_year::FiscalYearState;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::fiscal_year_pack_service::{
-    capture_year_snapshot, finalize_year_snapshot, unit_year_statement, unit_year_statement_pdf,
-    unit_year_statements, year_end_pack, YearEndPack,
+    all_unit_statements_pdf, capture_year_snapshot, finalize_year_snapshot, unit_year_statement,
+    unit_year_statement_pdf, unit_year_statements, year_end_pack, YearEndPack,
 };
 use sitepulse_backend::services::receipt_document::render_text_document;
 use sitepulse_backend::state::AppState;
@@ -284,6 +284,18 @@ async fn y2_draft_year_end_pack_contains_all_eight_parts_and_renders_pdf() {
         .document
         .title
         .contains("Genel kurul kararına kadar taslak"));
+    let draft_unit = unit_year_statement_pdf(&state, SITE, 2026, UNIT)
+        .await
+        .unwrap();
+    assert!(draft_unit
+        .document
+        .title
+        .contains("Genel kurul kararına kadar taslak"));
+    let draft_all = all_unit_statements_pdf(&state, SITE, 2026).await.unwrap();
+    assert!(draft_all
+        .document
+        .title
+        .contains("YILLIK DAİRE EKSTRELERİ – Genel kurul kararına kadar taslak"));
 
     let headings: Vec<&str> = pack
         .document
@@ -438,6 +450,11 @@ async fn y4_final_pack_and_statements_read_only_from_snapshot_ignoring_live_muta
         .await
         .unwrap();
     assert!(before_pdf.document.title.contains("Kesinleşmiş"));
+    let before_all = all_unit_statements_pdf(&state, SITE, 2026).await.unwrap();
+    assert!(before_all
+        .document
+        .title
+        .contains("YILLIK DAİRE EKSTRELERİ – Kesinleşmiş"));
 
     // Mutate live dues & budgets after snapshot finalization.
     {
