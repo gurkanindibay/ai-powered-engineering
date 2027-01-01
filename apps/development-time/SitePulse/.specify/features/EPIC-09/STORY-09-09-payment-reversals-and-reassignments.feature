@@ -76,3 +76,10 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     Given a receipt with a pending reassignment
     When another reassignment is requested
     Then the refusal says one is already pending
+
+  @SC-09-09-11 @layer:backend @linked @role_manager
+  Scenario: A pending payment reassignment waits in the manager's approval list
+    Given another manager requested a payment reassignment
+    When the manager reads the waiting approval queues
+    Then the payment reassignment queue is counted for the manager
+    And the manager's own reassignment request is not counted

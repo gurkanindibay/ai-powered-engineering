@@ -21,7 +21,7 @@ extension _WaitingMonthsClose on _FiscalYearPageState {
           context,
           host: CloseWizardHost(
             loadSummary: listRepository.periodSummary,
-            loadPeriods: () => _load(year.year),
+            loadPeriods: () => _refreshChecks(year.year),
             loadOverview: () => _refreshChecks(year.year),
           ),
           closeController: controller,
