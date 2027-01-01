@@ -58,6 +58,14 @@ String trDay(String day) {
   return m == null ? day : '${m[3]}.${m[2]}.${m[1]}';
 }
 
+/// An ISO instant as the Turkish calendar day (UTC+3), formatted as dd.MM.yyyy.
+String trDayInTurkey(String value) {
+  final parsed = DateTime.tryParse(value);
+  if (parsed == null) return trDay(value);
+  final turkey = parsed.toUtc().add(const Duration(hours: 3));
+  return trDay(turkey.toIso8601String());
+}
+
 /// A stored share percentage with up to two decimals, e.g. `%33,33` or `%25`.
 String trShare(Decimal value) =>
     '%${value.toStringAsFixed(2).replaceAll('.', ',').replaceAll(RegExp(r',?0+$'), '')}';

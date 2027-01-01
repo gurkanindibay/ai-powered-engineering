@@ -98,16 +98,21 @@ pub async fn skipped_units_by_period(
     Ok(latest)
 }
 
+/// What the automatic advance offset did for a manual accrual message.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AccrualOffsetSummary {
+    pub fully_settled_units: usize,
+    pub partially_settled_units: usize,
+    pub partial_offset: Decimal,
+    pub partial_remaining_open: Decimal,
+}
+
 /// Builds the Turkish manager-facing result message for a manual monthly dues accrual.
-#[allow(clippy::too_many_arguments)]
 pub fn format_accrual_result_message(
     period_label: &str,
     already_accrued: bool,
     newly_accrued_units_count: usize,
-    auto_settled_count: usize,
-    partial_units_count: usize,
-    partial_offset: Decimal,
-    partial_remaining: Decimal,
+    offset: AccrualOffsetSummary,
     proration_enabled: bool,
     units_without_owner: &[String],
     skipped: &[String],
@@ -149,16 +154,18 @@ pub fn format_accrual_result_message(
     let mut message = format!(
         "'{period_label}' dönemi için {newly_accrued_units_count} daireye başarıyla aidat tahakkuk ettirildi."
     );
-    if auto_settled_count > 0 {
+    if offset.fully_settled_units > 0 {
         message.push_str(&format!(
-            " {auto_settled_count} daire avanstan otomatik kapatıldı."
+            " {} daire avanstan otomatik kapatıldı.",
+            offset.fully_settled_units
         ));
     }
-    if partial_units_count > 0 {
+    if offset.partially_settled_units > 0 {
         message.push_str(&format!(
-            " {partial_units_count} dairede avans kısmen mahsup edildi (₺{}), ₺{} açık.",
-            crate::services::receipt_document::format_try(partial_offset),
-            crate::services::receipt_document::format_try(partial_remaining),
+            " {} dairede avans kısmen mahsup edildi (₺{}), toplam açık bakiye ₺{}.",
+            offset.partially_settled_units,
+            crate::services::receipt_document::format_try(offset.partial_offset),
+            crate::services::receipt_document::format_try(offset.partial_remaining_open),
         ));
     }
     if !units_without_owner.is_empty() {

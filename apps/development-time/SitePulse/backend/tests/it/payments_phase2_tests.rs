@@ -413,8 +413,9 @@ async fn when_advance_is_below_the_accrual_then_message_names_partial_offset_and
         .unwrap();
     assert_eq!(resp.auto_settled_units_count, 0);
     assert!(
-        resp.message
-            .contains("1 dairede avans kısmen mahsup edildi (₺1.250,00), ₺550,00 açık."),
+        resp.message.contains(
+            "1 dairede avans kısmen mahsup edildi (₺1.250,00), toplam açık bakiye ₺550,00."
+        ),
         "{}",
         resp.message
     );
