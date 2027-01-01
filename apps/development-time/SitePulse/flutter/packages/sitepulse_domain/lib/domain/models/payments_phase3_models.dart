@@ -629,6 +629,15 @@ class WorkspacePeriodAmount {
       WorkspacePeriodAmount(period: _s(j, 'period'), periodStatus: j['period_status']?.toString(), outstanding: readDecimal(j, 'outstanding'));
 }
 
+/// One person's share of a workspace row's open debt (#2255).
+class WorkspacePersonBalance {
+  final int? personId;
+  final Decimal totalOutstanding;
+  const WorkspacePersonBalance({required this.personId, required this.totalOutstanding});
+  factory WorkspacePersonBalance.fromJson(Map<String, dynamic> j) =>
+      WorkspacePersonBalance(personId: (j['person_id'] as num?)?.toInt(), totalOutstanding: readDecimal(j, 'total_outstanding'));
+}
+
 /// One unit that owes money in the collections workspace.
 class CollectionsDebtorRow {
   final String unitId;
@@ -645,6 +654,7 @@ class CollectionsDebtorRow {
   final Decimal principalOutstanding;
   final Decimal accruedPenalty;
   final Decimal totalOutstanding;
+  final List<WorkspacePersonBalance> personBalances;
   final Decimal overdueOutstanding;
   final Decimal planOutstanding;
   final String? lastReminderOn;
@@ -666,6 +676,7 @@ class CollectionsDebtorRow {
     required this.principalOutstanding,
     required this.accruedPenalty,
     required this.totalOutstanding,
+    this.personBalances = const [],
     required this.overdueOutstanding,
     required this.planOutstanding,
     this.lastReminderOn,
@@ -688,6 +699,7 @@ class CollectionsDebtorRow {
         principalOutstanding: readDecimal(j, 'principal_outstanding'),
         accruedPenalty: readDecimal(j, 'accrued_penalty'),
         totalOutstanding: readDecimal(j, 'total_outstanding'),
+        personBalances: _list(j['person_balances']).map(WorkspacePersonBalance.fromJson).toList(),
         overdueOutstanding: readDecimal(j, 'overdue_outstanding'),
         planOutstanding: readDecimal(j, 'plan_outstanding'),
         lastReminderOn: _so(j, 'last_reminder_on'),

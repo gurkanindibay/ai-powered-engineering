@@ -70,6 +70,82 @@ UnitBalances _balances() => UnitBalances(
   ),
 );
 
+const _buyer = PersonSummary(
+  personId: 2,
+  fullName: 'Bora Alıcı',
+  email: 'buyer@example.com',
+  phone: '0532 000 00 02',
+  role: 'HOME_OWNER',
+  ownedUnits: 1,
+  occupiedUnits: 0,
+  login: PersonLogin.active,
+);
+
+const _formerOwner = PersonSummary(
+  personId: 1,
+  fullName: 'Selin Satıcı',
+  email: 'seller@example.com',
+  phone: '0532 000 00 03',
+  role: 'HOME_OWNER',
+  ownedUnits: 0,
+  occupiedUnits: 0,
+  login: PersonLogin.active,
+);
+
+class _SaleApi extends PersonDirectoryApi {
+  @override
+  Future<DirectoryPage> directory({
+    String query = '',
+    String? role,
+    String? login,
+    int page = 1,
+    int pageSize = 25,
+  }) async => DirectoryPage(
+    items: const [_buyer, _formerOwner],
+    total: 2,
+    page: 1,
+    pageSize: pageSize,
+  );
+
+  @override
+  Future<PersonProfile> profile(int personId) async {
+    final buyer = personId == _buyer.personId;
+    return PersonProfile(
+      person: buyer ? _buyer : _formerOwner,
+      units: [
+        PersonUnit(
+          unitId: '4',
+          block: 'A Blok',
+          unitNo: 4,
+          relation: 'OWNER',
+          startDate: DateTime(2025),
+          endDate: buyer ? null : DateTime(2026, 12, 1),
+          active: buyer,
+        ),
+      ],
+    );
+  }
+}
+
+UnitBalances _saleBalances() => UnitBalances(
+  CollectionsWorkspaceData(
+    asOfDate: '2026-12-31',
+    rows: [
+      CollectionsDebtorRow.fromJson({
+        'unit_id': '4',
+        'unit_label': 'A Blok D:4',
+        'debtor_type': 'OWNER',
+        'total_outstanding': '11513.50',
+        'person_balances': [
+          {'person_id': 1, 'total_outstanding': '10913.50'},
+          {'person_id': 2, 'total_outstanding': '600.00'},
+        ],
+      }),
+    ],
+    totalOutstanding: Decimal.parse('11513.50'),
+  ),
+);
+
 void main() {
   test('a role sees only its own debt and today\'s reminder', () {
     final balances = _balances();
@@ -112,5 +188,72 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Bakiye borcu: $owed'), findsOneWidget);
+  });
+
+  test('a sold flat attributes each person\'s debt separately', () {
+    final balances = _saleBalances();
+    expect(balances.forPerson('4', 2, 'OWNER'), Decimal.parse('600'));
+    expect(
+      balances.forPerson('4', 1, 'OWNER', active: false),
+      Decimal.parse('10913.50'),
+    );
+    expect(balances.forPerson('4', 3, 'OWNER', active: false), isNull);
+    expect(balances.forRelation('4', 'OWNER'), Decimal.parse('11513.50'));
+  });
+
+  // covers: SC-12-04-07
+  testWidgets('sale debt stays with the seller in the list and both cards', (
+    tester,
+  ) async {
+    final buyerOwed = formatTry(Decimal.parse('600'));
+    final sellerOwed = formatTry(Decimal.parse('10913.50'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: PeopleDirectoryPage(
+          api: _SaleApi(),
+          flatsOf: (personId) => personId == _buyer.personId
+              ? [(unitId: '4', label: 'A Blok D:4', relation: 'OWNER')]
+              : const [],
+          loadBalances: () async => _saleBalances(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('A Blok D:4 · Borç $buyerOwed'), findsOneWidget);
+    expect(
+      find.textContaining('A Blok D:4 · Borç $sellerOwed'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: PersonProfilePage(
+          key: const ValueKey('seller-profile'),
+          personId: _formerOwner.personId,
+          api: _SaleApi(),
+          loadBalances: () async => _saleBalances(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bakiye borcu: $sellerOwed'), findsOneWidget);
+    expect(find.text('Bakiye borcu: $buyerOwed'), findsNothing);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: PersonProfilePage(
+          key: const ValueKey('buyer-profile'),
+          personId: _buyer.personId,
+          api: _SaleApi(),
+          loadBalances: () async => _saleBalances(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bakiye borcu: $buyerOwed'), findsOneWidget);
+    expect(find.text('Bakiye borcu: $sellerOwed'), findsNothing);
   });
 }

@@ -395,12 +395,12 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
               for (var i = 0; i < profile.units.length; i++)
                 _TimelineEntry(
                   unit: profile.units[i],
-                  balance: profile.units[i].active
-                      ? _balances?.forRelation(
-                          profile.units[i].unitId,
-                          profile.units[i].relation,
-                        )
-                      : null,
+                  balance: _balances?.forPerson(
+                    profile.units[i].unitId,
+                    profile.person.personId,
+                    profile.units[i].relation,
+                    active: profile.units[i].active,
+                  ),
                   last: i == profile.units.length - 1,
                   onTap: widget.onOpenUnit == null ? null : () => widget.onOpenUnit!(profile.units[i].unitId),
                 ),
