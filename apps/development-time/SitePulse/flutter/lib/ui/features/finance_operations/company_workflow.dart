@@ -362,8 +362,7 @@ Future<void> _showCompany(
               ),
           ],
           'Şirkette üye yok',
-          emptyHint:
-              '"Üye ekle" ile portföyü görebilecek bir yönetici ekleyin.',
+          emptyHint: '"Üye ekle" ile portföyü görebilecek bir yönetici ekleyin.',
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
@@ -418,7 +417,8 @@ Future<void> _showCompany(
   },
 );
 
-String _memberName(FinanceRecord member) => member.text('full_name').isEmpty
+String _memberName(FinanceRecord member) =>
+    member.text('full_name').isEmpty
     ? 'Hesap bulunamadı'
     : member.text('full_name');
 
@@ -460,10 +460,9 @@ Future<void> _issueFees(
   final now = DateTime.now();
   final months = <String, String>{
     for (var back = -1; back < 12; back++)
-      DateTime(
-        now.year,
-        now.month - back,
-      ).toIso8601String().substring(0, 7): trMonthLabel(
+      DateTime(now.year, now.month - back)
+          .toIso8601String()
+          .substring(0, 7): trMonthLabel(
         DateTime(now.year, now.month - back).toIso8601String().substring(0, 7),
       ),
   };

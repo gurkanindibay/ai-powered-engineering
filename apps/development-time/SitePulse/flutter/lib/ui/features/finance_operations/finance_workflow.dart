@@ -554,7 +554,7 @@ class _FinanceFormState extends State<_FinanceForm> {
             FilledButton(
               key: const ValueKey('finance_ops_save'),
               onPressed: _busy ? null : _save,
-              child: Text(_busy ? 'Kaydediliyor…' : widget.submitLabel),
+              child: Text(_busy ? 'İşleniyor…' : widget.submitLabel),
             ),
           ),
         ],
