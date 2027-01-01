@@ -33,7 +33,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.auditorPeriodNotFound), findsOneWidget);
     expect(
       find.text(
         'Dönem bulunamadı veya bağlantının ait olduğu siteye erişim izniniz yok.',

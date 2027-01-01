@@ -1,10 +1,13 @@
 @Tags(['finance', 'ui'])
 library;
 
+import 'dart:async';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/features/finance_operations/company_workflow.dart';
+import 'package:sitepulse/ui/features/finance_operations/finance_workflow.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
@@ -47,6 +50,27 @@ Future<void> _tap(WidgetTester tester, String id) async {
 }
 
 void main() {
+  testWidgets('company form uses neutral wording while a request is running', (tester) async {
+    final pending = Completer<void>();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showFinanceForm(
+          context, title: 'Bağla', fields: const [], submitLabel: 'Bağla',
+          save: (_) => pending.future,
+        ),
+        child: const Text('Open'),
+      ),
+    ))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('finance_ops_save')));
+    await tester.pump();
+    expect(find.text('İşleniyor…'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('finance_ops_save'))).onPressed, isNull);
+    pending.complete();
+    await tester.pumpAndSettle();
+  });
+
   // covers: SC-11-13-20
   testWidgets(
     'company forms distinguish saving, linking, adding and previewing',
