@@ -70,7 +70,10 @@ def test_account_movements_itemise_principal_and_penalty(login_as, page, builder
     rows = [text_of(by_id_prefix(page, "ledger_row_").nth(i)) for i in range(by_id_prefix(page, "ledger_row_").count())]
 
     assert any("₺1.400,00" in r for r in rows), rows
-    assert any("Yasal gecikme tazminatı" in r and "+₺" in r for r in rows), rows
+    assert any(
+        "Yasal gecikme tazminatı" in r and "₺" in r and "+₺" not in r
+        for r in rows
+    ), rows
 
 
 @pytest.mark.core

@@ -160,3 +160,9 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     Given a recorded assembly decision
     When the manager opens the fiscal year
     Then the decision line shows the date as dd.MM.yyyy
+
+@SC-07-26-93 @layer:flutter @linked @core @role_manager
+  Scenario: Assembly decision labels use plain Turkish without state codes
+    Given an audited fiscal year with the assembly decision form
+    When the manager reads the decision actions
+    Then the labels are Onayla ve kilitle and Reddet without internal state codes

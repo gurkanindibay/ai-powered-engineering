@@ -475,7 +475,7 @@ pub async fn get_resident_dashboard(
             // Principal dues row
             transactions.push(AccountTransactionDto {
                 id: due.id.clone(),
-                title: format!("{} Aidatı", due.period),
+                title: due_transaction_title(&due.period, due.expense_type),
                 subtitle: due_subtitle(due.fee_due_date(), today),
                 amount: due.principal_amount,
                 date: due.due_date.format("%d.%m.%Y").to_string(),
@@ -497,7 +497,7 @@ pub async fn get_resident_dashboard(
         } else {
             transactions.push(AccountTransactionDto {
                 id: due.id.clone(),
-                title: format!("{} Aidatı", due.period),
+                title: due_transaction_title(&due.period, due.expense_type),
                 subtitle: due_subtitle(due.fee_due_date(), today),
                 amount: due.total_amount,
                 date: due.due_date.format("%d.%m.%Y").to_string(),
@@ -1098,6 +1098,15 @@ fn resolve_overview_block_code(
     }
 }
 
+/// The ledger row title of a charge: capital installments already name their
+/// project and installment, so "Aidatı" is only appended to monthly dues.
+fn due_transaction_title(period: &str, expense_type: crate::models::ExpenseType) -> String {
+    match expense_type {
+        crate::models::ExpenseType::CapitalDues => period.to_string(),
+        _ => format!("{period} Aidatı"),
+    }
+}
+
 /// The history wording of one open charge: only its own due day makes it late,
 /// never another charge of the flat (#2084).
 fn due_subtitle(due_day: chrono::NaiveDate, today: chrono::NaiveDate) -> String {
@@ -1112,11 +1121,27 @@ fn due_subtitle(due_day: chrono::NaiveDate, today: chrono::NaiveDate) -> String 
 #[cfg(test)]
 mod tests {
     use super::{
-        collection_amounts, is_flat_overdue, overdue_days, resolve_overview_block_code,
-        site_ids_match,
+        collection_amounts, due_transaction_title, is_flat_overdue, overdue_days,
+        resolve_overview_block_code, site_ids_match,
     };
+    use crate::models::ExpenseType;
     use chrono::NaiveDate;
     use rust_decimal::Decimal;
+
+    #[test]
+    fn capital_installment_title_keeps_the_project_label_without_aidati() {
+        assert_eq!(
+            due_transaction_title(
+                "Exterior Facade Insulation: Taksit 1/3",
+                ExpenseType::CapitalDues
+            ),
+            "Exterior Facade Insulation: Taksit 1/3"
+        );
+        assert_eq!(
+            due_transaction_title("Eylül 2026", ExpenseType::OperationalDues),
+            "Eylül 2026 Aidatı"
+        );
+    }
 
     #[test]
     fn unpaid_due_calculates_days_from_its_due_date() {

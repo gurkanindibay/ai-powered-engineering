@@ -7,16 +7,21 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.
 
 class _Budgets extends Fake implements PaymentsPhase2Repository {
   List<BudgetLine> saved = const [];
+  List<OperatingBudget> loaded = const [];
 
   @override
   Future<bool> prorationPolicy({String? siteId}) async => false;
 
   @override
   Future<BudgetCompliance> compliance({String? siteId}) async =>
-      throw StateError('not used');
+      const BudgetCompliance(
+        requireOperatingBudget: false,
+        budgetInForce: null,
+        warnings: [],
+      );
 
   @override
-  Future<List<OperatingBudget>> budgets({String? siteId}) async => const [];
+  Future<List<OperatingBudget>> budgets({String? siteId}) async => loaded;
 
   @override
   Future<OperatingBudget> previewBudget(
@@ -96,5 +101,37 @@ void main() {
       {'unit_id': '1', 'weight': 30},
       {'unit_id': '2', 'weight': 70},
     ]);
+  });
+
+  // covers: SC-11-01-05
+  testWidgets('a smaller draft is shown as a decrease with a positive rate', (
+    tester,
+  ) async {
+    final budgets = _Budgets()
+      ..loaded = [
+        OperatingBudget.fromJson({
+          'id': 'b1',
+          'fiscal_year': 2027,
+          'status': 'DRAFT',
+          'baseline_annual_amount': '135000.00',
+          'total_annual_amount': '84000.00',
+          'increase_rate': '-37.7800',
+        }),
+      ];
+    await tester.binding.setSurfaceSize(const Size(1200, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OperatingBudgetPage(
+          siteId: 's1',
+          siteName: 'Site',
+          repository: budgets,
+          units: _Units(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('azalış %37,78'), findsOneWidget);
+    expect(find.textContaining('artış %-'), findsNothing);
   });
 }

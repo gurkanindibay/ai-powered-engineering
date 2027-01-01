@@ -69,3 +69,19 @@ String trDayInTurkey(String value) {
 /// A stored share percentage with up to two decimals, e.g. `%33,33` or `%25`.
 String trShare(Decimal value) =>
     '%${value.toStringAsFixed(2).replaceAll('.', ',').replaceAll(RegExp(r',?0+$'), '')}';
+
+/// The backend duplicate-unit refusal as `A Blok D:1, D:2 zaten var`.
+String? trDuplicateUnitsRefusal(String text) {
+  final match = RegExp(
+    r'^Units already exist in block (.+?)(?: Blok)?: (\[\d+(?:,\s*\d+)*\])$',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (match == null) return null;
+  final block = match.group(1)!.trim();
+  final blockLabel = block.toUpperCase().endsWith(' BLOK') ? block : '$block Blok';
+  final numbers = RegExp(r'\d+')
+      .allMatches(match.group(2)!)
+      .map((m) => 'D:${m.group(0)}')
+      .join(', ');
+  return '$blockLabel $numbers zaten var';
+}

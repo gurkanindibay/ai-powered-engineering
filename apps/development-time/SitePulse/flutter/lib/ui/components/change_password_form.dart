@@ -158,6 +158,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
         // Mirrors the server's WRONG_CURRENT_PASSWORD message.
         if (_error!.contains('Mevcut şifre yanlış')) {
           _refusedCurrent = _current.text.trim();
+          _error = null;
         } else if (_passwordPolicyErrors.contains(_error)) {
           _refusedNew = _new.text.trim();
           _newError = _error;

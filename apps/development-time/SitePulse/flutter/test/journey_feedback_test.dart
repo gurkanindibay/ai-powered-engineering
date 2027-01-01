@@ -50,7 +50,8 @@ void main() {
     ApiClient.transport = previous;
   });
 
-  testWidgets('a refused password change names the reason in the banner', (
+  // covers: SC-06-06-92
+  testWidgets('a refused password change names the reason once on its field', (
     tester,
   ) async {
     ApiClient.transport = MockClient(
@@ -87,13 +88,9 @@ void main() {
     await type('confirm', 'a-new-password');
     await tester.tap(find.byKey(const Key('btn_submit_change_password')));
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('change_password_error')),
-        matching: find.text('Mevcut şifre yanlış.'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('change_password_error')), findsNothing);
+    expect(find.text('Mevcut Şifre yanlış.'), findsOneWidget);
+    expect(controller.authMessage, isNull);
   });
 
   testWidgets('clearing the login form shows no required-field errors', (

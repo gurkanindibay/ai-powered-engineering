@@ -247,7 +247,7 @@ class AccountTransactionItem {
   String get amountStr {
     // Advance spent on a debt is not money paid in (#1751).
     if (isAdvanceOffset) return '-${MoneyFormatter.format(amount.abs())}';
-    if (isCredit || isDelayPenalty) {
+    if (isCredit) {
       return MoneyFormatter.formatCredit(amount);
     }
     return MoneyFormatter.format(amount.abs());

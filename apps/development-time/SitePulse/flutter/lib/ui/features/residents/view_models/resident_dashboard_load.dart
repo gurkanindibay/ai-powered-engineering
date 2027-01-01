@@ -167,7 +167,9 @@ class ResidentDashboardLoad {
         transactions.add(
           AccountTransactionItem(
             id: item.dueId,
-            title: '${item.period} Aidatı',
+            title: item.expenseType == 'CAPITAL_DUES'
+                ? item.period
+                : '${item.period} Aidatı',
             subtitle: item.daysOverdue > 0
                 ? '${item.daysOverdue} gün gecikme'
                 : 'Ödeme bekliyor',

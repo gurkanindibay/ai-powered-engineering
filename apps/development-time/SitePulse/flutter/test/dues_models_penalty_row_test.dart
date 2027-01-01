@@ -20,13 +20,13 @@ void main() {
     );
   });
 
-  test('the itemised delay penalty row is shown with a plus sign', () {
-    expect(
-      row(
-        'due-1-penalty',
-        'Eylül 2026 · Yasal gecikme tazminatı, aylık %5',
-      ).amountStr,
-      startsWith('+'),
-    );
+  // covers: SC-01-05-05
+  test('the itemised delay penalty row is shown as a debt, without a plus', () {
+    final penalty = row(
+      'due-1-penalty',
+      'Eylül 2026 · Yasal gecikme tazminatı, aylık %5',
+    ).amountStr;
+    expect(penalty, isNot(startsWith('+')));
+    expect(penalty, startsWith('₺'));
   });
 }

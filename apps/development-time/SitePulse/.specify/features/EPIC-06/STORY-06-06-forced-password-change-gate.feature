@@ -84,3 +84,10 @@ Feature: Forced password change gate before any operation
     When the new password matches the account identity or is predictable
     Then the form explains the rule beside the new password
     And it does not submit the invalid password
+
+@SC-06-06-92 @layer:flutter @linked @core @role_resident
+  Scenario: A refused password change names the reason once on its field
+    Given the server refuses the current password
+    When the user submits the password change form
+    Then the current password field names the reason once
+    And no error banner or toast repeats it

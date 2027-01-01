@@ -4,12 +4,15 @@ library;
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/dashboard/dialogs/provisioning_dialogs.dart';
 import 'package:sitepulse/ui/residents/activation_status.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 /// Person module U1/S3/S4: against a real server, registration is either confirmed
 /// by the server or reported as failed. Nothing is invented locally and no
@@ -126,5 +129,41 @@ void main() {
     );
     expect(sent!['land_share'], '18');
     expect(sent!.containsKey('monthly_dues'), isFalse);
+  });
+
+  // covers: SC-12-03-07
+  testWidgets('an existing active person shows only the assignment confirmation', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showHomeOwnerProvisionedDialog(
+                context,
+                ProvisionedHomeOwnerCredentials(
+                  block: 'D',
+                  unitNo: 7,
+                  ownerName: 'Can Öztürk',
+                  email: 'can@example.com',
+                  phone: '0532 111 22 33',
+                  activationStatus: null,
+                  isResident: false,
+                  duesAmount: Decimal.zero,
+                ),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sakin Kaydedildi!'), findsOneWidget);
+    expect(find.textContaining('Can Öztürk (D Blok D:7) başarıyla eklendi.'), findsOneWidget);
+    expect(find.textContaining('Etkinleştirme'), findsNothing);
+    expect(find.textContaining('Hesap oluşturuldu'), findsNothing);
   });
 }

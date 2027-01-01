@@ -116,3 +116,10 @@ Feature: SaaS super admin management dashboard
     Given the platform admin opens the audit records at 375 px
     When the screen loads
     Then the filters open from a Filtreler button
+
+@SC-03-02-11 @layer:flutter @linked @core @role_saas
+  Scenario: A refused site edit shows one inline error without duplicate punctuation
+    Given the edit form refuses a manager e-mail already in use
+    When the administrator saves the site
+    Then the e-mail field shows the refusal once
+    And no global error toast or double punctuation is shown

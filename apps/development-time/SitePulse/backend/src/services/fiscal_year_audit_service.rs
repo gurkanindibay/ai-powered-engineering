@@ -22,6 +22,11 @@ use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDo
 use crate::state::{AppState, AppStateInner};
 use rust_decimal::Decimal;
 
+/// The public title of the signed audit report; no internal transition code.
+fn audit_report_title(fiscal_year: i32) -> String {
+    format!("{fiscal_year} DENETİM RAPORU")
+}
+
 /// Rendered Y3 audit report PDF ready to return from HTTP handlers.
 pub struct AuditReportPdf {
     pub filename: String,
@@ -651,7 +656,7 @@ pub async fn audit_report_pdf(
         document: TextDocument {
             issuer: site_name,
             issuer_lines: vec![format!("Mali yıl: {}", fiscal_year)],
-            title: format!("{} DENETİM RAPORU", fiscal_year),
+            title: audit_report_title(fiscal_year),
             sections,
             footer: "634 sayılı KMK m. 41 uyarınca düzenlenmiştir.".to_string(),
         },
@@ -728,6 +733,12 @@ mod grouping_tests {
             message: "Review is missing".to_string(),
             reason: None,
         }
+    }
+
+    #[test]
+    fn audit_report_title_has_no_internal_state_code() {
+        assert_eq!(audit_report_title(2026), "2026 DENETİM RAPORU");
+        assert!(!audit_report_title(2026).contains("(Y"));
     }
 
     #[test]

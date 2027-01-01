@@ -193,7 +193,13 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
   }
 
   Widget _budgetCard(OperatingBudget b) {
-    final pct = b.increaseRate == null ? '-' : '%${b.increaseRate!.toStringAsFixed(2).replaceAll('.', ',')}';
+    final change = switch (b.increaseRate) {
+      null => 'artış -',
+      final rate when rate < Decimal.zero =>
+        'azalış %${(-rate).toStringAsFixed(2).replaceAll('.', ',')}',
+      final rate =>
+        'artış %${rate.toStringAsFixed(2).replaceAll('.', ',')}',
+    };
     final openObjections = b.objections.where((o) => o.status == 'OPEN').toList();
     return testId('budget_card_${b.id}', Container(
       padding: const EdgeInsets.all(14),
@@ -202,7 +208,9 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border(context)),
       ),
-      child: Column(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
@@ -214,7 +222,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
           ]),
           const SizedBox(height: 6),
           Text(
-            'Yıllık ${formatTry(b.totalAnnualAmount)} · önceki ${formatTry(b.baselineAnnualAmount)} · artış $pct'
+            'Yıllık ${formatTry(b.totalAnnualAmount)} · önceki ${formatTry(b.baselineAnnualAmount)} · $change'
             '${b.capRate == null ? '' : ' (sınır %${b.capRate!.toStringAsFixed(2).replaceAll('.', ',')})'}',
             style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption),
           ),
@@ -259,6 +267,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 4, children: _actions(b)),
         ],
+      ),
       ),
     ));
   }

@@ -904,7 +904,11 @@ extension DashboardControllerAuth on DashboardController {
         return false;
       } catch (e) {
         AppLogger.warn('updateSite remote sync error: $e');
-        _rollBackSiteUpdate(index, currentSite, null);
+        _rollBackSiteUpdate(
+          index,
+          currentSite,
+          'Bağlantı hatası: site bilgileri kaydedilemedi.',
+        );
         return false;
       }
     }
@@ -922,8 +926,6 @@ extension DashboardControllerAuth on DashboardController {
       _currentManagedSite = previous;
     }
     _lastSiteUpdateError = reason;
-    final detail = (reason == null || reason.isEmpty) ? '' : ' ($reason)';
-    _authMessage = '${previous.name} bilgileri kaydedilemedi$detail.';
     notify();
   }
 
@@ -993,15 +995,13 @@ extension DashboardControllerAuth on DashboardController {
   }) async {
     passwordChangeError = null;
     if (email.trim().isEmpty || currentPassword.trim().isEmpty || newPassword.trim().isEmpty) {
-      _authMessage = 'Lütfen tüm şifre alanlarını eksiksiz doldurunuz.';
-      passwordChangeError = authMessage;
+      passwordChangeError = 'Lütfen tüm şifre alanlarını eksiksiz doldurunuz.';
       notify();
       return false;
     }
 
     if (newPassword.trim().length < 10) {
-      _authMessage = 'Yeni şifre en az 10 karakter olmalıdır.';
-      passwordChangeError = authMessage;
+      passwordChangeError = 'Yeni şifre en az 10 karakter olmalıdır.';
       notify();
       return false;
     }
@@ -1036,18 +1036,16 @@ extension DashboardControllerAuth on DashboardController {
           notify();
           return true;
         } else {
-          _authMessage = extractErrorMessage(
+          passwordChangeError = extractErrorMessage(
             response,
             fallback: 'Şifre değiştirilemedi.',
           );
-          passwordChangeError = authMessage;
           notify();
           return false;
         }
       } catch (e) {
         debugPrint('changePassword error: $e');
-        _authMessage = 'Bağlantı hatası: Şifre değiştirilemedi.';
-        passwordChangeError = authMessage;
+        passwordChangeError = 'Bağlantı hatası: Şifre değiştirilemedi.';
         notify();
         return false;
       }

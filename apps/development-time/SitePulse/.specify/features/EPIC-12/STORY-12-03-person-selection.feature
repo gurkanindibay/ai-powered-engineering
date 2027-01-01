@@ -38,3 +38,10 @@ Feature: Shared person selection components
     Given a new person opened from a flat assignment
     When it is saved without an e-mail
     Then the form marks the e-mail as required and saves nothing
+
+@SC-12-03-07 @layer:flutter @linked @core @role_manager
+  Scenario: An existing active person assigned to a flat gets no activation message
+    Given the server returns no new activation for an existing active person
+    When the manager saves the assignment
+    Then the dialog confirms the assignment only
+    And no account or activation message is shown
