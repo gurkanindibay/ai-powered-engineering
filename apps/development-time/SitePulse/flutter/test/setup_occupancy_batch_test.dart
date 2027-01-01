@@ -367,6 +367,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Kat maliki: Burak Şahin'), findsOneWidget);
     expect(find.textContaining('Deniz Ak kat maliki ve oturan'), findsOneWidget);
+    expect(find.textContaining('site tarihine göre bugünden itibaren'), findsOneWidget);
     await tester.tap(find.byKey(const Key('btn_cancel_owner_approval')));
     await tester.pumpAndSettle();
     expect(approvals, 0);
@@ -375,6 +376,32 @@ void main() {
     await tester.tap(find.byKey(const Key('btn_confirm_owner_approval')));
     await tester.pumpAndSettle();
     expect(approvals, 1);
+  });
+
+  testWidgets('owner approval describes unavailable, tenant and vacant states', (tester) async {
+    final request = RegistrationRequestItem(
+      id: 'owner2', block: 'A Blok', unitNo: 3, floor: 1,
+      fullName: 'Deniz Ak', email: 'deniz@example.com', phone: '05320000001',
+      isResident: false, duesAmount: Decimal.fromInt(1000), timeAgoStr: '',
+    );
+    final cases = <(HomeOwnerItem?, String)>[
+      (null, 'Dairenin kayıtlı durumu alınamadı.'),
+      (_flat(3, '1/1', tenant: 'Selin Demir'), 'Oturan: Selin Demir'),
+      (_flat(3, '1/1').copyWith(occupancyStatus: 'VACANT', isResident: false), 'Oturan: daire boş'),
+    ];
+    for (final (unit, expected) in cases) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ApproveRegistrationButton(
+        request: request,
+        homeOwners: () => unit == null ? [] : [unit],
+        loadHomeOwners: () async {}, occupancyState: (_) async => null,
+        approve: (_) async {},
+      ))));
+      await tester.tap(find.text('Onayla & Şifre Üret'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(expected), findsOneWidget);
+      await tester.tap(find.byKey(const Key('btn_cancel_owner_approval')));
+      await tester.pumpAndSettle();
+    }
   });
 
   // covers: SC-04-05-06
