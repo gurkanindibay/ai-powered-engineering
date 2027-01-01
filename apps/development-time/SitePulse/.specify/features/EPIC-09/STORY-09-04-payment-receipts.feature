@@ -166,3 +166,10 @@ Feature: Official digital payment receipt and voucher export
     Given September 2026 is closed
     When the manager dates a manual payment in it
     Then the message says Eylül 2026 rather than the period key
+
+  @SC-09-04-23 @layer:flutter @linked @role_homeowner
+  Scenario: An advance receipt explains the resulting balance and coverage
+    Given an owner has an advance balance and a known monthly due
+    When a card payment for three months is captured as an advance
+    Then the receipt shows the credited amount and resulting advance balance
+    And it shows the estimated months covered

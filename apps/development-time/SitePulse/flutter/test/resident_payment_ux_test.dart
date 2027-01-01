@@ -101,6 +101,55 @@ Future<DashboardController> _openDetail(
 }
 
 void main() {
+  // covers: SC-09-04-23
+  testWidgets('captured advance shows the new balance and covered months', (
+    tester,
+  ) async {
+    _phone(tester);
+    final previousTransport = ApiClient.transport;
+    addTearDown(() {
+      ApiClient.transport = previousTransport;
+      ApiClient.clearSession();
+    });
+    ApiClient.transport = MockClient(
+      (request) async => http.Response(
+        jsonEncode({
+          'id': 'intent-advance',
+          'amount': '4500.00',
+          'status': request.method == 'POST' ? 'CREATED' : 'CAPTURED',
+          'provider': 'SANDBOX',
+          'receipt_number': 'TAH-2026-000002',
+        }),
+        request.method == 'POST' ? 201 : 200,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: PaymentCheckoutDialog(
+          dues: _dues(total: '0.00'),
+          siteName: 'Begonya Sitesi',
+          unitDesc: 'A Blok D:1',
+          monthlyDue: d('1500.00'),
+          nextAccrualMonth: DateTime(2026, 12),
+          existingAdvanceBalance: d('500.00'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.textContaining('3 ay ('));
+    await tester.tap(find.textContaining('3 ay ('));
+    await tester.ensureVisible(find.textContaining('3D Secure ile'));
+    await tester.tap(find.textContaining('3D Secure ile'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Avans bakiyeniz:'), findsOneWidget);
+    expect(find.textContaining('5.000,00'), findsOneWidget);
+    expect(find.textContaining('Aralık 2026–Şubat 2027'), findsOneWidget);
+  });
+
   // covers: SC-09-04-14
   testWidgets('a captured card payment removes the old debt figures', (
     tester,
@@ -278,7 +327,10 @@ void main() {
     expect(find.textContaining('3 ay (₺4.500,00)'), findsOneWidget);
     expect(find.textContaining('6 ay (₺9.000,00)'), findsOneWidget);
     expect(find.textContaining('(Avans Bakiye)'), findsNothing);
-    expect(find.textContaining('yaklaşık 1 aylık aidatı karşılar'), findsOneWidget);
+    expect(
+      find.textContaining('yaklaşık 1 aylık aidatı karşılar'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Sanal IBAN'));
     await tester.pumpAndSettle();

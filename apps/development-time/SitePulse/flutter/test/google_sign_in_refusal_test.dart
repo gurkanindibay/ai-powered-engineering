@@ -11,10 +11,14 @@ void main() {
     expect(
       AppStrings.localizedErrorMessage(
         'CONFLICT',
-        fallback:
-            'Sign in with your existing method before linking a Google identity',
+        fallback: 'Sign in with your existing method before linking a Google identity',
       ),
       AuthStrings.googleSignInPasswordAccount,
     );
+    expect(
+      AuthStrings.googleSignInPasswordAccount,
+      contains('şifrenizle giriş'),
+    );
+    expect(AuthStrings.googleSignInPasswordAccount, isNot(contains('bağlama')));
   });
 }

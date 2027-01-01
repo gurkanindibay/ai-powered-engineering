@@ -56,6 +56,7 @@ void showPaymentDialog(
       ),
       monthlyDue: monthlyDue,
       nextAccrualMonth: nextAccrualMonth,
+      existingAdvanceBalance: controller.activeUnit.advancePayment,
       onCardPaymentCaptured: (intent) {
         // The provider's capture already issued the receipt; reload the balances.
         controller.fetchResidentDashboard();

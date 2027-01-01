@@ -11,6 +11,27 @@ import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 
 import '../../../components/audit_labels.dart';
 
+/// Describes the submitted terms without presenting an uncalculated ledger result.
+String correctionApprovalSummary(AccrualCorrection correction) {
+  String debtorLabel(String role) => switch (role) {
+    'TENANT' => 'Kiracı',
+    'OWNER' => 'Kat maliki',
+    _ => role,
+  };
+  return [
+    'Daire: ${correction.unitLabel.isEmpty ? correction.unitId : correction.unitLabel}',
+    'Dönem: ${correction.period}',
+    'Borçlu: ${debtorLabel(correction.debtorType)} ${correction.debtorName}'
+        .trim(),
+    'İşlem: ${correction.kindLabelTr} · ${formatTry(correction.amount)}',
+    if (correction.replacementShares.isNotEmpty) 'Yeni sorumluluk payları',
+    for (final (index, share) in correction.replacementShares.indexed)
+      '${debtorLabel(share.debtorType)}'
+          '${index < correction.shareNames.length && correction.shareNames[index].isNotEmpty ? ' ${correction.shareNames[index]}' : ''}'
+          ' · ${formatTry(share.amount)}',
+  ].join('\n');
+}
+
 /// Card presenting one [AccrualCorrection] request, its replacement shares
 /// (when applicable), approval audit details, and manager decision actions.
 class AccrualCorrectionCard extends StatelessWidget {

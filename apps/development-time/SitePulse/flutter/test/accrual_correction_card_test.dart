@@ -5,6 +5,30 @@ import 'package:sitepulse/ui/features/dues_governance/widgets/accrual_correction
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 
 void main() {
+  // covers: SC-07-11-22
+  test('approval summary names the submitted shares and amounts', () {
+    final correction = AccrualCorrection.fromJson({
+      'id': 4,
+      'unit_id': '12',
+      'unit_label': 'A Blok D:12',
+      'period': 'Ekim 2026',
+      'debtor_type': 'OWNER',
+      'debtor_name': 'Ayşe',
+      'kind': 'SPLIT_REISSUE',
+      'amount': '1000.00',
+      'replacement_shares': [
+        {'debtor_type': 'OWNER', 'amount': '400.00'},
+        {'debtor_type': 'TENANT', 'amount': '600.00'},
+      ],
+      'share_names': ['Ayşe', 'Ali'],
+    });
+    final summary = correctionApprovalSummary(correction);
+    expect(summary, contains('A Blok D:12'));
+    expect(summary, contains('Ekim 2026'));
+    expect(summary, contains('₺400,00'));
+    expect(summary, contains('₺600,00'));
+  });
+
   // covers: SC-07-11-99
   testWidgets('an approved correction lists debtors and amounts, not debt ids', (
     tester,

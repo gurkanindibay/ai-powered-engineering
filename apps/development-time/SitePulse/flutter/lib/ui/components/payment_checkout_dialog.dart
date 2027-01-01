@@ -45,6 +45,9 @@ class PaymentCheckoutDialog extends StatefulWidget {
   /// Optional first future accrual month used to show calendar coverage.
   final DateTime? nextAccrualMonth;
 
+  /// The advance balance shown when checkout opened, if available.
+  final Decimal? existingAdvanceBalance;
+
   /// Called once the provider reports the card payment captured (a receipt exists).
   final void Function(CardPaymentIntent intent)? onCardPaymentCaptured;
 
@@ -60,6 +63,7 @@ class PaymentCheckoutDialog extends StatefulWidget {
     this.paysTenantLiability = false,
     this.monthlyDue,
     this.nextAccrualMonth,
+    this.existingAdvanceBalance,
     this.onCardPaymentCaptured,
   });
 
@@ -75,6 +79,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
   /// [widget.dues] is the debt as it was when the page opened, so once the card
   /// payment is captured only the receipt is shown.
   bool _captured = false;
+  Decimal? _capturedAmount;
 
   @override
   void initState() {
@@ -405,7 +410,10 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
       amount: _enteredAmount,
       settlesDebt: widget.dues.totalAmount > Decimal.zero,
       onCaptured: (intent) {
-        setState(() => _captured = true);
+        setState(() {
+          _captured = true;
+          _capturedAmount = intent.amount;
+        });
         widget.onCardPaymentCaptured?.call(intent);
       },
     );
@@ -413,7 +421,9 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
 
   Widget _buildCapturedSummary() {
     final debt = widget.dues.totalAmount;
-    final remaining = debt > _enteredAmount ? debt - _enteredAmount : Decimal.zero;
+    final paid = _capturedAmount ?? _enteredAmount;
+    final remaining = debt > paid ? debt - paid : Decimal.zero;
+    final advance = paid > debt ? paid - debt : Decimal.zero;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -446,6 +456,16 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
               ],
             ),
           ),
+        if (advance > Decimal.zero) ...[
+          const SizedBox(height: 12),
+          Text('Avansa aktarılan: ${formatTry(advance)}'),
+          if (widget.existingAdvanceBalance != null)
+            Text(
+              'Avans bakiyeniz: ${formatTry(widget.existingAdvanceBalance! + advance)}',
+            ),
+          if (widget.monthlyDue != null && advance >= widget.monthlyDue!)
+            Text('Ay karşılığı${_advanceMonthsNote(advance)}'),
+        ],
         const SizedBox(height: 12),
         testId(
           'checkout_return_home',

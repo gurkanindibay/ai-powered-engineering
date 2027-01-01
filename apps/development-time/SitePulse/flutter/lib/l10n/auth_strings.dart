@@ -7,5 +7,5 @@ abstract final class AuthStrings {
   /// Google sign-in on an e-mail that already has a password account.
   static const googleSignInPasswordAccount =
       'Bu e-posta adresiyle şifreli bir hesap var. E-posta ve şifrenizle giriş '
-      'yapın. Google hesabı bağlama henüz uygulama içinden yapılamıyor.';
+      'yapın.';
 }
