@@ -57,3 +57,10 @@ Feature: One-tap approval and resident credential provisioning
     Then the login belongs to the existing tenant person
     And the occupancy and ownership records remain unchanged
     And the tenant can sign in with the temporary password
+
+  @SC-04-05-08 @layer:flutter @linked @role_manager
+  Scenario: Approving an owner application asks for confirmation first
+    Given a pending owner application for a flat
+    When the manager taps the approval button
+    Then the current and expected owner and occupancy are shown
+    And nothing is approved until the manager confirms

@@ -9,8 +9,7 @@ import '../components/app_fullscreen_page.dart';
 import '../design_system/sp_feedback.dart';
 import 'tenant_approval_page.dart';
 
-/// Approves a pending application. A tenant approval changes who lives in the
-/// flat, so it first asks for confirmation and the move-in date.
+/// Approves a pending application after showing the expected flat changes.
 class ApproveRegistrationButton extends StatefulWidget {
   const ApproveRegistrationButton({
     super.key,
@@ -56,6 +55,40 @@ class _ApproveRegistrationButtonState extends State<ApproveRegistrationButton> {
     );
   }
 
+  Future<bool> _confirmOwner() async {
+    final request = widget.request;
+    if (applicationUnit(widget.homeOwners(), request) == null) {
+      await widget.loadHomeOwners();
+    }
+    if (!mounted) return false;
+    final unit = applicationUnit(widget.homeOwners(), request);
+    final owner = unit?.ownerFullName.trim() ?? '';
+    final before = unit == null
+        ? 'Dairenin kayıtlı durumu alınamadı.'
+        : 'Kat maliki: ${owner.isEmpty ? 'kayıtlı değil' : owner}\n'
+              'Oturan: ${unit.isTenantOccupied
+                  ? (unit.tenantFullName ?? 'kiracı')
+                  : unit.isVacant
+                  ? 'daire boş'
+                  : owner.isEmpty
+                  ? 'bilinmiyor'
+                  : owner}';
+    final result = await AppFullscreenPage.pushConfirmation(
+      context: context,
+      title: 'Kat maliki başvurusunu onayla',
+      message:
+          '${request.flatDesc}\n\nŞu an\n$before\n\n'
+          'Onaylanırsa\n${request.fullName} kat maliki ve oturan olarak '
+          'kaydedilir; giriş hesabı oluşturulur. Kayıtlı durum bu işleme '
+          'uygun değilse başvuru reddedilir.',
+      confirmLabel: 'Onayla',
+      confirmColor: AppColors.successFill,
+      confirmId: 'btn_confirm_owner_approval',
+      cancelId: 'btn_cancel_owner_approval',
+    );
+    return result == true;
+  }
+
   Future<void> _approve() async {
     setState(() => _submitting = true);
     try {
@@ -63,6 +96,8 @@ class _ApproveRegistrationButtonState extends State<ApproveRegistrationButton> {
       if (widget.request.isResident) {
         moveInDate = await _confirmTenant();
         if (moveInDate == null) return;
+      } else if (!await _confirmOwner()) {
+        return;
       }
       await widget.approve(moveInDate);
     } catch (error) {
