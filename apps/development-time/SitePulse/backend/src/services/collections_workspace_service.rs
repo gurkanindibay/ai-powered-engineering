@@ -136,7 +136,7 @@ pub fn build_workspace(
             missing
         };
         let plan = inner.finance.plans.iter().find(|p| {
-            matches!(p.status.as_str(), "PENDING" | "ACTIVE")
+            (p.status == PLAN_PENDING || p.status == PLAN_ACTIVE)
                 && crate::auth::same_id(&p.unit_id, &unit_id)
                 && p.debtor_type == debtor.as_str()
                 && p.due_ids.iter().any(|id| due_ids.contains(&id))

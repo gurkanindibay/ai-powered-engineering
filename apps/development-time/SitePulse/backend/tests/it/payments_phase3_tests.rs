@@ -3561,6 +3561,36 @@ async fn when_a_historical_liable_person_is_unknown_then_the_current_owner_is_no
 
 // covers: SC-09-03-09
 #[tokio::test]
+async fn when_a_plan_is_pending_then_the_debtor_row_names_the_pending_status() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        oper("wl-pending", "d-15", "Ekim", "900.00", days_ago(20)),
+    )
+    .await;
+    let plan = PlanService::new(&state)
+        .create_plan(
+            &manager(),
+            CreatePaymentPlanRequest {
+                unit_id: "d-15".into(),
+                debtor_type: None,
+                due_ids: vec![],
+                installment_count: 3,
+                first_due_date: today() + Days::new(5),
+                grace_days: Some(5),
+                waive_penalty_on_completion: false,
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    let rows = workspace(&state, WorkspaceFilter::default()).await;
+    let planned = rows.rows.iter().find(|r| r.unit_id == "d-15").unwrap();
+    assert_eq!(planned.plan_id, Some(plan.plan.id));
+    assert_eq!(planned.plan_status.as_deref(), Some("PENDING"));
+}
+
+#[tokio::test]
 // covers: SC-11-15-04, SC-11-15-06
 async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
     let state = fixture().await;

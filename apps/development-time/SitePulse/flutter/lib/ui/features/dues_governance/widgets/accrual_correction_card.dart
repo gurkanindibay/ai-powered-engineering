@@ -30,14 +30,20 @@ String correctionApprovalSummary(AccrualCorrection correction) {
       '${debtorLabel(share.debtorType)}'
           '${index < correction.shareNames.length && correction.shareNames[index].isNotEmpty ? ' ${correction.shareNames[index]}' : ''}'
           ' · ${formatTry(share.amount)}',
-    if (correction.remainingPrincipal case final remaining?)
-      'Kalan anapara: ${formatTry(remaining)}',
-    if ((correction.advanceCreditEstimate ?? Decimal.zero) > Decimal.zero)
-      'Avansa aktarılacak: ${formatTry(correction.advanceCreditEstimate!)}',
-    if ((correction.penaltyReversedEstimate ?? Decimal.zero) > Decimal.zero)
-      'İptal edilecek gecikme: ${formatTry(correction.penaltyReversedEstimate!)}',
+    ..._estimateLines(correction),
   ].join('\n');
 }
+
+/// Estimated money lines of a pending correction, shared by the card and the
+/// approval confirmation.
+List<String> _estimateLines(AccrualCorrection correction) => [
+  if (correction.remainingPrincipal case final remaining?)
+    'Kalan anapara: ${formatTry(remaining)}',
+  if ((correction.advanceCreditEstimate ?? Decimal.zero) > Decimal.zero)
+    'Avansa aktarılacak: ${formatTry(correction.advanceCreditEstimate!)}',
+  if ((correction.penaltyReversedEstimate ?? Decimal.zero) > Decimal.zero)
+    'İptal edilecek gecikme: ${formatTry(correction.penaltyReversedEstimate!)}',
+];
 
 /// Card presenting one [AccrualCorrection] request, its replacement shares
 /// (when applicable), approval audit details, and manager decision actions.
@@ -166,21 +172,10 @@ class AccrualCorrectionCard extends StatelessWidget {
                 ),
               ],
               if (correction.isPending &&
-                  (correction.remainingPrincipal != null ||
-                      correction.advanceCreditEstimate != null ||
-                      correction.penaltyReversedEstimate != null)) ...[
+                  _estimateLines(correction).isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  [
-                    if (correction.remainingPrincipal case final remaining?)
-                      'Kalan anapara: ${formatTry(remaining)}',
-                    if ((correction.advanceCreditEstimate ?? Decimal.zero) >
-                        Decimal.zero)
-                      'Avansa aktarılacak: ${formatTry(correction.advanceCreditEstimate!)}',
-                    if ((correction.penaltyReversedEstimate ?? Decimal.zero) >
-                        Decimal.zero)
-                      'İptal edilecek gecikme: ${formatTry(correction.penaltyReversedEstimate!)}',
-                  ].join(' · '),
+                  _estimateLines(correction).join(' · '),
                   style: textTheme.bodySmall?.copyWith(
                     color: SpTone.warning.foreground(context),
                     fontWeight: FontWeight.w600,
@@ -338,9 +333,7 @@ class AccrualCorrectionCard extends StatelessWidget {
                       ),
                     SpTonalButton(
                       id: 'correction_reject_${correction.id}',
-                      label: correction.callerCanApprove
-                          ? 'Reddet'
-                          : 'Geri çek',
+                      label: correction.isOwnRequest ? 'Geri çek' : 'Reddet',
                       icon: Icons.close_outlined,
                       tone: SpTone.danger,
                       onPressed: busy ? null : onReject,

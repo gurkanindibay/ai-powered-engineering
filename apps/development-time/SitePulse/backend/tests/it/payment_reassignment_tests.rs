@@ -1,5 +1,8 @@
 use std::sync::Arc;
 
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use rust_decimal::Decimal;
 use sitepulse_backend::authorization::AuthzContext;
@@ -13,6 +16,7 @@ use sitepulse_backend::models::{
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::payment_tracking_service::{PaymentError, PaymentTrackingService};
 use sitepulse_backend::state::AppState;
+use tower::ServiceExt;
 
 const SITE: &str = "site-1";
 const UNIT_A: &str = "d-14";
@@ -1109,6 +1113,81 @@ async fn reassignment_preview_is_scoped_read_only_and_matches_approval() {
     assert_eq!(dec_due.paid_principal, dec.applied_principal);
     assert_eq!(nov_due.paid_principal, nov.applied_principal);
     assert_eq!(nov_due.paid_penalty, nov.applied_penalty);
+}
+
+// covers: SC-09-09-13
+#[tokio::test]
+async fn reassignment_preview_needs_no_step_up_and_accepts_an_empty_reason() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();
+    let state = setup_two_period_fixture(now).await;
+    let original = PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("500.00"),
+            payer_name: "Payer".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let manager = sitepulse_backend::security::user(&state, "usr-site-manager-1")
+        .await
+        .expect("manager");
+    let credentials = sitepulse_backend::security::create(&state, &manager, None)
+        .await
+        .expect("session");
+    let body = serde_json::json!({
+        "site_id": SITE,
+        "receipt": original.receipt_number,
+        "target_unit_id": UNIT_B,
+        "target_payer_role": "OWNER",
+        "target_payer_name": "Target",
+        "reason": ""
+    });
+    let response = sitepulse_backend::app::build_router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/payments/reassignments/preview")
+                .header("content-type", "application/json")
+                .header(
+                    "authorization",
+                    format!("Bearer {}", credentials.access_token),
+                )
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let request_body = serde_json::json!({
+        "site_id": SITE,
+        "receipt": original.receipt_number,
+        "target_unit_id": UNIT_B,
+        "target_payer_role": "OWNER",
+        "target_payer_name": "Target",
+        "reason": "Wrong flat"
+    });
+    let denied = sitepulse_backend::app::build_router(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/payments/reassignments")
+                .header("content-type", "application/json")
+                .header(
+                    "authorization",
+                    format!("Bearer {}", credentials.access_token),
+                )
+                .body(Body::from(request_body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
 }
 
 // covers: SC-09-09-90

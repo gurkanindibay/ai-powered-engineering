@@ -57,6 +57,9 @@ pub struct AccrualCorrectionView {
     /// Late fee a pending request would cancel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub penalty_reversed_estimate: Option<Decimal>,
+    /// True when the caller made this request (their own action withdraws it).
+    #[serde(default)]
+    pub is_own_request: bool,
     /// False on the caller's own request unless the sole-manager exception applies.
     pub caller_can_approve: bool,
 }

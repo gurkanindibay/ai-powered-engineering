@@ -1013,7 +1013,8 @@ async fn receipt_view(state: &AppState, receipt: crate::models::PaymentReceipt) 
         .find(|item| {
             crate::auth::same_id(&item.site_id, &receipt.site_id)
                 && item.original_receipt_number == receipt.receipt_number
-                && matches!(item.status.as_str(), "PENDING" | "APPROVED")
+                && (item.status == crate::models::REQUEST_PENDING
+                    || item.status == crate::models::REQUEST_APPROVED)
         })
         .map(|item| item.status.clone());
     ReceiptView {
