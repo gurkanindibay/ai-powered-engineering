@@ -62,6 +62,7 @@ class SaasAdminView extends StatelessWidget {
     final attentionCount =
         sites.where((s) => siteWarnings(s).isNotEmpty).length;
     final isDark = AppColors.isDark(context);
+    final compact = MediaQuery.sizeOf(context).width < AppBreakpoints.phone;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -132,6 +133,7 @@ class SaasAdminView extends StatelessWidget {
         ]),
 
         const SizedBox(height: AppSpacing.lg),
+        if (compact) _directorySection(context, sites),
         // 1. SaaS Global Metrics Header Card
         Container(
           decoration: BoxDecoration(
@@ -262,82 +264,89 @@ class SaasAdminView extends StatelessWidget {
         const SizedBox(height: 24),
         ],
 
-        // 2. Siteler Listesi Header & "+ Yeni Site" Action
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(child: Text(
-              'Kayıtlı Siteler & Yöneticiler',
-              style: TextStyle(
-                color: AppColors.textPrimary(context),
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            )),
-            Flexible(child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
-                IconButton(
-                  tooltip: 'Siteleri Yenile',
-                  icon: Icon(Icons.refresh, size: 20, color: AppColors.accentCyan),
-                  onPressed: () => controller.fetchSaasSites(),
-                ),
-                const SizedBox(width: 6),
-                SubViewPage(
-                  path: 'sites/new',
-                  open: () async => await onAddSiteTap(),
-                  builder: (context, open) => testId('btn_open_add_site', ElevatedButton.icon(
-                  onPressed: open,
-                  icon: const Icon(Icons.add_business, size: 16),
-                  label: const Text('Yeni Site Kaydet', style: TextStyle(fontSize: 12)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryFill,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                )),
-                ),
-              ])),
-          ],
-        ),
-
-        const SizedBox(height: 12),
-
-        if (sites.isEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
-            decoration: BoxDecoration(
-              color: AppColors.card(context),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border(context)),
-            ),
-            child: Center(
-              child: Column(
-                children: [
-                  Icon(Icons.domain_disabled, size: 44, color: AppColors.textSecondary(context)),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Kayıtlı Site Bulunamadı',
-                    style: TextStyle(
-                      color: AppColors.textPrimary(context),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Sisteme yeni bir site eklemek için "Yeni Site Kaydet" butonuna tıklayınız.',
-                    style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          )
-        else
-          SaasSiteDirectory(sites: sites, itemBuilder: _buildTenantSiteCard),
+        if (directoryOnly || !compact) _directorySection(context, sites),
       ],
     );
   }
+
+  Widget _directorySection(BuildContext context, List<TenantSiteItem> sites) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      // 2. Siteler Listesi Header & "+ Yeni Site" Action
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(child: Text(
+            'Kayıtlı Siteler & Yöneticiler',
+            style: TextStyle(
+              color: AppColors.textPrimary(context),
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          )),
+          Flexible(child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
+              IconButton(
+                tooltip: 'Siteleri Yenile',
+                icon: Icon(Icons.refresh, size: 20, color: AppColors.accentCyan),
+                onPressed: () => controller.fetchSaasSites(),
+              ),
+              const SizedBox(width: 6),
+              SubViewPage(
+                path: 'sites/new',
+                open: () async => await onAddSiteTap(),
+                builder: (context, open) => testId('btn_open_add_site', ElevatedButton.icon(
+                onPressed: open,
+                icon: const Icon(Icons.add_business, size: 16),
+                label: const Text('Yeni Site Kaydet', style: TextStyle(fontSize: 12)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryFill,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              )),
+              ),
+            ])),
+        ],
+      ),
+
+      const SizedBox(height: 12),
+
+      if (sites.isEmpty)
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+          decoration: BoxDecoration(
+            color: AppColors.card(context),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border(context)),
+          ),
+          child: Center(
+            child: Column(
+              children: [
+                Icon(Icons.domain_disabled, size: 44, color: AppColors.textSecondary(context)),
+                const SizedBox(height: 12),
+                Text(
+                  'Kayıtlı Site Bulunamadı',
+                  style: TextStyle(
+                    color: AppColors.textPrimary(context),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Sisteme yeni bir site eklemek için "Yeni Site Kaydet" butonuna tıklayınız.',
+                  style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        )
+      else
+        SaasSiteDirectory(sites: sites, itemBuilder: _buildTenantSiteCard),
+    ],
+  );
 
   Future<void> _openOverdueSites(
     BuildContext context,

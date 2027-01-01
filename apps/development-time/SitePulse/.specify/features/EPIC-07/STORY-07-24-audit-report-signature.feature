@@ -85,3 +85,10 @@ Feature: Audit report signature for the year (Y3)
     When the audit report PDF is rendered
     Then the title carries no internal state code
     And accepted warnings sit under Kabul edilen uyarılar
+
+  @SC-07-24-14 @layer:flutter @linked @core @role_auditor
+  Scenario: The audit report groups its figures and warnings in two cards
+    Given a signed audit report with accepted warnings
+    When the auditor reads the report
+    Then the figures are in a labelled card
+    And the accepted warnings are in their own card

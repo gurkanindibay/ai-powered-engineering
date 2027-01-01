@@ -98,3 +98,17 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     When the auditor reads the closed month figures
     Then the post-close money is headed Kapanıştan sonra tahsil edilen
     And collected money is labelled Tahsilat as in the closing pack
+
+  @SC-09-03-13 @layer:flutter @linked @core @role_homeowner
+  Scenario: The phone statement shows only non-zero aging buckets and its totals at the top
+    Given a tenant statement with one non-zero overdue bucket
+    When the resident opens the statement on a phone
+    Then only that aging bucket is shown
+    And the statement total and advance sit above the list
+
+  @SC-09-03-14 @layer:flutter @linked @core @role_homeowner
+  Scenario: The statement header keeps the flat first and wraps the site name
+    Given a resident statement for a flat in a named site
+    When the statement header is shown on a phone
+    Then the flat label comes before the site name
+    And the subtitle can wrap to two lines

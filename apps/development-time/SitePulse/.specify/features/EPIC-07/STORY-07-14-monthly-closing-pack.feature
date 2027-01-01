@@ -141,3 +141,9 @@ Feature: Monthly closing pack
     When the accountant renders the closing pack
     Then the reconciliation section splits the 120 balance into opening and monthly movements
     And the difference stays traceable to its sources
+
+  @SC-07-14-18 @layer:flutter @linked @core @role_accountant
+  Scenario: The closing period shows its frozen and live figures in labelled cards
+    Given a closed month with figures after closing
+    When the accountant reads the closing page on a phone
+    Then both figure blocks are cards with right-aligned amounts

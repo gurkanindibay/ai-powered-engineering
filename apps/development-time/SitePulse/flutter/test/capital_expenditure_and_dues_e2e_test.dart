@@ -26,6 +26,7 @@ void main() {
     testWidgets(
       'E2E On-Screen Journey 1: Capital Project Full Lifecycle with Positive & Valid Test Data',
       (WidgetTester tester) async {
+        // covers: SC-10-05-07
         tester.view.physicalSize = const Size(1080, 2200);
         tester.view.devicePixelRatio = 1.0;
 
@@ -203,7 +204,9 @@ void main() {
         final fundedProject = controller.capitalProjects.firstWhere(
           (project) => project.title == 'Asansör Revizyonu ve Yeşil Etiket',
         );
-        final fundedProjectTab = find.byKey(Key('project_tab_${fundedProject.id}'));
+        final fundedProjectTab = find.byKey(
+          Key('project_tab_${fundedProject.id}'),
+        );
         await tester.ensureVisible(fundedProjectTab);
         await tester.tap(fundedProjectTab);
         await tester.pumpAndSettle();

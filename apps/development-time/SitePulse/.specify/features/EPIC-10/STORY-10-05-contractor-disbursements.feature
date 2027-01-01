@@ -48,3 +48,10 @@ Feature: Contractor milestone disbursements and capital reserve
     Given a device date later than the site date
     When the manager records a contractor payment
     Then the payment date field defaults to the site date and is sent
+
+  @SC-10-05-07 @layer:flutter @linked @core @role_manager
+  Scenario: Capital sub-tabs scroll and the disbursement page has a header title
+    Given the manager opens a capital project at 375 px
+    When the sub-tabs are shown and the disbursement form is opened
+    Then the sub-tabs sit on one scrollable row
+    And the disbursement page shows its title in the header

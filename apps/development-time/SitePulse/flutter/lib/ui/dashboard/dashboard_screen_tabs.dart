@@ -228,7 +228,10 @@ extension _DashboardTabs on _DashboardScreenState {
           unitDesc: activeUnit.displayLabel,
         ),
         const SizedBox(height: AppSpacing.lg),
-        UnitMatchingCriteriaCard(controller: widget.controller),
+        UnitMatchingCriteriaCard(
+          controller: widget.controller,
+          showVirtualIban: false,
+        ),
       ],
     );
   }

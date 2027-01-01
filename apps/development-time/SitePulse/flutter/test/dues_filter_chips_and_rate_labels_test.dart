@@ -13,7 +13,6 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import 'test_fixtures.dart';
 
-
 FlatPaymentStatus _flat(
   int unitNo, {
   String billed = '1000.00',
@@ -65,8 +64,11 @@ void main() {
     ]);
   });
 
-  Future<void> pumpView(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1200, 2000));
+  Future<void> pumpView(
+    WidgetTester tester, {
+    Size size = const Size(1200, 2000),
+  }) async {
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
@@ -83,6 +85,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // covers: SC-02-02-18
+  testWidgets('dues filter chips stay in one scrollable row on a phone', (
+    tester,
+  ) async {
+    await pumpView(tester, size: const Size(375, 2000));
+    final first = tester.getTopLeft(find.byKey(const Key('dues_filter_ALL'))).dy;
+    for (final id in ['dues_filter_PAID', 'dues_filter_OVERDUE']) {
+      expect(
+        tester.getTopLeft(find.byKey(Key(id))).dy,
+        closeTo(first, 0.5),
+        reason: id,
+      );
+    }
+    final scroller = find.ancestor(
+      of: find.byKey(const Key('dues_filter_ALL')),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
+      ),
+    );
+    expect(scroller, findsWidgets);
+  });
+
   // covers: SC-02-02-08
   test('when nothing has been billed then every debt-free flat counts in Borcu Kalmayan', () {
     final flats = [
@@ -94,43 +120,45 @@ void main() {
     expect(filterFlats(flats, 'PAID'), hasLength(3));
   });
 
-  testWidgets('before the first accrual Borcu Kalmayan chip count equals BORÇ YOK rows', (
-    tester,
-  ) async {
-    final preAccrualController = DashboardController(startAuthenticated: true)
-      ..loadZeroDataFixtures(role: UserRole.siteManager)
-      ..setFlatsForTesting([
-        _flat(1, billed: '0', isPaid: true),
-        _flat(2, billed: '0', isPaid: true),
-        _flat(3, billed: '0', isPaid: true),
-      ]);
-    addTearDown(preAccrualController.dispose);
+  testWidgets(
+    'before the first accrual Borcu Kalmayan chip count equals BORÇ YOK rows',
+    (tester) async {
+      final preAccrualController = DashboardController(startAuthenticated: true)
+        ..loadZeroDataFixtures(role: UserRole.siteManager)
+        ..setFlatsForTesting([
+          _flat(1, billed: '0', isPaid: true),
+          _flat(2, billed: '0', isPaid: true),
+          _flat(3, billed: '0', isPaid: true),
+        ]);
+      addTearDown(preAccrualController.dispose);
 
-    await tester.binding.setSurfaceSize(const Size(1200, 2000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: ListenableBuilder(
-              listenable: preAccrualController,
-              builder: (_, _) => DuesManagementView(controller: preAccrualController),
+      await tester.binding.setSurfaceSize(const Size(1200, 2000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ListenableBuilder(
+                listenable: preAccrualController,
+                builder: (_, _) =>
+                    DuesManagementView(controller: preAccrualController),
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Tümü (3)'), findsOneWidget);
-    expect(find.text('Borcu Kalmayan (3)'), findsOneWidget);
-    expect(find.text('Geciken (0)'), findsOneWidget);
-    expect(find.text('BORÇ YOK'), findsNWidgets(3));
+      expect(find.text('Tümü (3)'), findsOneWidget);
+      expect(find.text('Borcu Kalmayan (3)'), findsOneWidget);
+      expect(find.text('Geciken (0)'), findsOneWidget);
+      expect(find.text('BORÇ YOK'), findsNWidgets(3));
 
-    preAccrualController.setFlatFilter('PAID');
-    await tester.pumpAndSettle();
-    expect(find.text('BORÇ YOK'), findsNWidgets(3));
-  });
+      preAccrualController.setFlatFilter('PAID');
+      await tester.pumpAndSettle();
+      expect(find.text('BORÇ YOK'), findsNWidgets(3));
+    },
+  );
 
   testWidgets('when the status filter changes then every chip keeps the count '
       'of the rows it lists', (tester) async {

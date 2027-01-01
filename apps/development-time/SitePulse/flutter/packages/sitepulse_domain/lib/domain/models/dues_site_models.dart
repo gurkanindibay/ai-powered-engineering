@@ -20,7 +20,8 @@ class ManagerCredential {
     return ManagerCredential(
       mustChangePassword: pending,
       temporaryPasswordExpiresAt: DateTime.tryParse(
-          json['primary_manager_temporary_password_expires_at'] as String? ?? ''),
+        json['primary_manager_temporary_password_expires_at'] as String? ?? '',
+      ),
       temporaryPasswordExpired:
           json['primary_manager_temporary_password_expired'] == true,
     );
@@ -48,6 +49,7 @@ class TenantSiteItem {
   final ManagerCredential? adminCredential;
   final int actionCount;
   final List<String> blocks;
+  final DateTime? createdAt;
 
   const TenantSiteItem({
     required this.id,
@@ -66,8 +68,9 @@ class TenantSiteItem {
     this.adminCredential,
     this.actionCount = 0,
     this.blocks = const ['A Blok', 'B Blok'],
-  })  : _collectedAmount = collectedAmount,
-        _overdueAmount = overdueAmount;
+    this.createdAt,
+  }) : _collectedAmount = collectedAmount,
+       _overdueAmount = overdueAmount;
 
   TenantSiteStatus get siteStatus => TenantSiteStatus.fromCode(status);
   TenantPlanType get plan => TenantPlanType.fromCode(planType);
@@ -100,6 +103,9 @@ class TenantSiteItem {
       adminCredential: ManagerCredential.fromSiteJson(item),
       actionCount: totalUnits,
       blocks: blocks,
+      createdAt: item['created_at'] is String
+          ? DateTime.tryParse(item['created_at'] as String)
+          : null,
     );
   }
 
@@ -146,6 +152,7 @@ class TenantSiteItem {
       adminCredential: adminCredential ?? this.adminCredential,
       actionCount: actionCount ?? this.actionCount,
       blocks: blocks ?? this.blocks,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 }
@@ -168,8 +175,8 @@ class SaasGlobalStats {
     required this.monthlyCollectionVolume,
     Decimal? collectedAmount,
     Decimal? overdueAmount,
-  })  : _collectedAmount = collectedAmount,
-        _overdueAmount = overdueAmount;
+  }) : _collectedAmount = collectedAmount,
+       _overdueAmount = overdueAmount;
 
   factory SaasGlobalStats.fromJson(Map<String, dynamic> json) {
     return SaasGlobalStats(

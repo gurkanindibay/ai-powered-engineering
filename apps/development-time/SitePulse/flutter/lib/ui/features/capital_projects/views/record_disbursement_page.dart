@@ -61,8 +61,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
   final _ibanController = TextEditingController();
   final _invoiceController = TextEditingController();
   bool _isSubmitting = false;
-  DateTime _paidOn =
-      cachedSiteToday() ?? DateUtils.dateOnly(DateTime.now());
+  DateTime _paidOn = cachedSiteToday() ?? DateUtils.dateOnly(DateTime.now());
   DateTime? _siteToday = cachedSiteToday();
   bool _paidOnPicked = false;
 
@@ -204,25 +203,6 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Müteahhit Hakediş / İlerleme Ödemesi',
-                      style: TextStyle(
-                        fontSize:
-                            Theme.of(context).textTheme.bodyLarge?.fontSize ??
-                            16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary(context),
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
               if (project != null) ...[
                 _buildProjectBalanceCard(project),
                 const SizedBox(height: 10),
@@ -264,7 +244,9 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                     if (project == null) return null;
                     final available = _availableBalance(project);
                     return amount > available
-                        ? CapitalProjectStrings.balanceExceeded(formatTry(available))
+                        ? CapitalProjectStrings.balanceExceeded(
+                            formatTry(available),
+                          )
                         : null;
                   },
                   decoration: InputDecoration(

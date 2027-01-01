@@ -1,4 +1,7 @@
 import 'package:decimal/decimal.dart';
+
+import 'dart:ui' show SemanticsFlag;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/navigation/sub_view.dart';
@@ -490,6 +493,33 @@ void main() {
       findsNothing,
     );
   });
+
+  // covers: SC-07-18-32
+  testWidgets(
+    'board filter chips expose a checked radio group to assistive tech',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final repository = _FakeAccountantRepository();
+      repository.rows = [(await repository.board()).first];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AccountantBoardView(repository: repository),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final allFinder = find.bySemanticsLabel(RegExp(r'^Tümü \('));
+      final all = tester.getSemantics(allFinder.first);
+      expect(allFinder, findsOneWidget);
+      expect(all.label, contains('Tümü'));
+      expect(all.hasFlag(SemanticsFlag.isInMutuallyExclusiveGroup), isTrue);
+      expect(all.hasFlag(SemanticsFlag.isChecked), isTrue);
+      handle.dispose();
+    },
+  );
 
   // covers: SC-07-18-29
   testWidgets('disables board filters without matching sites', (tester) async {

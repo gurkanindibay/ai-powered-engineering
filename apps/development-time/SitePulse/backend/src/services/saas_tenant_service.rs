@@ -365,6 +365,7 @@ impl SaasTenantService {
                         .filter(|m| m.must_change_password)
                         .and_then(|m| inner.temporary_password_expiry.get(&m.id).copied()),
                     primary_manager_temporary_password_expired: None,
+                    created_at: None,
                     blocks,
                 }
             })
@@ -846,6 +847,7 @@ impl SaasTenantService {
             primary_manager_temporary_password_expires_at: primary_expires_at,
             primary_manager_temporary_password_expired: primary_expires_at
                 .map(|at| self.state.now() >= at),
+            created_at: None,
             blocks: updated_blocks,
         })
     }

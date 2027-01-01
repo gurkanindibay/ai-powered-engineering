@@ -56,6 +56,7 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
       final receipt = snapshot.data;
       return AppFullscreenPage(
         title: AppStrings.receiptPageTitle,
+        subtitleMaxLines: 2,
         subtitle: receipt == null
             ? AppStrings.receiptPageSubtitle
             : '${AppStrings.receiptPageSubtitle} • ${receipt.receiptNumber}',

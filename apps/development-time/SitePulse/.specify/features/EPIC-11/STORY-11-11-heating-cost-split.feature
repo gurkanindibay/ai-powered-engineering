@@ -101,3 +101,9 @@ Feature: Heating costs split by meter readings and area
     Given a heating period whose label already mentions heating
     When the period is approved into dues
     Then each flat's due period keeps that label without repeating the debt type
+
+  @SC-11-11-13 @layer:flutter @linked @core @role_manager
+  Scenario: Heating reading fields have 12 px spacing between them
+    Given the manager opens the heating readings form on a phone
+    When the previous, current and area fields are shown
+    Then each field has 12 px of space before the next one

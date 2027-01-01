@@ -244,27 +244,23 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Semantics(
+          SingleChildScrollView(scrollDirection: Axis.horizontal, child: Semantics(
             container: true,
             explicitChildNodes: true,
             role: SemanticsRole.tabBar,
-            child: Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                for (final s in FinanceSection.values.where(_canOpen))
-                  SpFilterChip(
-                    id: 'finance_tab_${s.name}',
-                    label: _waitingCount(s) > 0
-                        ? '${s.label} (${_waitingCount(s)})'
-                        : s.label,
-                    selected: _section == s,
-                    onSelected: () => _selectSection(s),
-                    tab: true,
-                  ),
-              ],
-            ),
-          ),
+            child: Row(spacing: AppSpacing.sm, children: [
+              for (final s in FinanceSection.values.where(_canOpen))
+                SpFilterChip(
+                  id: 'finance_tab_${s.name}',
+                  label: _waitingCount(s) > 0
+                      ? '${s.label} (${_waitingCount(s)})'
+                      : s.label,
+                  selected: _section == s,
+                  onSelected: () => _selectSection(s),
+                  tab: true,
+                ),
+            ]),
+          )),
           const SizedBox(height: AppSpacing.lg),
           KeyedSubtree(key: ValueKey('${_section.name}-$_reload'), child: _body()), // testid-lint: ignore
         ],

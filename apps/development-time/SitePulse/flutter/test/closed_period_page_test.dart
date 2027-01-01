@@ -534,7 +534,7 @@ void main() {
         find.text('Kapanıştan sonra tahsil edilen (güncel)'),
         findsOneWidget,
       );
-      expect(find.textContaining('Tahsilat:'), findsWidgets);
+      expect(find.text('Tahsilat'), findsWidgets);
       expect(find.text('İncelendi'), findsOneWidget);
       final closedAt = DateFormat('dd.MM.yyyy HH:mm')
           .format(DateTime.utc(2026, 2).toLocal());
@@ -543,9 +543,43 @@ void main() {
       expect(find.textContaining('v1 farkı: Tahakkuk ₺25,00'), findsOneWidget);
       expect(find.textContaining('Tahakkuk: ₺100,00'), findsOneWidget);
       expect(find.textContaining('Tahakkuk: ₺125,00'), findsWidgets);
-      expect(find.textContaining('Tahsilat: ₺7,00'), findsOneWidget);
+      expect(find.text('₺7,00'), findsOneWidget);
     },
   );
+
+  // covers: SC-07-14-18
+  testWidgets('shows frozen and live figures in two labelled cards', (
+    tester,
+  ) async {
+    final period = DuesPeriodItem(
+      id: 'p1',
+      siteId: 's1',
+      periodName: '2026-01',
+      dueDate: DateTime(2026),
+      status: 'CLOSED',
+      reviewStatus: 'REVIEWED',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ClosedPeriodPage(period: period, repository: _Repository()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: find.text('Kapanışta (sabit)'),
+        matching: find.byType(Card),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Kapanıştan sonra tahsil edilen (güncel)'),
+        matching: find.byType(Card),
+      ),
+      findsOneWidget,
+    );
+  });
 
   // covers: SC-07-14-06
   testWidgets('offers the closing pack of every closing record', (

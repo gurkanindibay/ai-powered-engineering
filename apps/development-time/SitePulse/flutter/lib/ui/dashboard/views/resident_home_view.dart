@@ -147,7 +147,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
     final unit = controller.activeUnit;
     final statementSubtitle = unit.displayLabel.isEmpty
         ? unit.siteName
-        : '${unit.siteName} • ${unit.displayLabel}';
+        : '${unit.displayLabel} • ${unit.siteName}';
     final primary = <Widget>[
       _buildStatementEntryCard(context, unit.id, statementSubtitle),
       const SizedBox(height: 16),

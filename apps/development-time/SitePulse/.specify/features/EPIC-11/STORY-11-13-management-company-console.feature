@@ -95,3 +95,10 @@ Feature: Portfolio summary and fee invoices
   Scenario: Company forms name the action they perform
     Given an administrator opens a company form
     Then saving, linking, adding and previewing actions have distinct labels
+
+  @SC-11-13-05 @layer:flutter @linked @core @role_saas
+  Scenario: Company rows stack their figures and truncate e-mail on a phone
+    Given a company with a site and a member e-mail at 375 px
+    When the company detail is shown
+    Then the site figures each sit on their own line
+    And the member e-mail is truncated rather than broken mid-word

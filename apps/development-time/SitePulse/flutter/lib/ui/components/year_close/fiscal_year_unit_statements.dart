@@ -109,90 +109,104 @@ class _StatementDetail extends StatelessWidget {
   final Widget? download;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SpStatusBadge(
-        label: switch (statement.snapshotStatus) {
-          'FINAL' => 'Kesinleşti',
-          'VOIDED' => 'Geçersiz',
-          _ => 'Taslak',
-        },
-        tone: switch (statement.snapshotStatus) {
-          'FINAL' => SpTone.success,
-          'VOIDED' => SpTone.danger,
-          _ => SpTone.warning,
-        },
-      ),
-      if ([
-        statement.ownerName,
-        statement.tenantName,
-      ].any((name) => name != null && name.trim().isNotEmpty))
-        Text(
-          [
-            if (statement.ownerName case final name?) 'Malik: $name',
-            if (statement.tenantName case final name?) 'Kiracı: $name',
-          ].join(' · '),
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-      if (statement.snapshotStatus == 'DRAFT')
-        const Text(
-          'Genel kurul kararına kadar taslaktır; karar kaydedilince kesinleşir.',
-        ),
-      if (statement.decisionNumber case final number?)
-        testId(
-          'fiscal_year_statement_decision_link',
-          TextButton.icon(
-            key: const Key('fiscal_year_statement_decision_link'),
-            onPressed: () => AppFullscreenPage.push<void>(
-              context: context,
-              builder: (_) => FinanceHubPage(
-                siteName: '',
-                initialSection: FinanceSection.assembly,
-                accountant: role == UserRole.accountant,
-                readOnly: role == UserRole.auditor,
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SpStatusBadge(
+            label: switch (statement.snapshotStatus) {
+              'FINAL' => 'Kesinleşti',
+              'VOIDED' => 'Geçersiz',
+              _ => 'Taslak',
+            },
+            tone: switch (statement.snapshotStatus) {
+              'FINAL' => SpTone.success,
+              'VOIDED' => SpTone.danger,
+              _ => SpTone.warning,
+            },
+          ),
+          if ([
+            statement.ownerName,
+            statement.tenantName,
+          ].any((name) => name != null && name.trim().isNotEmpty))
+            Text(
+              [
+                if (statement.ownerName case final name?) 'Malik: $name',
+                if (statement.tenantName case final name?) 'Kiracı: $name',
+              ].join(' · '),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          if (statement.snapshotStatus == 'DRAFT')
+            const Text(
+              'Genel kurul kararına kadar taslaktır; karar kaydedilince kesinleşir.',
+            ),
+          if (statement.decisionNumber case final number?)
+            testId(
+              'fiscal_year_statement_decision_link',
+              TextButton.icon(
+                key: const Key('fiscal_year_statement_decision_link'),
+                onPressed: () => AppFullscreenPage.push<void>(
+                  context: context,
+                  builder: (_) => FinanceHubPage(
+                    siteName: '',
+                    initialSection: FinanceSection.assembly,
+                    accountant: role == UserRole.accountant,
+                    readOnly: role == UserRole.auditor,
+                  ),
+                ),
+                icon: const Icon(Icons.gavel_outlined, size: 16),
+                label: Text('Karar #$number'),
               ),
             ),
-            icon: const Icon(Icons.gavel_outlined, size: 16),
-            label: Text('Karar #$number'),
+          Text(
+            '${_dueDateLabel(statement.periodStart)} – '
+            '${_dueDateLabel(statement.periodEnd)} · v${statement.snapshotVersion}',
           ),
-        ),
-      Text(
-        '${_dueDateLabel(statement.periodStart)} – '
-        '${_dueDateLabel(statement.periodEnd)} · v${statement.snapshotVersion}',
+          _figure(
+            context,
+            'Açılış bakiyesi',
+            formatTry(statement.openingBalance),
+          ),
+          if (statement.openingCredit > Decimal.zero)
+            _figure(
+              context,
+              'Devir alacağı (avans)',
+              formatTry(statement.openingCredit),
+            ),
+          _figure(context, 'Tahakkuk', formatTry(statement.accrued)),
+          _figure(context, 'Gecikme bedeli', formatTry(statement.lateFees)),
+          _figure(context, 'Düzeltmeler', formatTry(statement.adjustments)),
+          _figure(context, 'Ödenen', formatTry(statement.paid)),
+          _figure(
+            context,
+            'Kapanış bakiyesi',
+            formatTry(statement.closingBalance),
+          ),
+          if ((statement.advanceBalance ?? Decimal.zero) > Decimal.zero)
+            _figure(
+              context,
+              'Avans bakiyesi',
+              formatTry(statement.advanceBalance!),
+            ),
+          if (statement.carriedForwardDebts.isNotEmpty)
+            Text(
+              'Devreden borçlar',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          for (final debt in statement.carriedForwardDebts)
+            ListTile(
+              title: Text(
+                '${periodKeyLabel(debt.period)} · ${formatTry(debt.remaining)}',
+              ),
+              subtitle: Text('Son ödeme: ${_dueDateLabel(debt.dueDate)}'),
+            ),
+          ?download,
+        ],
       ),
-      _figure(context, 'Açılış bakiyesi', formatTry(statement.openingBalance)),
-      if (statement.openingCredit > Decimal.zero)
-        _figure(
-          context,
-          'Devir alacağı (avans)',
-          formatTry(statement.openingCredit),
-        ),
-      _figure(context, 'Tahakkuk', formatTry(statement.accrued)),
-      _figure(context, 'Gecikme bedeli', formatTry(statement.lateFees)),
-      _figure(context, 'Düzeltmeler', formatTry(statement.adjustments)),
-      _figure(context, 'Ödenen', formatTry(statement.paid)),
-      _figure(context, 'Kapanış bakiyesi', formatTry(statement.closingBalance)),
-      if ((statement.advanceBalance ?? Decimal.zero) > Decimal.zero)
-        _figure(
-          context,
-          'Avans bakiyesi',
-          formatTry(statement.advanceBalance!),
-        ),
-      if (statement.carriedForwardDebts.isNotEmpty)
-        Text(
-          'Devreden borçlar',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-      for (final debt in statement.carriedForwardDebts)
-        ListTile(
-          title: Text(
-            '${periodKeyLabel(debt.period)} · ${formatTry(debt.remaining)}',
-          ),
-          subtitle: Text('Son ödeme: ${_dueDateLabel(debt.dueDate)}'),
-        ),
-      ?download,
-    ],
+    ),
   );
 
   Widget _figure(BuildContext context, String label, String amount) => Padding(

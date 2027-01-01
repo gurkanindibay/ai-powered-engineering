@@ -21,7 +21,13 @@ class _CompanyRepository extends Fake implements FinanceOperationsRepository {
   Future<FinanceRecord> companySummary(int id) async => {
     'company': {'id': id, 'name': 'Yönetim şirketi'},
     'sites': <FinanceRecord>[
-      {'site_id': '9', 'site_name': 'Kardelen', 'monthly_fee': '100', 'vat_rate': '20', 'units': 4},
+      {
+        'site_id': '9',
+        'site_name': 'Kardelen',
+        'monthly_fee': '100',
+        'vat_rate': '20',
+        'units': 4,
+      },
     ],
     'total_receivables': '0',
     'total_monthly_fees': '0',
@@ -42,6 +48,18 @@ class _CompanyRepository extends Fake implements FinanceOperationsRepository {
   Future<List<FinanceRecord>> feeInvoices(int id) async => [];
 }
 
+class _CompactCompanyRepository extends _CompanyRepository {
+  @override
+  Future<List<FinanceRecord>> companyMembers(int id) async => [
+    {
+      'membership_id': 1,
+      'user_ref': 'u-1',
+      'full_name': 'Ayşe Yılmaz',
+      'email': 'uzun.adres@example.test',
+    },
+  ];
+}
+
 Future<void> _tap(WidgetTester tester, String id) async {
   final target = find.byKey(Key(id));
   await tester.ensureVisible(target);
@@ -50,25 +68,72 @@ Future<void> _tap(WidgetTester tester, String id) async {
 }
 
 void main() {
-  testWidgets('company form uses neutral wording while a request is running', (tester) async {
+  testWidgets('company form uses neutral wording while a request is running', (
+    tester,
+  ) async {
     final pending = Completer<void>();
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
-      builder: (context) => TextButton(
-        onPressed: () => showFinanceForm(
-          context, title: 'Bağla', fields: const [], submitLabel: 'Bağla',
-          save: (_) => pending.future,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showFinanceForm(
+                context,
+                title: 'Bağla',
+                fields: const [],
+                submitLabel: 'Bağla',
+                save: (_) => pending.future,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
         ),
-        child: const Text('Open'),
       ),
-    ))));
+    );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('finance_ops_save')));
     await tester.pump();
     expect(find.text('İşleniyor…'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byKey(const Key('finance_ops_save'))).onPressed, isNull);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('finance_ops_save')))
+          .onPressed,
+      isNull,
+    );
     pending.complete();
     await tester.pumpAndSettle();
+  });
+
+  // covers: SC-11-13-05
+  testWidgets('company rows stack figures and truncate e-mail on a phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showCompanies(context, _CompactCompanyRepository(), const []),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'finance_ops_company_44');
+
+    expect(find.textContaining('4 bağımsız bölüm'), findsOneWidget);
+    expect(find.textContaining('Bu ay tahsilat'), findsOneWidget);
+    final email = tester.widget<Text>(find.text('uzun.adres@example.test'));
+    expect(email.maxLines, 1);
+    expect(email.overflow, TextOverflow.ellipsis);
   });
 
   // covers: SC-11-13-20

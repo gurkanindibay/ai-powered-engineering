@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/unit_matching_criteria_card.dart';
+import 'package:sitepulse/ui/components/virtual_iban_card.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -40,6 +41,50 @@ DashboardController _controllerWithCriteria({
 }
 
 void main() {
+  // covers: SC-01-04-15
+  testWidgets(
+    'hiding the duplicate criteria IBAN leaves one labelled block with a copy label',
+    (tester) async {
+      final controller = _controllerWithCriteria(
+        role: UserRole.homeOwner,
+        fullName: 'Malik Ayşe Yılmaz',
+        payerNames: const ['Malik Ayşe Yılmaz'],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const VirtualIbanCard(
+                    iban: 'TR120001001234567890123456',
+                    unitDesc: 'A Blok D:14',
+                  ),
+                  UnitMatchingCriteriaCard(
+                    controller: controller,
+                    showVirtualIban: false,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('TR120001001234567890123456'), findsOneWidget);
+      expect(find.text('Daireye Özel Sanal IBAN'), findsOneWidget);
+      expect(find.text('Daireme Özel Sanal IBAN (1. Öncelik)'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(VirtualIbanCard),
+          matching: find.text('Kopyala'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('tenant sees only their own payer name without owner heading', (
     tester,
   ) async {
@@ -91,29 +136,30 @@ void main() {
     expect(find.text('Malik Ayşe Yılmaz'), findsNothing);
   });
 
-  testWidgets('tenant sees no payer chip when their own name is not registered', (
-    tester,
-  ) async {
-    final controller = _controllerWithCriteria(
-      role: UserRole.homeResident,
-      fullName: 'Deniz Kiracı',
-      payerNames: const ['Malik Ayşe Yılmaz'],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: UnitMatchingCriteriaCard(controller: controller),
+  testWidgets(
+    'tenant sees no payer chip when their own name is not registered',
+    (tester) async {
+      final controller = _controllerWithCriteria(
+        role: UserRole.homeResident,
+        fullName: 'Deniz Kiracı',
+        payerNames: const ['Malik Ayşe Yılmaz'],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: UnitMatchingCriteriaCard(controller: controller),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Deniz Kiracı'), findsNothing);
-    expect(find.text('Malik Ayşe Yılmaz'), findsNothing);
-  });
+      expect(find.text('Deniz Kiracı'), findsNothing);
+      expect(find.text('Malik Ayşe Yılmaz'), findsNothing);
+    },
+  );
 
   testWidgets('owner still sees all payer names and edit button', (
     tester,

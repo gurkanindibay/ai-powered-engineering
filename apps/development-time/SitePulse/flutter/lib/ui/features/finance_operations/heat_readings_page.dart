@@ -169,6 +169,7 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
                     : PresubmitStrings.heatInvalidPrevious,
               ),
             ),
+            const SizedBox(height: 12),
             testId(
               'heat_current_${entry.key}',
               TextFormField(
@@ -192,7 +193,8 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
                 },
               ),
             ),
-            if (widget.showAreaWeight)
+            if (widget.showAreaWeight) ...[
+              const SizedBox(height: 12),
               testId(
                 'heat_weight_${entry.key}',
                 TextFormField(
@@ -214,6 +216,7 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
                   },
                 ),
               ),
+            ],
           ],
         ],
       ),

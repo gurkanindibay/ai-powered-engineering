@@ -28,6 +28,7 @@ import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
+import '../read_only_settings.dart';
 import '../sp_dialog_pages.dart';
 import '../site_today.dart';
 import '../../payments/finance/finance_workflow.dart'
@@ -493,6 +494,10 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
                 ),
             ],
           ),
+        if (widget.role == UserRole.auditor) ...[
+          const ReadOnlyBadge(),
+          const SizedBox(height: 8),
+        ],
         const SizedBox(height: 12),
         testId(
           'fiscal_year_state',
@@ -551,10 +556,14 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             'Yıl sonu özeti · v${_snapshot!.version}',
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          Text('Gelir (tahakkuk): ${formatTry(_snapshot!.totalIncome)}'),
-          Text('Gider: ${formatTry(_snapshot!.totalExpense)}'),
-          Text('Yedek akçe: ${formatTry(_snapshot!.reserveBalance)}'),
-          Text('Toplam borç: ${formatTry(_snapshot!.totalDebt)}'),
+          ReadOnlyFigureList(
+            rows: [
+              ('Gelir (tahakkuk)', formatTry(_snapshot!.totalIncome)),
+              ('Gider', formatTry(_snapshot!.totalExpense)),
+              ('Yedek akçe', formatTry(_snapshot!.reserveBalance)),
+              ('Toplam borç', formatTry(_snapshot!.totalDebt)),
+            ],
+          ),
         ],
         if (year.snapshotVersion != null && _documents != null)
           FiscalYearDocuments(

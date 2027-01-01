@@ -123,7 +123,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     RepositoryRegistry.registerSessionRefresh(widget.controller.refreshSession);
-    RepositoryRegistry.registerCurrentUserId(() => widget.controller.userSession.id);
+    RepositoryRegistry.registerCurrentUserId(
+      () => widget.controller.userSession.id,
+    );
     widget.controller.addListener(_onControllerUpdate);
     if (widget.controller.userRole == UserRole.saasAdmin) {
       widget.controller.loadSaasSites();
@@ -274,8 +276,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               : (session.role == UserRole.saasAdmin
                     ? 'Siteler'
                     : 'Sakinler & Malikler'),
-          shortLabel:
-              session.role == UserRole.siteManager && isManagerCockpit
+          shortLabel: session.role == UserRole.siteManager && isManagerCockpit
               ? 'Sakinler'
               : null,
         ),
@@ -313,7 +314,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     // At 320 px the wordmark and a second chip would leave both chips as
     // unreadable stubs, so only the site (or the role) is named.
-    final narrow = MediaQuery.sizeOf(context).width < AppBreakpoints.narrowPhone;
+    final narrow =
+        MediaQuery.sizeOf(context).width < AppBreakpoints.narrowPhone;
+    final phone = MediaQuery.sizeOf(context).width < AppBreakpoints.phone;
     final siteChipShown =
         !largeText &&
         session.role == UserRole.siteManager &&
@@ -331,6 +334,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
     return AppBar(
+      toolbarHeight: phone ? 88 : null,
       titleSpacing: AppSpacing.lg,
       title: Row(
         children: [
@@ -373,8 +377,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 child: Text(
                   session.role.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
                   style: TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary(context),
@@ -414,13 +417,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       Flexible(
                         child: Text(
                           session.siteName,
+                          softWrap: true,
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.primaryText(context),
                             fontWeight: FontWeight.w600,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
@@ -434,25 +436,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
       actions: [
         Padding(
           padding: const EdgeInsets.only(right: AppSpacing.sm),
-          child: _profileRoute((open) => testId(
-            'btn_open_profile',
-            IconButton(
-              tooltip: 'Profil, tema ve çıkış',
-              onPressed: open,
-              icon: CircleAvatar(
-                radius: 16,
-                backgroundColor: AppColors.primaryFill,
-                child: Text(
-                  initial,
-                  style: const TextStyle(
-                    color: AppColors.onFill,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
+          child: _profileRoute(
+            (open) => testId(
+              'btn_open_profile',
+              IconButton(
+                tooltip: 'Profil, tema ve çıkış',
+                onPressed: open,
+                icon: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: AppColors.primaryFill,
+                  child: Text(
+                    initial,
+                    style: const TextStyle(
+                      color: AppColors.onFill,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
             ),
-          )),
+          ),
         ),
       ],
     );
@@ -571,28 +575,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (wide && destinations.length > 1) ...[
-                  NavigationRail(
-                    selectedIndex: safeIndex,
-                    onDestinationSelected: _selectTab,
-                    labelType: NavigationRailLabelType.all,
-                    minWidth: 88,
-                    indicatorColor: AppColors.accentCyan.withValues(
-                      alpha: 0.18,
+              NavigationRail(
+                selectedIndex: safeIndex,
+                onDestinationSelected: _selectTab,
+                labelType: NavigationRailLabelType.all,
+                minWidth: 88,
+                indicatorColor: AppColors.accentCyan.withValues(alpha: 0.18),
+                destinations: [
+                  for (final d in destinations)
+                    NavigationRailDestination(
+                      icon: _navIcon(d, active: false),
+                      selectedIcon: _navIcon(d, active: true),
+                      label: Text(d.label),
                     ),
-                    destinations: [
-                      for (final d in destinations)
-                        NavigationRailDestination(
-                          icon: _navIcon(d, active: false),
-                          selectedIcon: _navIcon(d, active: true),
-                          label: Text(d.label),
-                        ),
-                    ],
-                  ),
-                  VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: AppColors.border(context),
-                  ),
+                ],
+              ),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: AppColors.border(context),
+              ),
             ],
             Expanded(child: content),
           ],

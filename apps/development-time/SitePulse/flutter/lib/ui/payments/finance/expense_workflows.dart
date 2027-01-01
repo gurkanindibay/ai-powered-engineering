@@ -8,8 +8,11 @@ import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../navigation/sub_view.dart';
+import '../../components/read_only_settings.dart';
+
 import 'package:sitepulse_domain/domain/validation/person_validators.dart'
     show validateTaxId;
+
 import 'finance_workflow.dart';
 
 class ExpenseWorkflowActions extends StatelessWidget {
@@ -31,8 +34,7 @@ class ExpenseWorkflowActions extends StatelessWidget {
     children: [
       SubViewPage(
         path: 'vendors',
-        open: () =>
-            openFinancePage<void>(context, 'Tedarikçiler', _vendors()),
+        open: () => openFinancePage<void>(context, 'Tedarikçiler', _vendors()),
         builder: (_, trigger) => FinanceActionButton(
           id: 'finance_vendors',
           label: 'Tedarikçiler',
@@ -92,13 +94,15 @@ class ExpenseWorkflowActions extends StatelessWidget {
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      const ReadOnlyBadge(),
+                      const SizedBox(height: 8),
                       const Text(
                         'Yönetim onayı gerektiren fatura tutarı sınırı (bu tutarın üzeri onaya gider)',
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        'Fatura onay limiti: ${formatTry(limit)}',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      ReadOnlyFigureRow(
+                        label: 'Fatura onay limiti',
+                        value: formatTry(limit),
                       ),
                     ],
                   ),
@@ -118,6 +122,7 @@ class ExpenseWorkflowActions extends StatelessWidget {
     builder: (context, rows, reload) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (!canManage) ...[const ReadOnlyBadge(), const SizedBox(height: 8)],
         if (canManage)
           FinanceActionButton(
             id: 'finance_new_vendor',

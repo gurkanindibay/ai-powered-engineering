@@ -396,30 +396,63 @@ class _AuditFigures extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (report.figures case final figures?)
-        for (final (label, value) in [
-          ('Toplam gelir (tahakkuk)', formatTry(figures.totalIncome)),
-          ('Toplam gider', formatTry(figures.totalExpense)),
-          ('Net fark', formatTry(figures.netResult)),
-          ('Yedek akçe bakiyesi', formatTry(figures.reserveBalance)),
-          ('Daire borçları', formatTry(figures.receivables)),
-          ('Borçlu daire sayısı', '${figures.debtorCount}'),
-        ])
-          ListTile(dense: true, title: Text(label), trailing: Text(value)),
+        Card(
+          margin: const EdgeInsets.only(top: AppSpacing.sm),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Text(
+                    'Rakamlar',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                for (final (label, value) in [
+                  ('Toplam gelir (tahakkuk)', formatTry(figures.totalIncome)),
+                  ('Toplam gider', formatTry(figures.totalExpense)),
+                  ('Net fark', formatTry(figures.netResult)),
+                  ('Yedek akçe bakiyesi', formatTry(figures.reserveBalance)),
+                  ('Daire borçları', formatTry(figures.receivables)),
+                  ('Borçlu daire sayısı', '${figures.debtorCount}'),
+                ])
+                  ListTile(
+                    dense: true,
+                    title: Text(label),
+                    trailing: Text(value),
+                  ),
+              ],
+            ),
+          ),
+        ),
       if (report.openFindings.isNotEmpty) ...[
         const SizedBox(height: AppSpacing.sm),
-        Text(
-          'Kabul edilen uyarılar',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        for (final finding in report.openFindings)
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.flag_outlined),
-            title: Text(finding.replaceAll(' [Uyarı]', '')),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  'Kabul edilen uyarılar',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              for (final finding in report.openFindings)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.flag_outlined),
+                  title: Text(finding.replaceAll(' [Uyarı]', '')),
+                ),
+            ],
           ),
+        ),
       ],
     ],
   );

@@ -606,9 +606,16 @@ class _DeleteSitePageState extends State<_DeleteSitePage> {
     final site = widget.site;
     final manager = site.adminName.isEmpty ? site.adminEmail : site.adminName;
     final blocks = site.blocks.isEmpty ? '' : ' (${site.blocks.join(', ')})';
+    final created = site.createdAt;
+    final createdLabel = created == null
+        ? null
+        : 'Oluşturma: ${created.toLocal().day.toString().padLeft(2, '0')}.'
+              '${created.toLocal().month.toString().padLeft(2, '0')}.'
+              '${created.toLocal().year}';
     final identity = [
       if (site.city.isNotEmpty) site.city,
       if (site.adminName.isNotEmpty) 'Yönetici: ${site.adminName}',
+      if (createdLabel != null) createdLabel,
       if (site.adminEmail.isNotEmpty) site.adminEmail,
     ].join(' · ');
     final affected = [

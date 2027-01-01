@@ -131,3 +131,9 @@ Feature: Flat-by-flat dues ledger and filtering
     Given a manager has a populated dues period on a wide screen
     When the manager opens the dues status segment
     Then the unit list appears before the expanded period summaries
+
+  @SC-02-02-18 @layer:flutter @linked @core @role_manager
+  Scenario: Dues filter chips stay in one scrollable row on a phone
+    Given the manager opens the dues flats at 375 px
+    When the filter chips are shown
+    Then they stay on one row that scrolls sideways

@@ -157,3 +157,16 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given the ledger tab is open in a new calendar year
     When the accountant picks the previous year and downloads the KMK 35 report
     Then the account report request carries the chosen year
+
+  @SC-11-07-16 @layer:flutter @linked @core @role_accountant
+  Scenario: Finance desk tabs stay in one horizontal row on a phone
+    Given the accountant opens the finance desk at 375 px
+    When the section tabs are shown
+    Then they sit on one row that scrolls sideways
+
+  @SC-11-07-17 @layer:flutter @linked @core @role_auditor
+  Scenario: A read-only invoice limit is a labelled row marked read-only
+    Given the auditor opens the invoice approval limit
+    When the read-only settings are shown
+    Then the limit has its own label and amount
+    And the screen carries a Salt okunur mark

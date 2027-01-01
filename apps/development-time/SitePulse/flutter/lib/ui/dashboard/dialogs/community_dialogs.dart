@@ -14,6 +14,7 @@ import '../../components/app_fullscreen_page.dart';
 import '../../design_system/sp_clipboard.dart';
 import '../../design_system/sp_feedback.dart';
 import '../../design_system/sp_share.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../dashboard_controller.dart';
@@ -383,38 +384,32 @@ Widget _buildAnnouncementItem(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: tagColor.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: tagColor.withValues(alpha: 0.4)),
-              ),
-              child: Text(
-                tag,
-                style: TextStyle(
-                  color: tagColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: tagColor.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: tagColor.withValues(alpha: 0.4)),
+          ),
+          child: Text(
+            tag,
+            style: TextStyle(
+              color: tagColor,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                date,
-                textAlign: TextAlign.end,
-                style: TextStyle(
-                  color: AppColors.textSecondary(context),
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
+        if (date.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            date,
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: 12,
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         testId(
           'site_announcement_title',

@@ -179,3 +179,9 @@ Feature: Official digital payment receipt and voucher export
     Given a receipt that only loaded the advance balance
     When the resident reads the account statement
     Then its title reads Avans yükleme followed by the amount
+
+  @SC-09-04-24 @layer:flutter @linked @core @role_auditor
+  Scenario: Receipt detail groups identity, allocation and bank line under headings
+    Given a bank-statement receipt with a linked bank line
+    When the auditor opens the receipt detail
+    Then Makbuz bilgileri, Dağıtım and Banka ekstre satırı are separate cards
