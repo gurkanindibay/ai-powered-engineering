@@ -1,5 +1,9 @@
 # SitePulse Test Strategy and Report (single source)
 
+Title transfer widget coverage checks inline buyer and seller-pays reason errors, their clearing after correction, and preservation of the confirmation and password check.
+
+Accountant board and contact widget tests cover disabled empty filters and clearing filters that return no results. Shared filter-chip tests cover disabled interaction, themes and text scaling. Capital project widget tests require an explicit category and show over-balance payment errors inline.
+
 Compact page-header widget tests cover inline action callbacks in both themes at 2× text scale and phone and desktop widths.
 
 Year-end PDF section tests verify Turkish budget and governance labels while
@@ -22,9 +26,9 @@ end, consistent staff and resident opening fees, and unpaid late fees charged
 after close. Flutter model tests cover decimal parsing of separate charged and
 collected fee figures.
 
-The capital disbursement browser scenario waits for the expected 409 response
-and checks that no disbursement was stored. Its client-error allowance is
-restricted to the disbursement POST for that scenario.
+The capital disbursement browser scenario checks the inline over-balance error,
+that no disbursement request is sent, and that no disbursement was stored.
+Backend integration coverage independently checks rejection of an overdrawn payment.
 
 SaaS site regression coverage checks manager email validation, atomic identity and site updates, login and password changes after reload, and site address audit visibility with unrelated addresses excluded. Flutter tests cover malformed email input and the audit address label.
 

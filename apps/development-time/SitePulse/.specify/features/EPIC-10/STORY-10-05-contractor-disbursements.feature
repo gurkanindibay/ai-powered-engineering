@@ -14,7 +14,7 @@ Feature: Contractor milestone disbursements and capital reserve
     And the "reserve" capital metric shows 3000.00
     And a single contractor disbursement of 1000.00 is stored
 
-  @SC-10-05-02 @GUI-10-06 @layer:gui @core @role_manager @allow_capital_disbursement_conflict
+  @SC-10-05-02 @GUI-10-06 @layer:gui @core @role_manager
   Scenario: Disbursement larger than collected cash is refused
     Given the site manager opens the capital projects segment
     And the manager creates capital project "Asansör Revizyonu" with budget 500000.00 allocated by land share in 1 installments

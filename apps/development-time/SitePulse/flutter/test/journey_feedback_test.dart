@@ -216,6 +216,7 @@ void main() {
   });
 
   // covers: SC-08-05-17
+  // covers: SC-08-05-18
   testWidgets(
     'title transfer clears validation error before step-up and shows success toast without errors',
     (tester) async {
@@ -352,16 +353,22 @@ void main() {
       await tester.tap(transferAction);
       await tester.pumpAndSettle();
 
+      final confirmBtn = find.byKey(
+        const Key('module_confirm_transfer_ownership_btn'),
+      );
+      await tester.tap(confirmBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Yeni kat malikini seçin veya oluşturun.'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+
       await pickPerson(tester, 'module_transfer_new_owner_name_input', 7);
+      expect(find.text('Yeni kat malikini seçin veya oluşturun.'), findsNothing);
 
       final sellerPays = find.byKey(const Key('module_transfer_seller_pays'));
       await tester.ensureVisible(sellerPays);
       await tester.tap(sellerPays);
       await tester.pumpAndSettle();
 
-      final confirmBtn = find.byKey(
-        const Key('module_confirm_transfer_ownership_btn'),
-      );
       await tester.tap(confirmBtn);
       await tester.pumpAndSettle();
       expect(
@@ -375,6 +382,10 @@ void main() {
       await tester.ensureVisible(reasonField);
       await tester.enterText(reasonField, 'Satış sözleşmesi gereği');
       await tester.pumpAndSettle();
+      expect(
+        find.text('Satıcı öder talebi için en az 5 karakterlik gerekçe girin.'),
+        findsNothing,
+      );
 
       await tester.tap(confirmBtn);
       await tester.pumpAndSettle();

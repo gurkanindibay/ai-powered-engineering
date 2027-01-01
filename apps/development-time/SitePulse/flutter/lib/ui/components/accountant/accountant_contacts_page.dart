@@ -95,16 +95,36 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
           children: [
             _permissionBanner(context),
             const SizedBox(height: AppSpacing.md),
-            _searchControls(),
+            _searchControls(
+              hasOpenDebt: units.any(
+                (unit) =>
+                    _openDebt(unit) > Decimal.zero &&
+                    (_onlyOpenDebt || _matches(unit)),
+              ),
+            ),
             const SizedBox(height: AppSpacing.sm),
             if (filtered.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: AppSpacing.md),
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.md),
                 child: SpGuidanceCard(
                   icon: Icons.search_off,
                   title: AppStrings.accountantContactsNoMatches,
                   message: AppStrings.accountantContactsNoMatchesMessage,
                   tone: SpTone.neutral,
+                  action: TextButton(
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {
+                        _query = '';
+                        _onlyOpenDebt = false;
+                      });
+                    },
+                    child: Text(
+                      _onlyOpenDebt
+                          ? 'Tümünü göster'
+                          : AppStrings.accountantContactsSearchClear,
+                    ),
+                  ),
                 ),
               )
             else
@@ -164,7 +184,7 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
     ),
   );
 
-  Widget _searchControls() => Column(
+  Widget _searchControls({required bool hasOpenDebt}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       testId(
@@ -200,7 +220,9 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
         label: AppStrings.accountantContactsOpenDebtFilter,
         selected: _onlyOpenDebt,
         tone: SpTone.danger,
-        onSelected: () => setState(() => _onlyOpenDebt = !_onlyOpenDebt),
+        onSelected: _onlyOpenDebt || hasOpenDebt
+            ? () => setState(() => _onlyOpenDebt = !_onlyOpenDebt)
+            : null,
       ),
     ],
   );

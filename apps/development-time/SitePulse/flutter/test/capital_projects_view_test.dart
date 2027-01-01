@@ -197,7 +197,7 @@ void main() {
       },
     );
 
-    // covers: SC-10-01-01
+    // covers: SC-10-01-01, SC-10-01-15
     testWidgets(
       'CapitalProjectWizardPage validates input and creates new capital project',
       (tester) async {
@@ -233,6 +233,26 @@ void main() {
         await tester.tap(submitBtn);
         await tester.pumpAndSettle();
 
+        expect(find.text('Kategori seçimi zorunludur'), findsOneWidget);
+        expect(
+          controller.capitalProjects.any(
+            (p) => p.title == 'Çatı İzolasyon ve Su Yalıtımı',
+          ),
+          false,
+        );
+        final category = find.byKey(
+          const Key('dropdown_capital_project_category'),
+        );
+        await tester.ensureVisible(category);
+        await tester.tap(category);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Çatı & Dış Cephe Yalıtımı').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Kategori seçimi zorunludur'), findsNothing);
+        await tester.ensureVisible(submitBtn);
+        await tester.tap(submitBtn);
+        await tester.pumpAndSettle();
+
         // Verify new project added to controller
         expect(
           controller.capitalProjects.any(
@@ -244,6 +264,7 @@ void main() {
           controller.activeCapitalProject?.totalBudget,
           Decimal.parse('240000.00'),
         );
+        expect(controller.activeCapitalProject?.category, 'ROOF_FACADE');
       },
     );
 

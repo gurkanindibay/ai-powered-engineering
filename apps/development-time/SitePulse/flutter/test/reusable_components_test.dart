@@ -515,6 +515,44 @@ void main() {
       expect(tester.widget<FilterChip>(find.byType(FilterChip)).selected, isTrue);
     });
 
+    testWidgets('SpFilterChip exposes disabled state in both themes', (
+      tester,
+    ) async {
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        for (final tab in [false, true]) {
+          await _pump(
+            tester,
+            SpFilterChip(
+              label: 'Unavailable',
+              selected: false,
+              onSelected: null,
+              id: 'disabled_chip',
+              tab: tab,
+            ),
+            theme: theme,
+            textScale: 2,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<FilterChip>(find.byType(FilterChip)).onSelected,
+            isNull,
+          );
+          if (tab) {
+            final semantics = tester.widget<Semantics>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is Semantics &&
+                    widget.properties.label == 'Unavailable',
+              ),
+            );
+            expect(semantics.properties.enabled, isFalse);
+            expect(semantics.properties.onTap, isNull);
+          }
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+
     testWidgets('SpDirectoryScaffold shows rows in a bounded, paged layout', (tester) async {
       await tester.pumpWidget(MaterialApp(
         restorationScopeId: 'shared_directory_test',

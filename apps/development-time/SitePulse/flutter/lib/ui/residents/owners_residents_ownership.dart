@@ -17,6 +17,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
     DateTime? transferDate;
     bool newOwnerMovesIn = false;
     bool sellerPaysRemaining = false;
+    bool attemptedValidation = false;
     final sellerPaysReasonCtrl = TextEditingController();
     var settlementChoice = AdvanceExitSettlementChoice.keep;
     const sourceDebtor = 'OWNER';
@@ -81,21 +82,10 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                     onPressed: isSubmitting
                         ? null
                         : () async {
-                            if (newOwner == null) {
-                              showFormToast(
-                                ctx,
-                                'Yeni kat malikini seçin veya oluşturun.',
-                                ToastKind.error,
-                              );
-                              return;
-                            }
-                            if (sellerPaysRemaining &&
-                                sellerPaysReasonCtrl.text.trim().length < 5) {
-                              showFormToast(
-                                ctx,
-                                'Satıcı öder talebi için en az 5 karakterlik gerekçe girin.',
-                                ToastKind.error,
-                              );
+                            setDlgState(() => attemptedValidation = true);
+                            if (newOwner == null ||
+                                (sellerPaysRemaining &&
+                                    sellerPaysReasonCtrl.text.trim().length < 5)) {
                               return;
                             }
                             if (settlementChoice !=
@@ -401,6 +391,11 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                     onChanged: (value) => setDlgState(() => newOwner = value),
                     id: 'module_transfer_new_owner_name_input',
                   ),
+                  if (attemptedValidation && newOwner == null)
+                    Text(
+                      'Yeni kat malikini seçin veya oluşturun.',
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
                   const SizedBox(height: 12),
                   AdvanceExitSettlementFields(
                     advanceBalance: ho.advanceBalance,
@@ -437,9 +432,14 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                         textInputAction: TextInputAction.next,
                         key: const Key('module_transfer_seller_pays_reason'),
                         controller: sellerPaysReasonCtrl,
-                        decoration: const InputDecoration(
+                        onChanged: (_) => setDlgState(() {}),
+                        decoration: InputDecoration(
                           labelText: 'Satıcı öder gerekçesi (satış sözleşmesi)',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
+                          errorText: attemptedValidation &&
+                                  sellerPaysReasonCtrl.text.trim().length < 5
+                              ? 'Satıcı öder talebi için en az 5 karakterlik gerekçe girin.'
+                              : null,
                         ),
                       ),
                     ),

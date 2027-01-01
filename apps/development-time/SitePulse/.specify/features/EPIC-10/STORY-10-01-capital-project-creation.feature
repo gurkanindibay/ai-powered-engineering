@@ -97,3 +97,10 @@ Feature: Capital project creation and budget allocation
     Given the manager submits an empty project form
     When the manager enters a title and valid budget
     Then the required errors disappear without another submission
+
+  @SC-10-01-15 @layer:flutter @linked @edge @role_manager
+  Scenario: A new capital project requires an explicit category
+    Given the manager fills a new project without choosing a category
+    When the manager submits the form
+    Then the category field asks for a selection and no project is created
+    And choosing a category clears the error
