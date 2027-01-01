@@ -182,12 +182,14 @@ pub async fn unit_year_statements(
     let snapshot = select_snapshot(&inner, site_id, fiscal_year, None)?;
     let status = effective_snapshot_status(&inner, snapshot);
     let sname = site_name(&inner, site_id);
+    let decision = year_decision_number(&inner, site_id, fiscal_year);
     Ok(snapshot
         .units
         .iter()
         .cloned()
         .map(|statement| {
             let mut view = to_statement_view(&sname, snapshot, status, statement);
+            view.decision_number = decision;
             add_party_names(&inner, &mut view);
             view
         })
@@ -212,8 +214,20 @@ pub async fn unit_year_statement(
         .cloned()
         .ok_or_else(|| not_found("Unit statement was not found in this year snapshot"))?;
     let mut view = to_statement_view(&sname, snapshot, status, statement);
+    view.decision_number = year_decision_number(&inner, site_id, fiscal_year);
     add_party_names(&inner, &mut view);
     Ok(view)
+}
+
+fn year_decision_number(inner: &AppStateInner, site_id: &str, fiscal_year: i32) -> Option<i32> {
+    inner
+        .fiscal_year_assembly_decisions
+        .iter()
+        .filter(|decision| {
+            crate::auth::same_id(&decision.site_id, site_id) && decision.fiscal_year == fiscal_year
+        })
+        .max_by_key(|decision| (decision.recorded_at, decision.decision_number))
+        .map(|decision| decision.decision_number)
 }
 
 fn add_party_names(inner: &AppStateInner, view: &mut FiscalYearUnitStatementView) {
@@ -303,6 +317,7 @@ fn to_statement_view(
         statement,
         owner_name: None,
         tenant_name: None,
+        decision_number: None,
     }
 }
 

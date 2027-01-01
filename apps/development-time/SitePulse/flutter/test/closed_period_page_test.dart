@@ -401,6 +401,73 @@ void main() {
     expect(find.text('Yeniden açma iste'), findsOneWidget);
   });
 
+  testWidgets('the closed month puts correction paths and reopen at the top', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ClosedPeriodDetails(
+              period: DuesPeriodItem(
+                id: 'p1',
+                siteId: 's1',
+                periodName: '2026-01',
+                dueDate: DateTime(2026),
+                status: 'CLOSED',
+              ),
+              repository: _Repository(),
+              accountant: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final correction = find.byKey(const Key('closed_period_correction_paths'));
+    final reopen = find.text('Yeniden açma iste');
+    final record = find.textContaining('Kapanış kaydı · v2');
+    expect(correction, findsOneWidget);
+    expect(reopen, findsOneWidget);
+    expect(
+      tester.getTopLeft(correction).dy,
+      lessThan(tester.getTopLeft(record).dy),
+    );
+    expect(
+      tester.getTopLeft(reopen).dy,
+      lessThan(tester.getTopLeft(record).dy),
+    );
+  });
+
+  testWidgets('the closed month top actions fit a phone width', (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ClosedPeriodDetails(
+              period: DuesPeriodItem(
+                id: 'p1',
+                siteId: 's1',
+                periodName: '2026-01',
+                dueDate: DateTime(2026),
+                status: 'CLOSED',
+              ),
+              repository: _Repository(),
+              accountant: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Yeniden açma iste'), findsOneWidget);
+    expect(find.text('Düzeltme yollarını gör'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   // covers: SC-07-11-17
   testWidgets('auditor reads CR-1 guidance without opening a correction form', (
     tester,
@@ -585,7 +652,10 @@ void main() {
       expect(find.text('Şubat 2026'), findsOneWidget);
       expect(find.text('Ocak 2026'), findsOneWidget);
       expect(find.text('Aralık 2025'), findsOneWidget);
-      expect(find.text(AppStrings.auditorClosedPeriodsShowLess), findsOneWidget);
+      expect(
+        find.text(AppStrings.auditorClosedPeriodsShowLess),
+        findsOneWidget,
+      );
       expect(
         find.text(AppStrings.auditorClosedPeriodsPending(3)),
         findsNothing,

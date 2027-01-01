@@ -273,12 +273,6 @@ class _DuesManagementViewState extends State<DuesManagementView> {
       2 => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          DebtAgingWidget(
-            controller: widget.controller,
-            isEmbedded: true,
-            onRemindersSent: () => setState(() => _workspaceRevision++),
-          ),
-          const SizedBox(height: 16),
           ListenableBuilder(
             listenable: widget.controller.paymentsController,
             builder: (context, _) => CollectionsWorkspacePanel(
@@ -305,6 +299,12 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 ),
               ),
             ),
+          ),
+          const SizedBox(height: 16),
+          DebtAgingWidget(
+            controller: widget.controller,
+            isEmbedded: true,
+            onRemindersSent: () => setState(() => _workspaceRevision++),
           ),
         ],
       ),

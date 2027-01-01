@@ -3,6 +3,11 @@ import 'fiscal_year_guidance.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+
+import '../dues/dues_close_wizard.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -14,6 +19,7 @@ import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/statement_balance_repository.dart';
@@ -36,6 +42,7 @@ import 'year_close_labels.dart';
 import 'year_close_wizard.dart';
 
 part 'fiscal_year_month_badges.dart';
+part 'fiscal_year_waiting_months.dart';
 part 'fiscal_year_close_authority.dart';
 part 'fiscal_year_assembly_guard.dart';
 
@@ -53,6 +60,7 @@ class FiscalYearPage extends StatefulWidget {
     this.statements,
     this.onSessionRefresh,
     this.currentUserId,
+    this.periodList,
   });
 
   final FiscalYearRepository? repository;
@@ -64,6 +72,9 @@ class FiscalYearPage extends StatefulWidget {
   final StatementBalanceRepository? statements;
   final Future<void> Function()? onSessionRefresh;
   final String? currentUserId;
+
+  /// Lists the site's billing periods for the one-by-one month close shortcut.
+  final AccountantRepository? periodList;
 
   /// The "Mali yıl" action of the billing periods page.
   static Widget entryButton(
@@ -150,6 +161,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   }
 
   void _reloadMode() => _load(_selected);
+  void _refreshState(VoidCallback change) => setState(change);
 
   Future<void> _load([int? year]) async {
     final generation = ++_generation;
@@ -222,29 +234,6 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
         _permissionDenied = error is ApiFailure && error.isPermissionDenied;
       });
     }
-  }
-
-  /// Reads the year checks again without the loading spinner, so balances typed
-  /// for other accounts stay on screen.
-  Future<void> _refreshChecks(int year) async {
-    final generation = _generation;
-    try {
-      final checks = await _repository.yearCloseChecks(year);
-      if (!mounted || generation != _generation) return;
-      setState(() => _checks = checks);
-    } catch (error) {
-      AppLogger.warn(
-        'Fiscal year checks could not be read again',
-        tag: 'YearClose',
-        error: error,
-      );
-      if (mounted && generation == _generation) await _load(year);
-    }
-  }
-
-  Future<void> _startClose(int year) async {
-    await _pushYearCloseWizard(context, year, _repository, _periods);
-    if (mounted) await _load(year);
   }
 
   Future<void> _pickDecisionDate() async {
@@ -582,6 +571,8 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
           _siteMode,
           () => _startClose(year.year),
           _reloadMode,
+          waitingMonths: year.months.where((m) => m.isClosable).length,
+          onCloseWaiting: () => _closeWaitingMonths(year),
         ),
         if (year.rejectionFlag && year.isAudited) ...[
           const SizedBox(height: 16),

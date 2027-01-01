@@ -21,6 +21,7 @@ class FiscalYearUnitStatement {
     this.advanceBalance,
     this.ownerName,
     this.tenantName,
+    this.decisionNumber,
   });
 
   factory FiscalYearUnitStatement.fromJson(Map<String, dynamic> json) {
@@ -33,6 +34,7 @@ class FiscalYearUnitStatement {
           : readDecimal(json, 'advance_balance'),
       ownerName: json['owner_name'] as String?,
       tenantName: json['tenant_name'] as String?,
+      decisionNumber: (json['decision_number'] as num?)?.toInt(),
       periodStart: json['period_start'] as String,
       periodEnd: json['period_end'] as String,
       snapshotVersion: json['snapshot_version'] as int,
@@ -62,6 +64,9 @@ class FiscalYearUnitStatement {
   /// The flat's owner and tenant today.
   final String? ownerName;
   final String? tenantName;
+
+  /// The assembly decision that made this statement final, when recorded.
+  final int? decisionNumber;
   final String unitLabel;
   final String periodStart;
   final String periodEnd;

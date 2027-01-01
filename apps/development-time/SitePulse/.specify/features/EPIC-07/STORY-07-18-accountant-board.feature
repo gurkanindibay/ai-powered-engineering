@@ -169,3 +169,10 @@ Feature: Accountant board across sites
     Given an assigned site has pending exit advance requests
     When the accountant selects the waiting row on the home screen
     Then that site's approval queue opens
+
+  @SC-07-18-28 @layer:flutter @linked @core @role_accountant
+  Scenario: Pending corrections and payment reassignments are counted on the accountant home
+    Given an assigned site has pending accrual corrections and payment reassignment requests
+    When the accountant opens the home screen
+    Then the waiting list counts them per site
+    And the waiting list is hidden when no site has a pending request

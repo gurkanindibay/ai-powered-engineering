@@ -428,6 +428,10 @@ void main() {
         find.byKey(const Key('setup_step_first_accrual')),
         findsOneWidget,
       );
+      await tester.ensureVisible(
+        find.byKey(const Key('setup_step_first_accrual')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('setup_step_first_accrual')));
       expect(duesTapped, isTrue);
     },

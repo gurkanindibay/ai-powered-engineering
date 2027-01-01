@@ -1,0 +1,70 @@
+part of 'fiscal_year_page.dart';
+
+extension _WaitingMonthsClose on _FiscalYearPageState {
+  Future<void> _closeWaitingMonths(FiscalYearOverview year) async {
+    final closedIds = [
+      for (final month in year.months)
+        if (month.isClosable) month.periodId!,
+    ];
+    if (closedIds.isEmpty) return;
+    final listRepository = widget.periodList ?? RepositoryRegistry.accountant();
+    final controller = BillingPeriodCloseController(repository: widget.periods);
+    try {
+      final periods = await listRepository.periods(null);
+      final ordered = [
+        for (final id in closedIds)
+          ...periods.where((period) => period.id == id),
+      ];
+      for (final period in ordered) {
+        if (!mounted) break;
+        final closed = await launchCloseWizard(
+          context,
+          host: CloseWizardHost(
+            loadSummary: listRepository.periodSummary,
+            loadPeriods: () => _load(year.year),
+            loadOverview: () => _refreshChecks(year.year),
+          ),
+          closeController: controller,
+          period: period,
+        );
+        if (!closed) break;
+      }
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Waiting months could not be closed in turn',
+        tag: 'YearClose',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) {
+        SpToast.error(context, AppStrings.userErrorMessage(error));
+      }
+    } finally {
+      controller.dispose();
+    }
+    if (mounted) await _load(year.year);
+  }
+
+  /// Reads the year checks again without the loading spinner, so balances typed
+  /// for other accounts stay on screen.
+  Future<void> _refreshChecks(int year) async {
+    final generation = _generation;
+    try {
+      final checks = await _repository.yearCloseChecks(year);
+      if (!mounted || generation != _generation) return;
+      _refreshState(() => _checks = checks);
+    } catch (error) {
+      AppLogger.warn(
+        'Fiscal year checks could not be read again',
+        tag: 'YearClose',
+        error: error,
+      );
+      if (mounted && generation == _generation) await _load(year);
+    }
+  }
+
+  Future<void> _startClose(int year) async {
+    await _pushYearCloseWizard(context, year, _repository, _periods);
+    if (mounted) await _load(year);
+  }
+}

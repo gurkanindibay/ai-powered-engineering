@@ -65,6 +65,9 @@ pub struct FiscalYearUnitStatementView {
     pub owner_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tenant_name: Option<String>,
+    /// Decision that made this statement final, when the assembly recorded one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_number: Option<i32>,
 }
 
 /// Part 5: prior-period adjustment, responsibility transfer, or reopen event (SM-5, EC-12).

@@ -6,7 +6,21 @@ import 'package:sitepulse/ui/payments/finance/dispute_cards.dart';
 import 'package:sitepulse/ui/payments/resident_dispute_list.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
+import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+
+class _Years extends Fake implements FiscalYearRepository {
+  @override
+  Future<List<FiscalYearOverview>> fiscalYearTimeline() async => const [
+    FiscalYearOverview(
+      year: 2026,
+      state: 'AUDITED',
+      closedMonthCount: 12,
+      months: [],
+    ),
+  ];
+}
 
 class _Repository extends Fake implements PaymentsPhase3Repository {
   _Repository({this.waiting = const [], this.hasAccountant = false});
@@ -117,6 +131,7 @@ void main() {
           waiting: const [
             WaitingApproval(queue: 'ADJUSTMENTS', count: 2),
             WaitingApproval(queue: 'SELLER_PAYS_OVERRIDES', count: 1),
+            WaitingApproval(queue: 'PAYMENT_REASSIGNMENTS', count: 3),
           ],
         ),
       ),
@@ -125,8 +140,32 @@ void main() {
     expect(find.text('Onayınızı bekleyenler'), findsOneWidget);
     expect(find.text('Vazgeçme ve silme talepleri'), findsOneWidget);
     expect(find.text('Satıcı öder talepleri'), findsOneWidget);
+    expect(find.text('Ödeme aktarım talepleri'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
   });
+
+  // covers: SC-11-05-24
+  testWidgets(
+    'the home card counts an assembly decision waiting for the manager',
+    (tester) async {
+      await _pump(
+        tester,
+        WaitingApprovalsCard(
+          siteName: 'Begonya',
+          repository: _Repository(),
+          fiscalYears: _Years(),
+          includeAssemblyDecision: true,
+        ),
+      );
+
+      expect(find.text('Genel kurul kararı'), findsOneWidget);
+      expect(
+        find.byKey(const Key('waiting_approval_assembly')),
+        findsOneWidget,
+      );
+    },
+  );
 
   // covers: SC-11-05-24
   testWidgets('the home card is hidden when nothing waits', (tester) async {

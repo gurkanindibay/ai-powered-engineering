@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse/l10n/governance_strings.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
@@ -374,13 +375,39 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextButton.icon(
-            onPressed: () {
-              final target = _historyKey.currentContext;
-              if (target != null) Scrollable.ensureVisible(target);
-            },
-            icon: const Icon(Icons.history),
-            label: const Text('Kapanış geçmişine git'),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton.icon(
+                onPressed: () {
+                  final target = _historyKey.currentContext;
+                  if (target != null) Scrollable.ensureVisible(target);
+                },
+                icon: const Icon(Icons.history),
+                label: const Text('Kapanış geçmişine git'),
+              ),
+              testId(
+                'closed_period_correction_paths',
+                OutlinedButton.icon(
+                  key: const Key('closed_period_correction_paths'),
+                  onPressed: () => _openCorrectionGuidance(context),
+                  icon: const Icon(Icons.build_outlined),
+                  label: const Text('Düzeltme yollarını gör'),
+                ),
+              ),
+              if (widget.accountant &&
+                  widget.period.status == 'CLOSED' &&
+                  !widget.fiscalYearLocked)
+                ReopenRequestStatus(
+                  periodId: widget.period.id,
+                  pending: _pendingReopens,
+                  decided: _decidedReopens,
+                  onRequest: _requestReopen,
+                  onWithdraw: _withdrawReopen,
+                ),
+            ],
           ),
           Text(
             'Kapanış kaydı · v${latest.version}',
@@ -502,27 +529,6 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
                 ],
               ),
             ),
-          const SizedBox(height: 16),
-          testId(
-            'closed_period_correction_paths',
-            OutlinedButton.icon(
-              onPressed: () => _openCorrectionGuidance(context),
-              icon: const Icon(Icons.build_outlined),
-              label: const Text('Düzeltme yollarını gör'),
-            ),
-          ),
-          if (widget.accountant &&
-              widget.period.status == 'CLOSED' &&
-              !widget.fiscalYearLocked) ...[
-            const SizedBox(height: 8),
-            ReopenRequestStatus(
-              periodId: widget.period.id,
-              pending: _pendingReopens,
-              decided: _decidedReopens,
-              onRequest: _requestReopen,
-              onWithdraw: _withdrawReopen,
-            ),
-          ],
           const SizedBox(height: 24),
           Text(
             'Kapanış geçmişi',

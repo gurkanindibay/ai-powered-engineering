@@ -241,23 +241,15 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
             : '${ho.block} • Daire Atanmadı';
         final subtitle = 'Kat ${ho.floor} • Arsa Payı: ${ho.landShare}';
         final availableActions = widget.actionsFor(ho);
-        final promoteTransfer =
-            MediaQuery.sizeOf(context).width < AppBreakpoints.compactCard &&
-            _mode == UnitWorkspaceMode.actions;
         final body = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (promoteTransfer)
-              for (final action in availableActions.where(
-                (action) => action.id == 'transfer_ownership',
-              ))
-                _actionRow(context, ho, action),
             _identity(context, ho),
             const SizedBox(height: 12),
             _modeSwitch(context, ho.unitId),
             const SizedBox(height: 12),
             if (_mode == UnitWorkspaceMode.actions)
-              _actionList(context, ho, availableActions, promoteTransfer)
+              _actionList(context, ho, availableActions)
             else
               _information(context, ho),
             if (!widget.embedded) const SizedBox(height: 24),
@@ -452,14 +444,8 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
     BuildContext context,
     HomeOwnerItem ho,
     List<_WorkspaceAction> available,
-    bool transferPromoted,
   ) {
-    // Ownership transfer is a frequent action and should remain easy to find.
-    final actions = [
-      if (!transferPromoted)
-        ...available.where((a) => a.id == 'transfer_ownership'),
-      ...available.where((a) => a.id != 'transfer_ownership'),
-    ];
+    final actions = available;
     final groups = <String>[];
     for (final a in actions) {
       if (!groups.contains(a.group)) groups.add(a.group);

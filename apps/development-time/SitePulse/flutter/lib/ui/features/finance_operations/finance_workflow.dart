@@ -136,6 +136,7 @@ class FinanceField {
     this.helper,
     this.atLeast,
     this.atLeastMessage,
+    this.valueFrom,
   });
 
   final String name;
@@ -153,6 +154,9 @@ class FinanceField {
   /// Name of a decimal or date field whose value this one must not be lower than.
   final String? atLeast;
   final String? atLeastMessage;
+
+  /// Optional value derived from the other typed fields until edited by hand.
+  final String? Function(Map<String, String> values)? valueFrom;
 }
 
 /// Live detail built from the valid typed values; `null` hides it.
@@ -224,6 +228,37 @@ class _FinanceFormState extends State<_FinanceForm> {
   bool _busy = false;
   bool _errorShown = false;
   final _serverErrors = <String, String>{};
+  final Map<String, String> _autoFilled = {};
+
+  Map<String, String> get _typedValues => {
+    for (final input in _inputs.entries) input.key: input.value.text.trim(),
+  };
+
+  void _refreshDerived() {
+    for (final field in widget.fields) {
+      final derive = field.valueFrom;
+      if (derive == null) continue;
+      final input = _inputs[field.name]!;
+      final current = input.text.trim();
+      final auto = _autoFilled[field.name] ?? '';
+      if (current.isNotEmpty && current != auto) continue;
+      final next = derive(_typedValues) ?? '';
+      if (input.text != next) {
+        input.text = next;
+        if (next.isNotEmpty) {
+          _autoFilled[field.name] = next;
+        } else {
+          _autoFilled.remove(field.name);
+        }
+      }
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshDerived();
+  }
 
   @override
   void dispose() {
@@ -403,6 +438,7 @@ class _FinanceFormState extends State<_FinanceForm> {
                   if (choice == null || !state.mounted) return;
                   input.text = choice;
                   state.didChange(choice);
+                  _refreshDerived();
                   if (widget.preview != null || widget.breakdown != null) {
                     setState(() {});
                   }
@@ -473,6 +509,7 @@ class _FinanceFormState extends State<_FinanceForm> {
             ),
       forceErrorText: _serverErrors[field.name],
       onChanged: (_) {
+        _refreshDerived();
         if (_serverErrors.remove(field.name) != null ||
             widget.preview != null ||
             widget.breakdown != null) {

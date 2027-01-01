@@ -75,6 +75,15 @@ pub async fn waiting_approvals(
                     .filter(|d| others(&d.raised_by))
                     .count(),
             ));
+            counts.push((
+                ApprovalQueue::PaymentReassignments,
+                finance
+                    .payment_reassignments
+                    .iter()
+                    .filter(|r| own_site(&r.site_id) && r.status == REQUEST_PENDING)
+                    .filter(|r| others(&r.requested_by))
+                    .count(),
+            ));
         }
     }
     if may(Permission::PeriodReopenApprove) || may(Permission::LedgerManageAll) {

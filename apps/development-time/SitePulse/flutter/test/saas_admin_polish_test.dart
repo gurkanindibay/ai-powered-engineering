@@ -494,8 +494,12 @@ void main() {
     expect(find.text('Dikkat Gerektiren Site (Listede)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('saas_site_attention_filter')));
     await tester.pumpAndSettle();
-    expect(find.text('Lale'), findsOneWidget);
+    expect(find.text('Lale'), findsWidgets);
     expect(find.text('Papatya'), findsNothing);
+    await tester.tap(find.byKey(const Key('saas_waiting_expired_2')));
+    await tester.pumpAndSettle();
+    expect(reset, ['2']);
+    reset.clear();
 
     await tester.tap(find.byKey(const Key('btn_site_detail_2')));
     await tester.pumpAndSettle();

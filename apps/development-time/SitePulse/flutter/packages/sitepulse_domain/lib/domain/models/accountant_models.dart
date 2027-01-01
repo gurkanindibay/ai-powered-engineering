@@ -44,6 +44,8 @@ class AccountantBoardRow {
     this.closeDueDate,
     this.closeAvailable = false,
     this.pendingExitSettlements,
+    this.pendingCorrections = 0,
+    this.pendingPaymentReassignments = 0,
   }) : outstanding = outstanding ?? Decimal.zero,
        advanceBalance = advanceBalance ?? Decimal.zero;
 
@@ -82,6 +84,9 @@ class AccountantBoardRow {
     closeDueDate: DateTime.tryParse(json['close_due_date']?.toString() ?? ''),
     closeAvailable: json['close_available'] == true,
     pendingExitSettlements: json['pending_exit_settlements'] as int?,
+    pendingCorrections: json['pending_corrections'] as int? ?? 0,
+    pendingPaymentReassignments:
+        json['pending_payment_reassignments'] as int? ?? 0,
   );
 
   final String siteId;
@@ -121,4 +126,16 @@ class AccountantBoardRow {
 
   /// Null when the server cannot load the approval queue.
   final int? pendingExitSettlements;
+
+  /// Pending accrual corrections another person asked to approve.
+  final int pendingCorrections;
+
+  /// Pending payment reassignment requests another person asked to approve.
+  final int pendingPaymentReassignments;
+
+  /// Everything waiting for this accountant on this site.
+  int get pendingTotal =>
+      (pendingExitSettlements ?? 0) +
+      pendingCorrections +
+      pendingPaymentReassignments;
 }

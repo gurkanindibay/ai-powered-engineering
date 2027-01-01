@@ -109,6 +109,7 @@ pub enum ApprovalQueue {
     SellerPaysOverrides,
     AdvanceExitSettlements,
     PaymentPlans,
+    PaymentReassignments,
 }
 
 /// How many requests of one queue wait for the caller.

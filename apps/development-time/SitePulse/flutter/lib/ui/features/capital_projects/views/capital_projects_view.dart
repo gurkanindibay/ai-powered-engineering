@@ -44,6 +44,7 @@ class CapitalProjectsView extends StatefulWidget {
 
 class _CapitalProjectsViewState extends State<CapitalProjectsView> {
   int _activeSubTab = 0; // 0: Taksit Planı & Tahakkuk, 1: Kat Malikleri Payları, 2: Müteahhit Hakedişleri
+  final _projectDetailsKey = GlobalKey();
 
   @override
   void initState() {
@@ -61,13 +62,21 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     setState(() => _activeSubTab = index);
   }
-
-  void _openProjectWizard() => openCapitalProjectWizard(
-    context,
-    createProject: widget.controller.createCapitalProject,
-    siteUnitIds: widget.controller.homeOwners.map((h) => h.unitId),
-    activeProject: widget.controller.activeCapitalProject,
-  );
+  Future<void> _openProjectWizard() async {
+    final created = await openCapitalProjectWizard(
+      context,
+      createProject: widget.controller.createCapitalProject,
+      siteUnitIds: widget.controller.homeOwners.map((h) => h.unitId),
+      activeProject: widget.controller.activeCapitalProject,
+    );
+    if (created == null || !mounted) return;
+    setState(() => _activeSubTab = 0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = _projectDetailsKey.currentContext;
+      if (target != null) Scrollable.ensureVisible(target, alignment: 0.05);
+    });
+  }
 
   void _collectShare(
     String projectId,
@@ -503,6 +512,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
             // 4. Selected Project Details & Subtabs
             if (activeProj != null) ...[
               Container(
+                key: _projectDetailsKey,
                 decoration: BoxDecoration(
                   color: AppColors.card(context),
                   borderRadius: BorderRadius.circular(16),

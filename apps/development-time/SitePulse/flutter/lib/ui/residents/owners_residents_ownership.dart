@@ -26,6 +26,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
     SaleClearance? clearance;
     var transferCompleted = false;
     var transferMessage = '';
+    var pendingSplitApproval = false;
     ScaffoldFeatureController<SnackBar, SnackBarClosedReason>?
     formToastController;
     var popped = false;
@@ -204,6 +205,8 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                 final correctionRequests =
                                     (res['correction_requests'] as List?) ??
                                     const [];
+                                pendingSplitApproval =
+                                    correctionRequests.isNotEmpty;
                                 if (correctionRequests.isNotEmpty) {
                                   final hasTransfer = correctionRequests.any(
                                     (c) => c is Map &&
@@ -268,6 +271,15 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                   messenger,
                                   transferMessage,
                                   ToastKind.success,
+                                  action: pendingSplitApproval && mounted
+                                      ? SnackBarAction(
+                                          label: 'Bölüşüm onayını aç',
+                                          onPressed: () => openFinanceHubSection(
+                                            context,
+                                            section: FinanceSection.corrections,
+                                          ),
+                                        )
+                                      : null,
                                 );
                               }
                             } catch (e) {

@@ -51,10 +51,14 @@ class _FinanceRepository implements FinanceOperationsRepository {
   @override
   Future<void> saveLease(FinanceRecord body) async => saved = body;
 
+  List<FinanceRecord>? heatPeriodRows;
+
   @override
-  Future<List<FinanceRecord>> heatPeriods() async => [
-    {'id': 11, 'label': 'Kış dönemi'},
-  ];
+  Future<List<FinanceRecord>> heatPeriods() async =>
+      heatPeriodRows ??
+      [
+        {'id': 11, 'label': 'Kış dönemi'},
+      ];
 
   @override
   Future<FinanceRecord> previewHeatPeriod(FinanceRecord body) async => {
@@ -87,15 +91,19 @@ class _FinanceRepository implements FinanceOperationsRepository {
   @override
   Future<void> setUnitFloorArea(FinanceRecord body) async => saved = body;
 
+  Map<int, FinanceRecord> heatDetails = {};
+
   @override
-  Future<FinanceRecord> heatPeriod(int id) async => {
-    'id': id,
-    'status': 'DRAFT',
-    'total_cost': '10.99',
-    'due_date': '2026-02-01',
-    'shares': heatShares,
-    'readings': heatReadings,
-  };
+  Future<FinanceRecord> heatPeriod(int id) async =>
+      heatDetails[id] ??
+      {
+        'id': id,
+        'status': 'DRAFT',
+        'total_cost': '10.99',
+        'due_date': '2026-02-01',
+        'shares': heatShares,
+        'readings': heatReadings,
+      };
 
   List<FinanceRecord> heatShares = [];
   List<FinanceRecord> heatReadings = [];
@@ -423,6 +431,67 @@ void main() {
           },
         ],
       });
+    },
+  );
+
+  // covers: SC-11-11-12
+  testWidgets(
+    'the previous index comes from the last period and the equal key hides area weight',
+    (tester) async {
+      final repo = _FinanceRepository()
+        ..heatPeriodRows = [
+          {
+            'id': 10,
+            'label': 'Kasım dönemi',
+            'period_start': '2025-11-01',
+            'period_end': '2025-11-30',
+            'status': 'APPROVED',
+          },
+          {
+            'id': 11,
+            'label': 'Aralık dönemi',
+            'period_start': '2025-12-01',
+            'period_end': '2025-12-31',
+            'status': 'DRAFT',
+            'allocation_key': 'EQUAL',
+          },
+        ]
+        ..heatDetails = {
+          10: {
+            'id': 10,
+            'status': 'APPROVED',
+            'shares': <FinanceRecord>[],
+            'readings': [
+              {'unit_id': 'unit-1', 'current_reading': '120'},
+            ],
+          },
+          11: {
+            'id': 11,
+            'status': 'DRAFT',
+            'allocation_key': 'EQUAL',
+            'total_cost': '100.00',
+            'due_date': '2026-02-01',
+            'shares': <FinanceRecord>[],
+            'readings': <FinanceRecord>[],
+          },
+        };
+      await _open(tester, (context) => showHeatPeriods(context, repo));
+      await _tap(tester, 'finance_ops_heat_11');
+      await _tap(tester, 'finance_ops_heat_readings_table');
+      final previous = find.byKey(const Key('heat_previous_unit-1'));
+      expect(tester.widget<TextFormField>(previous).controller!.text, '120');
+      expect(find.byKey(const Key('heat_weight_unit-1')), findsNothing);
+
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      await _tap(tester, 'finance_ops_heat_reading');
+      expect(find.byKey(const Key('finance_ops_area_weight')), findsNothing);
+      await _selectUnit(tester);
+      final single = find.descendant(
+        of: _key('finance_ops_previous_reading'),
+        matching: find.byType(EditableText),
+      );
+      expect(tester.widget<EditableText>(single).controller.text, '120');
     },
   );
 

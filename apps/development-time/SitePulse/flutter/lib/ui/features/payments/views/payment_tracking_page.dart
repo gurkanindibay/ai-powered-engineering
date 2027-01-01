@@ -30,7 +30,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
 import '../../../components/sp_dialog_pages.dart';
-import '../../../components/dues/batch_reminder_dialog.dart';
+import '../../../components/dues/batch_reminder_runner.dart';
 
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 
@@ -55,6 +55,8 @@ import '../widgets/manual_payment_preview_panel.dart';
 part 'payment_tracking_page_content.dart';
 part 'manual_collection_debts.dart';
 part 'payment_tracking_actions.dart';
+part 'payment_manual_date_shortcuts.dart';
+part 'payment_manual_virman_flow.dart';
 part 'payment_tracking_receipt_actions.dart';
 part '../widgets/payment_stream_widget.dart';
 part '../widgets/debt_aging_widget.dart';

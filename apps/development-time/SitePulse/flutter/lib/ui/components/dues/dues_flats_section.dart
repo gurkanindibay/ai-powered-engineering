@@ -12,6 +12,7 @@ import '../../dashboard/dashboard_session_helpers.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
+import '../../design_system/sp_feedback.dart';
 import '../../design_system/sp_filter_chip.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
@@ -28,8 +29,11 @@ import '../../features/payments/views/payment_tracking_page.dart';
 import 'dues_accrual_dialog.dart';
 import '../../payments/unit_balances.dart';
 import 'flat_reminders.dart';
+import 'batch_reminder_runner.dart';
+import 'package:sitepulse/repository_registry.dart';
 
 part 'flat_collection.dart';
+part 'dues_flats_batch_remind.dart';
 
 /// Per-unit dues status for the selected month, with search and status filter.
 class DuesFlatsSection extends StatefulWidget {
@@ -62,8 +66,11 @@ class DuesFlatsSection extends StatefulWidget {
 
 class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   final Set<String> _sendingReminderUnitIds = <String>{};
+  bool _sendingBatch = false;
 
   UnitBalances? _balances;
+
+  void _updateBatchState(VoidCallback change) => setState(change);
 
   @override
   void initState() {
@@ -213,6 +220,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
       label: 'Sakinler & Malikler',
       onPressed: () => widget.onOpenResidents?.call(),
     );
+    final bulkRemindButton = _bulkRemindButton(context, currentFilter);
 
     if (isWide) {
       return Column(
@@ -221,6 +229,10 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           Row(
             children: [
               Expanded(child: chips),
+              if (bulkRemindButton != null) ...[
+                const SizedBox(width: AppSpacing.sm),
+                bulkRemindButton,
+              ],
               const SizedBox(width: AppSpacing.sm),
               residentsButton,
             ],
@@ -244,6 +256,11 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 Padding(
                   padding: const EdgeInsets.only(right: AppSpacing.sm),
                   child: chip,
+                ),
+              if (bulkRemindButton != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.sm),
+                  child: bulkRemindButton,
                 ),
               residentsButton,
             ],
@@ -457,24 +474,6 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
       label: AppStrings.reminderActionLabel,
       onPressed: () => _confirmAndSendReminder(context, flat),
     );
-  }
-
-  Future<void> _confirmAndSendReminder(
-    BuildContext context,
-    FlatPaymentStatus flat,
-  ) async {
-    if (_sendingReminderUnitIds.contains(flat.id)) return;
-    _sendingReminderUnitIds.add(flat.id);
-    try {
-      final sent = await confirmAndSendFlatReminder(
-        context,
-        flat,
-        widget.reminderRepository,
-      );
-      if (sent) await _loadBalances();
-    } finally {
-      if (mounted) setState(() => _sendingReminderUnitIds.remove(flat.id));
-    }
   }
 
   Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {

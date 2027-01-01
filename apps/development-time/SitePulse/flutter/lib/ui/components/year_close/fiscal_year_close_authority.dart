@@ -23,8 +23,10 @@ List<Widget> _yearCloseActions(
   UserRole role,
   SiteModeStatus? mode,
   VoidCallback start,
-  VoidCallback retry,
-) {
+  VoidCallback retry, {
+  int waitingMonths = 0,
+  VoidCallback? onCloseWaiting,
+}) {
   if (!isClosing) return const [];
   if (role == UserRole.siteManager && mode?.hasAccountant == true) {
     return [
@@ -57,13 +59,29 @@ List<Widget> _yearCloseActions(
   }
   return [
     const SizedBox(height: 24),
-    testId(
-      'year_close_start',
-      FilledButton(
-        key: const Key('year_close_start'),
-        onPressed: start,
-        child: const Text('Yıl sonu kapanışını başlat'),
-      ),
+    Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        testId(
+          'year_close_start',
+          FilledButton(
+            key: const Key('year_close_start'),
+            onPressed: start,
+            child: const Text('Yıl sonu kapanışını başlat'),
+          ),
+        ),
+        if (waitingMonths > 0 && onCloseWaiting != null)
+          testId(
+            'year_close_waiting_months',
+            OutlinedButton.icon(
+              key: const Key('year_close_waiting_months'),
+              onPressed: onCloseWaiting,
+              icon: const Icon(Icons.playlist_play_outlined),
+              label: Text('Bekleyen $waitingMonths ayı sırayla kapat'),
+            ),
+          ),
+      ],
     ),
   ];
 }

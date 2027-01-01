@@ -375,28 +375,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                 ctx,
                 title: 'Kiracı girişi tamamlandı',
                 detail: completionDetail,
-                action:
-                    widget.controller.userSession.role == UserRole.siteManager
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Site davet bağlantısı kiracıya gönderilebilir. '
-                            'Kayıt başvurusu yönetici onayı gerektirir.',
-                          ),
-                          const SizedBox(height: 8),
-                          testId(
-                            'module_invite_tenant_btn',
-                            OutlinedButton.icon(
-                              key: const Key('module_invite_tenant_btn'),
-                              onPressed: () => _inviteTenant(ctx, ho),
-                              icon: const Icon(Icons.share_outlined),
-                              label: const Text('Uygulama daveti oluştur'),
-                            ),
-                          ),
-                        ],
-                      )
-                    : null,
+                action: _moveInResultActions(ctx, ho, settlementChoice),
               );
             }
             return AppFullscreenPage(

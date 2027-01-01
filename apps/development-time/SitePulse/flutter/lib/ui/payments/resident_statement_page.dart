@@ -27,6 +27,7 @@ import 'resident_year_statements.dart';
 import 'statement_receipts.dart';
 
 part 'resident_statement_timeline_row.dart';
+part 'resident_statement_jump.dart';
 
 /// Hesap ekstresi: the signed-in debtor's open items aged by days overdue, the
 /// accrued delay penalty, the advance balance and their receipts (as PDF).
@@ -73,6 +74,10 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
   CardPaymentIntent? _checkout;
   Timer? _poll;
   String? _loadedUnitLabel;
+  final _payKey = GlobalKey();
+  final _advanceKey = GlobalKey();
+  final _receiptsKey = GlobalKey();
+
 
   @override
   void initState() {
@@ -256,6 +261,76 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   ),
                 ),
               const SizedBox(height: 12),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  if (!widget.readOnlyRole)
+                    testId(
+                      'statement_jump_pay',
+                      TextButton.icon(
+                        key: const Key('statement_jump_pay'),
+                        onPressed: () => _jumpTo(_payKey),
+                        icon: const Icon(Icons.payments_outlined, size: 16),
+                        label: const Text('Açık borçlar ve ödeme'),
+                      ),
+                    ),
+                  if (st.receipts.any(movesAdvance) ||
+                      st.advancePayouts.isNotEmpty ||
+                      st.advanceCredits.isNotEmpty)
+                    testId(
+                      'statement_jump_advance',
+                      TextButton.icon(
+                        key: const Key('statement_jump_advance'),
+                        onPressed: () => _jumpTo(_advanceKey),
+                        icon: const Icon(
+                          Icons.account_balance_wallet_outlined,
+                          size: 16,
+                        ),
+                        label: const Text('Avans hareketleri'),
+                      ),
+                    ),
+                  testId(
+                    'statement_jump_receipts',
+                    TextButton.icon(
+                      key: const Key('statement_jump_receipts'),
+                      onPressed: () => _jumpTo(_receiptsKey),
+                      icon: const Icon(Icons.receipt_outlined, size: 16),
+                      label: const Text('Makbuzlar'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              KeyedSubtree(
+                key: _payKey,
+                child: widget.readOnlyRole
+                    ? const ReadOnlyStatementNote()
+                    : widget.staffView
+                    ? testId(
+                        'statement_staff_note',
+                        const SpGuidanceCard(
+                          icon: Icons.visibility_outlined,
+                          title: 'Yönetim görünümü',
+                          message:
+                              'Ödeme, itiraz ve virman talebini sakin kendi '
+                              'hesabından yapar. Elden alınan ödemeyi Aidat '
+                              'Yönetimi ekranındaki "Tahsilat Gir" ile kaydedin.',
+                        ),
+                      )
+                    : (!widget.historyOnly ||
+                          st.debtors.any((d) => d.openItems.isNotEmpty))
+                    ? StatementSelfService(
+                        unitId: widget.unitId,
+                        statement: st,
+                        onChanged: _reload,
+                        onCheckoutOpened: _followCheckout,
+                        checkout: _checkout,
+                        initialSelectedDueIds: widget.initialSelectedDueIds,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              const SizedBox(height: 8),
               if (repo case final ResidentYearStatementRepository years
                   when !widget.staffView && !widget.readOnlyRole)
                 ResidentYearStatements(
@@ -267,62 +342,45 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 card,
                 const SizedBox(height: 14),
               ],
-              if (widget.readOnlyRole)
-                const ReadOnlyStatementNote()
-              else if (widget.staffView)
-                testId(
-                  'statement_staff_note',
-                  const SpGuidanceCard(
-                    icon: Icons.visibility_outlined,
-                    title: 'Yönetim görünümü',
-                    message:
-                        'Ödeme, itiraz ve virman talebini sakin kendi '
-                        'hesabından yapar. Elden alınan ödemeyi Aidat '
-                        'Yönetimi ekranındaki "Tahsilat Gir" ile kaydedin.',
-                  ),
-                )
-              else if (!widget.historyOnly ||
-                  st.debtors.any((d) => d.openItems.isNotEmpty))
-                StatementSelfService(
-                  unitId: widget.unitId,
-                  statement: st,
-                  onChanged: _reload,
-                  onCheckoutOpened: _followCheckout,
-                  checkout: _checkout,
-                  initialSelectedDueIds: widget.initialSelectedDueIds,
-                ),
               if (st.receipts.any(movesAdvance) ||
                   st.advancePayouts.isNotEmpty ||
                   st.advanceCredits.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                StatementAdvanceMovements(
-                  receipts: st.receipts,
-                  payouts: st.advancePayouts,
-                  credits: st.advanceCredits,
-                ),
-              ],
-              const SizedBox(height: 14),
-              Text(
-                'Makbuzlar',
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: SpFontSize.title,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              if (st.receipts.isEmpty)
-                Text(
-                  'Henüz makbuz yok.',
-                  style: TextStyle(
-                    color: AppColors.textSecondary(context),
-                    fontSize: SpFontSize.body,
+                KeyedSubtree(
+                  key: _advanceKey,
+                  child: StatementAdvanceMovements(
+                    receipts: st.receipts,
+                    payouts: st.advancePayouts,
+                    credits: st.advanceCredits,
                   ),
                 ),
-              for (final r in st.receipts)
-                StatementReceiptRow(
-                  receipt: r,
+                const SizedBox(height: 14),
+              ],
+              KeyedSubtree(
+                key: _receiptsKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Makbuzlar',
+                      style: TextStyle(
+                        color: AppColors.textPrimary(context),
+                        fontSize: SpFontSize.title,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (st.receipts.isEmpty)
+                      Text(
+                        'Henüz makbuz yok.',
+                        style: TextStyle(
+                          color: AppColors.textSecondary(context),
+                          fontSize: SpFontSize.body,
+                        ),
+                      ),
+                    for (final r in st.receipts) StatementReceiptRow(receipt: r),
+                  ],
                 ),
+              ),
             ],
           );
         },

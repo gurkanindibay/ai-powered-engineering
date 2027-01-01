@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
@@ -33,6 +35,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'finance/adjustment_approvals.dart';
+
 import 'finance/adjustment_workflows.dart';
 import 'finance/dispute_cards.dart';
 import 'finance/dunning_workflows.dart';
@@ -58,6 +61,8 @@ import 'widgets/finance_reopen_requests.dart';
 import 'widgets/monthly_collection_rows.dart';
 import 'widgets/finance_hub_widgets.dart';
 
+part 'finance_hub_waiting_counts.dart';
+
 part 'finance_hub_case_row.dart';
 
 /// The manager's finance desk (SPEC-009): expenses with four-eyes approval,
@@ -72,7 +77,7 @@ class FinanceHubPage extends StatelessWidget {
   final bool accountant;
   final bool readOnly;
   final String? siteId;
-  final void Function({String? unitId})? onOpenResidents;
+  final FutureOr<void> Function({String? unitId})? onOpenResidents;
   const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.initialCaseId, this.accountant = false, this.readOnly = false, this.siteId, this.onOpenResidents});
 
   @override
@@ -96,7 +101,7 @@ class FinanceHubView extends StatefulWidget {
   final FinanceSection initialSection;
   final int? initialCaseId;
   final String? siteId;
-  final void Function({String? unitId})? onOpenResidents;
+  final FutureOr<void> Function({String? unitId})? onOpenResidents;
   const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.payments, this.initialSection = FinanceSection.expenses, this.initialCaseId, this.siteId, this.onOpenResidents});
 
   @override
@@ -115,29 +120,23 @@ enum FinanceSection {
   operations,
 }
 
-extension on FinanceSection {
-  String get label => switch (this) {
-        FinanceSection.expenses => 'Giderler',
-        FinanceSection.ledger => 'Defter',
-        FinanceSection.collections => 'Tahsilat',
-        FinanceSection.requests => 'Talepler',
-        FinanceSection.corrections => 'Düzeltmeler',
-        FinanceSection.assembly => 'Karar defteri',
-        FinanceSection.analytics => 'Analiz',
-        FinanceSection.kvkk => 'KVKK',
-        FinanceSection.operations => 'Finans işlemleri',
-      };
-}
-
 class _FinanceHubViewState extends State<FinanceHubView> {
   late FinanceSection _selectedSection = widget.initialSection;
   FinanceSection get _section => _canOpen(_selectedSection)
       ? _selectedSection
       : FinanceSection.expenses;
   int _reload = 0;
+  Map<String, int> _waiting = const {};
+  void _updateWaitingState(VoidCallback change) => setState(change);
   late int _accountReportYear = DateTime.now().year;
   late int? _caseFilter = widget.initialCaseId;
   ValueNotifier<String?>? _view;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadWaiting();
+  }
 
   @override
   void didChangeDependencies() {
@@ -175,8 +174,6 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   PaymentsPhase3Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase3();
-
-  void _refresh() => setState(() => _reload++);
 
   /// A reopen approval refused with RC-7 cannot be widened from here, so the
   /// text points to where the month and its later months are requested (FB-3).
@@ -258,7 +255,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
                 for (final s in FinanceSection.values.where(_canOpen))
                   SpFilterChip(
                     id: 'finance_tab_${s.name}',
-                    label: s.label,
+                    label: _waitingCount(s) > 0
+                        ? '${s.label} (${_waitingCount(s)})'
+                        : s.label,
                     selected: _section == s,
                     onSelected: () => _selectSection(s),
                     tab: true,

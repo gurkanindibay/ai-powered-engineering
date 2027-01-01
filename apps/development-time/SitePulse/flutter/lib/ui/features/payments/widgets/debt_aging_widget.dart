@@ -457,7 +457,10 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
         ),
       };
       SpToast.showOn(messenger, message, kind);
-      if (mounted && (status == 'SENT' || status == 'ALREADY_SENT' || status == 'PARTIAL')) {
+      if (mounted &&
+          (status == 'SENT' ||
+              status == 'ALREADY_SENT' ||
+              status == 'PARTIAL')) {
         widget.onRemindersSent?.call();
       }
     } catch (error) {
@@ -473,74 +476,18 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
     BuildContext context,
     DebtAgingReportDto report,
   ) async {
-    final balances = await loadUnitBalances(_repo);
-    if (!context.mounted) return;
-    final confirmed = await showBatchReminderConfirmDialog(
-      context,
-      brackets: report.brackets,
-      remindedToday: (b) =>
-          balances?.remindedToday(b.unitId, b.debtorType) ?? false,
-    );
-    if (!confirmed || !context.mounted || _batchSending) return;
-    final messenger = ScaffoldMessenger.of(context);
+    if (_batchSending) return;
     setState(() => _batchSending = true);
-    var sent = 0;
-    var alreadySent = 0;
-    var partial = 0;
-    var notSent = 0;
-    var failed = 0;
-    Object? firstError;
     try {
-      for (final bracket in report.brackets) {
-        try {
-          final status = await _repo.sendCollectionReminder(
-            bracket.unitId,
-            debtorType: bracket.debtorType,
-          );
-          if (status == 'SENT') {
-            sent++;
-          } else if (status == 'PARTIAL') {
-            partial++;
-          } else if (status == 'ALREADY_SENT') {
-            alreadySent++;
-          } else {
-            notSent++;
-          }
-        } catch (error) {
-          failed++;
-          firstError ??= error;
-        }
-      }
+      await runBatchPaymentReminders(
+        context,
+        brackets: report.brackets,
+        repository: _repo,
+        onRemindersSent: () => widget.onRemindersSent?.call(),
+      );
     } finally {
       if (mounted) setState(() => _batchSending = false);
     }
-    if (mounted && sent + alreadySent + partial > 0) widget.onRemindersSent?.call();
-    if (failed == report.brackets.length && firstError != null) {
-      SpToast.showOn(
-        messenger,
-        AppStrings.userErrorMessage(firstError),
-        ToastKind.error,
-      );
-      return;
-    }
-    final problems = notSent + failed + partial;
-    final summary = [
-      if (sent > 0 || alreadySent == 0) '$sent hatırlatma gönderildi',
-      if (alreadySent > 0) '$alreadySent daireye bugün zaten gönderilmişti',
-      if (partial > 0) '$partial daireye kısmen gönderildi',
-      if (notSent + failed > 0) '${notSent + failed} daire için gönderilemedi',
-    ].join(', ');
-    SpToast.showOn(
-      messenger,
-      problems == 0 && alreadySent == 0
-          ? 'Tüm borçlu daireler için ödeme hatırlatmaları gönderildi ($sent).'
-          : '$summary.',
-      problems > 0
-          ? ToastKind.warning
-          : alreadySent > 0
-          ? ToastKind.info
-          : ToastKind.success,
-    );
   }
 
   Widget _buildAgingSummaryTile(

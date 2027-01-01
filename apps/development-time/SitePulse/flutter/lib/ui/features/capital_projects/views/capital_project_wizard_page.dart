@@ -245,9 +245,9 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
     if (created != null && mounted) {
       SpToast.success(
         context,
-        '${created.title} projesi başarıyla oluşturuldu.',
+        '${created.title} projesi başarıyla oluşturuldu. Taksit planı hazır.',
       );
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(created);
     }
   }
 

@@ -149,3 +149,9 @@ Feature: Fiscal year close
     Given the site mode cannot be loaded
     When the manager views the closing year and retries
     Then the close action is offered only after authority is confirmed
+
+  @SC-07-17-25 @layer:flutter @linked @core @role_manager
+  Scenario: The year page closes the waiting months one by one
+    Given a closing year has months waiting to be closed
+    When the manager starts the waiting-month close shortcut
+    Then the months are offered in turn, one confirmation each

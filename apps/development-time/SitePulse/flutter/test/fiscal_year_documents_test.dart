@@ -130,6 +130,37 @@ class _Documents extends Fake implements FiscalYearDocumentRepository {
   }
 }
 
+class _DecisionDocuments extends _Documents {
+  static final decisionStatement = FiscalYearUnitStatement.fromJson({
+    'owner_name': 'Zeynep Ak',
+    'period_start': '2025-01-01',
+    'period_end': '2025-12-31',
+    'snapshot_version': 2,
+    'snapshot_status': 'FINAL',
+    'decision_number': 9,
+    'statement': {
+      'unit_id': 'unit-8',
+      'unit_label': 'A Blok 8',
+      'opening_balance': '0.00',
+      'accrued': '1000',
+      'late_fees': '0',
+      'adjustments': '0',
+      'paid': '1000',
+      'closing_balance': '0.00',
+    },
+  });
+
+  @override
+  Future<List<FiscalYearUnitStatement>> annualUnitStatements(int year) async =>
+      [decisionStatement];
+
+  @override
+  Future<FiscalYearUnitStatement> annualUnitStatement(
+    int year,
+    String unitId,
+  ) async => decisionStatement;
+}
+
 void main() {
   late _Documents repository;
   late List<(String, List<int>)> saved;
@@ -177,6 +208,27 @@ void main() {
     await tap(tester, 'fiscal_year_unit_statements_download');
     expect(saved.single.$1, 'yil-sonu-2025.pdf');
   });
+
+  // covers: SC-07-20-12
+  testWidgets(
+    'the decision book sits by the pack and the statement links its decision',
+    (tester) async {
+      repository = _DecisionDocuments();
+      await open(tester, UserRole.auditor);
+      expect(
+        find.byKey(const Key('finance_desk_assembly_link')),
+        findsOneWidget,
+      );
+      await tap(tester, 'fiscal_year_unit_statements_open');
+      await tester.tap(find.text('A Blok 8'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('fiscal_year_statement_decision_link')),
+        findsOneWidget,
+      );
+      expect(find.text('Karar #9'), findsOneWidget);
+    },
+  );
 
   // covers: SC-07-20-09
   testWidgets(
@@ -267,16 +319,8 @@ void main() {
     await open(tester, UserRole.auditor);
     await tap(tester, 'fiscal_year_audit_report_open');
     await tap(tester, 'fiscal_year_audit_review');
-    await tester.enterText(find.byType(TextFormField), 'Reviewed the snapshot');
-    // No vote is preselected (#1993).
-    await tap(tester, 'fiscal_year_audit_submit');
-    expect(find.text('Görüşünüzü seçin.'), findsOneWidget);
-    await tester.tap(find.byType(DropdownButtonFormField<FiscalYearAuditVote>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Onay').last);
-    await tester.pumpAndSettle();
-    await tap(tester, 'fiscal_year_audit_submit');
-    await tap(tester, 'btn_confirm_ok');
+    // Signing asks only for confirmation; the vote defaults to approval (#2261).
+    await tap(tester, 'fiscal_year_audit_confirm');
 
     expect(find.text('İmzalandı'), findsOneWidget);
     expect(find.byKey(const Key('fiscal_year_audit_review')), findsNothing);
@@ -284,7 +328,7 @@ void main() {
     await tap(tester, 'fiscal_year_audit_report_download');
     expect(repository.requests, [
       'audit:2025',
-      'sign:2025:approve:Reviewed the snapshot:null:false',
+      'sign:2025:approve:null:null:false',
       'audit-pdf:2025',
     ]);
     expect(saved.single.$1, 'denetim-raporu-2025.pdf');
@@ -296,7 +340,7 @@ void main() {
   ) async {
     await open(tester, UserRole.auditor);
     await tap(tester, 'fiscal_year_audit_report_open');
-    await tap(tester, 'fiscal_year_audit_review');
+    await tap(tester, 'fiscal_year_audit_dissent');
     await tester.tap(find.byType(DropdownButtonFormField<FiscalYearAuditVote>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Karşı oy').last);

@@ -79,6 +79,33 @@ impl<'a> AccountantBoardService<'a> {
             let close_is_a_task = inner.dues_periods.iter().any(|period| {
                 row.period_id.as_deref() == Some(period.id.as_str()) && period.status.is_open()
             }) && site_mode_service::period_task_due(&inner, site_id);
+            let actor = user.id.as_str();
+            row.pending_corrections = u32::try_from(
+                inner
+                    .finance
+                    .corrections
+                    .iter()
+                    .filter(|c| {
+                        crate::auth::same_id(&c.site_id, site_id)
+                            && c.status == REQUEST_PENDING
+                            && !same_actor(&c.requested_by, actor)
+                    })
+                    .count(),
+            )
+            .unwrap_or(u32::MAX);
+            row.pending_payment_reassignments = u32::try_from(
+                inner
+                    .finance
+                    .payment_reassignments
+                    .iter()
+                    .filter(|r| {
+                        crate::auth::same_id(&r.site_id, site_id)
+                            && r.status == REQUEST_PENDING
+                            && !same_actor(&r.requested_by, actor)
+                    })
+                    .count(),
+            )
+            .unwrap_or(u32::MAX);
             (row, open_month, close_is_a_task)
         };
         if self.state.db_pool().is_some() {
@@ -332,6 +359,8 @@ fn site_row(
         close_due_date: deadline,
         close_available: false,
         pending_exit_settlements: None,
+        pending_corrections: 0,
+        pending_payment_reassignments: 0,
     };
     (row, open.map(|(month, _)| (month, today)))
 }

@@ -109,6 +109,33 @@ void main() {
     );
   });
 
+  // covers: SC-07-20-17
+  testWidgets('the pay bar and statement jumps sit above the receipts', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ResidentStatementPage(
+          unitId: '5',
+          subtitle: 'A Blok D:5',
+          repository: _Statements(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('statement_jump_pay')), findsOneWidget);
+    expect(find.byKey(const Key('statement_jump_receipts')), findsOneWidget);
+    expect(find.text('Ödeme ve talepler'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Ödeme ve talepler')).dy,
+      lessThan(tester.getTopLeft(find.textContaining('R-1')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.byKey(const Key('statement_jump_receipts'))).dy,
+      lessThan(tester.getTopLeft(find.textContaining('R-1')).dy),
+    );
+  });
+
   // covers: SC-07-16-07
   testWidgets('the read-only statement offers receipt PDFs but no statement export', (
     tester,
