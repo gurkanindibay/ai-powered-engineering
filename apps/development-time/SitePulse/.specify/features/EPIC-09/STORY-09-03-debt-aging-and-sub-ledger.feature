@@ -72,3 +72,9 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     When the resident or accountant opens the flat statement
     Then both pending changes are listed with their amounts
     And the statement shows the total after approval
+
+  @SC-09-03-09 @layer:flutter @linked @core @role_manager
+  Scenario: A collections row names a pending payment plan
+    Given a debtor row has a pending installment plan
+    When the manager opens the collections workspace
+    Then the row shows that the plan awaits approval

@@ -103,6 +103,11 @@ void main() {
     await tester.ensureVisible(email);
     await tester.enterText(email, 'used@ornek.com');
     await tester.tap(find.byKey(const Key('btn_save_site_edit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Eski e-posta: ali@ornek.com'), findsOneWidget);
+    expect(find.textContaining('Yeni e-posta: used@ornek.com'), findsOneWidget);
+    await tester.tap(find.text('E-postayı değiştir'));
+    await tester.pumpAndSettle();
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );

@@ -444,9 +444,13 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                         : SpTone.warning,
                   ),
                   if (row.planId != null)
-                    const SpStatusBadge(
-                      label: 'Taksit planı var',
-                      tone: SpTone.info,
+                    SpStatusBadge(
+                      label: row.planStatus == 'PENDING'
+                          ? 'Plan onay bekliyor'
+                          : 'Taksit planı var',
+                      tone: row.planStatus == 'PENDING'
+                          ? SpTone.warning
+                          : SpTone.info,
                     ),
                   if (row.caseId != null)
                     SpStatusBadge(

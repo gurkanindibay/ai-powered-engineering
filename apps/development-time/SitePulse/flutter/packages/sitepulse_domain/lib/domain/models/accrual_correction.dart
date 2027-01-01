@@ -136,6 +136,9 @@ class AccrualCorrection {
   /// The person behind each replacement share, in the same order.
   final List<String> shareNames;
   final List<CorrectionNewDebt> newDebts;
+  final Decimal? remainingPrincipal;
+  final Decimal? advanceCreditEstimate;
+  final Decimal? penaltyReversedEstimate;
   final bool selfApproved;
   final String unitLabel;
   final String debtorName;
@@ -171,6 +174,9 @@ class AccrualCorrection {
     this.replacementDueIds = const [],
     this.shareNames = const [],
     this.newDebts = const [],
+    this.remainingPrincipal,
+    this.advanceCreditEstimate,
+    this.penaltyReversedEstimate,
     this.selfApproved = false,
     this.unitLabel = '',
     this.debtorName = '',
@@ -233,6 +239,12 @@ class AccrualCorrection {
           .whereType<Map<String, dynamic>>()
           .map(CorrectionNewDebt.fromJson)
           .toList(),
+      remainingPrincipal: readDecimalOrNull(json, 'remaining_principal'),
+      advanceCreditEstimate: readDecimalOrNull(json, 'advance_credit_estimate'),
+      penaltyReversedEstimate: readDecimalOrNull(
+        json,
+        'penalty_reversed_estimate',
+      ),
       selfApproved: json['self_approved'] == true,
       unitLabel: json['unit_label']?.toString() ?? '',
       debtorName: json['debtor_name']?.toString() ?? '',

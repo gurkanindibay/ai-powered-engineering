@@ -135,6 +135,12 @@ pub fn build_workspace(
             missing.dedup();
             missing
         };
+        let plan = inner.finance.plans.iter().find(|p| {
+            matches!(p.status.as_str(), "PENDING" | "ACTIVE")
+                && crate::auth::same_id(&p.unit_id, &unit_id)
+                && p.debtor_type == debtor.as_str()
+                && p.due_ids.iter().any(|id| due_ids.contains(&id))
+        });
         rows.push(CollectionsWorkspaceRow {
             unit_label: unit_label(inner, unit),
             debtor_type: debtor.as_str().to_string(),
@@ -178,17 +184,8 @@ pub fn build_workspace(
                 .sum(),
             last_reminder_on: last_reminder(inner, site_id, &unit_id, &recipient_ref),
             promise: latest_promise(inner, site_id, &unit_id, debtor.as_str()),
-            plan_id: inner
-                .finance
-                .plans
-                .iter()
-                .find(|p| {
-                    p.status == PLAN_ACTIVE
-                        && crate::auth::same_id(&p.unit_id, &unit_id)
-                        && p.debtor_type == debtor.as_str()
-                        && p.due_ids.iter().any(|id| due_ids.contains(&id))
-                })
-                .map(|p| p.id),
+            plan_id: plan.map(|p| p.id),
+            plan_status: plan.map(|p| p.status.clone()),
             case_id: case.map(|c| c.id),
             case_status: case.map(|c| c.status.clone()),
             missing_legal_basis_periods,

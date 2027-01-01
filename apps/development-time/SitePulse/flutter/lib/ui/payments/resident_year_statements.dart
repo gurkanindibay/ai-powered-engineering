@@ -116,15 +116,12 @@ class _ResidentYearStatementsState extends State<ResidentYearStatements> {
         widget.unitId,
         year,
       );
-      final saved = downloadBytes(
-        'yillik-ekstre-$year.pdf',
-        bytes,
-        'application/pdf',
-      );
+      final filename = 'yillik-ekstre-$year.pdf';
+      final saved = downloadBytes(filename, bytes, 'application/pdf');
       SpToast.showOn(
         messenger,
         saved
-            ? 'Yıllık ekstre indirildi.'
+            ? '$filename indirildi.'
             : 'PDF indirme bu platformda desteklenmiyor.',
         saved ? ToastKind.success : ToastKind.warning,
       );

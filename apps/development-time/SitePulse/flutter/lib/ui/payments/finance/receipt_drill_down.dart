@@ -69,9 +69,16 @@ class ReceiptDrillDown extends StatelessWidget {
               'gecikme ${formatTry(item.penaltyPaid)}',
             ),
           SelectableText('Doğrulama kodu: ${receipt.verificationHash}'),
+          if (receipt.reassignmentStatus case final status?)
+            Text(
+              status == 'PENDING'
+                  ? 'Aktarım onay bekliyor'
+                  : 'Aktarım onaylandı',
+            ),
           if (canManage &&
               receipt.receiptNumber.startsWith('TAH-') &&
-              !receipt.cancelled)
+              !receipt.cancelled &&
+              receipt.reassignmentStatus == null)
             FinanceActionButton(
               id: 'finance_receipt_reassignment',
               label: 'Ödeme aktarımı iste',

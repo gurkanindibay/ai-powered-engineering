@@ -84,6 +84,18 @@ Future<void> showEditSiteDialog(
         ? site.city
         : cityCtrl.text.trim();
     final address = addressCtrl.text.trim();
+    final newEmail = adminEmailCtrl.text.trim();
+    if (newEmail.isNotEmpty && newEmail != site.adminEmail.trim()) {
+      final confirmed = await showSpConfirmDialog(
+        ctx,
+        title: 'Yönetici e-postası değiştirilsin mi?',
+        message:
+            'Eski e-posta: ${site.adminEmail.trim()}\nYeni e-posta: $newEmail\n\nGiriş kimliği değişecek.',
+        confirmLabel: 'E-postayı değiştir',
+        confirmKey: 'confirm_manager_email_change',
+      );
+      if (!confirmed || !ctx.mounted) return;
+    }
     if (saving) return;
     setDialogState(() => saving = true);
     final saved = await controller.updateSite(

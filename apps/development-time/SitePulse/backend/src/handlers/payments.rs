@@ -994,23 +994,33 @@ pub struct ReceiptView {
     /// The imported statement line behind the receipt, on the finance read only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bank_line: Option<crate::handlers::receipt_bank_line::ReceiptBankLine>,
+    /// Pending or approved reassignment of this receipt, hiding a second request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reassignment_status: Option<String>,
 }
 
 async fn receipt_view(state: &AppState, receipt: crate::models::PaymentReceipt) -> ReceiptView {
-    let cancelled = state
-        .inner
-        .read()
-        .await
-        .payment_receipts
+    let inner = state.inner.read().await;
+    let cancelled = inner.payment_receipts.iter().any(|other| {
+        crate::auth::same_id(&other.site_id, &receipt.site_id)
+            && other.reverses_receipt_id == Some(receipt.id)
+    });
+    let reassignment_status = inner
+        .finance
+        .payment_reassignments
         .iter()
-        .any(|other| {
-            crate::auth::same_id(&other.site_id, &receipt.site_id)
-                && other.reverses_receipt_id == Some(receipt.id)
-        });
+        .rev()
+        .find(|item| {
+            crate::auth::same_id(&item.site_id, &receipt.site_id)
+                && item.original_receipt_number == receipt.receipt_number
+                && matches!(item.status.as_str(), "PENDING" | "APPROVED")
+        })
+        .map(|item| item.status.clone());
     ReceiptView {
         receipt,
         cancelled,
         bank_line: None,
+        reassignment_status,
     }
 }
 

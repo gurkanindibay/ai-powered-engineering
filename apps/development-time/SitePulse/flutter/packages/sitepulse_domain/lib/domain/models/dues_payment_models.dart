@@ -447,6 +447,9 @@ class PaymentReceiptDto {
   final bool cancelled;
   final ReceiptBankLineDto? bankLine;
 
+  /// Pending or approved reassignment of this receipt.
+  final String? reassignmentStatus;
+
   const PaymentReceiptDto({
     required this.id,
     required this.siteId,
@@ -473,6 +476,7 @@ class PaymentReceiptDto {
     this.issuerTaxId,
     this.cancelled = false,
     this.bankLine,
+    this.reassignmentStatus,
   });
 
   DebtorType get payerType => DebtorType.fromCode(payerRole);
@@ -512,6 +516,7 @@ class PaymentReceiptDto {
     return PaymentReceiptDto(
       cancelled: json['cancelled'] == true,
       bankLine: ReceiptBankLineDto.tryParse(json['bank_line']),
+      reassignmentStatus: json['reassignment_status']?.toString(),
       id: (json['id'] as num?)?.toInt() ?? 0,
       siteId: json['site_id']?.toString() ?? '',
       unitId: json['unit_id']?.toString() ?? '',

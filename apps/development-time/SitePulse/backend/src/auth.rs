@@ -879,7 +879,8 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
             || template.ends_with("/transfer-ownership")
             || template.ends_with("/reset-admin-password")
             || template.ends_with("/platform-roles");
-        if sensitive && !stepped_up {
+        let read_only_preview = template.ends_with("/reassignments/preview");
+        if sensitive && !stepped_up && !read_only_preview {
             return SecurityError::StepUp.into_response();
         }
     }

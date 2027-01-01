@@ -664,6 +664,7 @@ class CollectionsDebtorRow {
   final String? lastReminderOn;
   final PaymentPromiseItem? promise;
   final int? planId;
+  final String? planStatus;
   final int? caseId;
   final String? caseStatus;
   final List<String> missingLegalBasisPeriods;
@@ -686,6 +687,7 @@ class CollectionsDebtorRow {
     this.lastReminderOn,
     this.promise,
     this.planId,
+    this.planStatus,
     this.caseId,
     this.caseStatus,
     this.missingLegalBasisPeriods = const [],
@@ -711,6 +713,7 @@ class CollectionsDebtorRow {
             ? PaymentPromiseItem.fromJson(j['promise'] as Map<String, dynamic>)
             : null,
         planId: (j['plan_id'] as num?)?.toInt(),
+        planStatus: _so(j, 'plan_status'),
         caseId: (j['case_id'] as num?)?.toInt(),
         caseStatus: _so(j, 'case_status'),
         missingLegalBasisPeriods:

@@ -2247,6 +2247,9 @@ pub struct CollectionsWorkspaceRow {
     pub last_reminder_on: Option<NaiveDate>,
     pub promise: Option<PaymentPromise>,
     pub plan_id: Option<i64>,
+    /// `PENDING` or `ACTIVE` while the row's plan is in force.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_status: Option<String>,
     pub case_id: Option<i64>,
     pub case_status: Option<String>,
     /// Overdue periods lacking a legal basis; opening a case will not be evidence-ready.
