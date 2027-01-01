@@ -439,6 +439,35 @@ void main() {
     );
   });
 
+  testWidgets('the closed month top actions fit a phone width', (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ClosedPeriodDetails(
+              period: DuesPeriodItem(
+                id: 'p1',
+                siteId: 's1',
+                periodName: '2026-01',
+                dueDate: DateTime(2026),
+                status: 'CLOSED',
+              ),
+              repository: _Repository(),
+              accountant: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Yeniden açma iste'), findsOneWidget);
+    expect(find.text('Düzeltme yollarını gör'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   // covers: SC-07-11-17
   testWidgets('auditor reads CR-1 guidance without opening a correction form', (
     tester,

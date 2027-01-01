@@ -40,6 +40,7 @@ class FinanceApprovalQueueActions extends StatefulWidget {
 class _FinanceApprovalQueueActionsState
     extends State<FinanceApprovalQueueActions> {
   Map<String, int> _counts = const {};
+  bool _loaded = false;
 
   @override
   void initState() {
@@ -53,6 +54,7 @@ class _FinanceApprovalQueueActionsState
       if (!mounted) return;
       setState(() {
         _counts = {for (final row in rows) row.queue: row.count};
+        _loaded = true;
       });
     } catch (_) {
       // Counts are optional: keep the navigation actions usable.
@@ -72,13 +74,18 @@ class _FinanceApprovalQueueActionsState
       'PAYMENT_REASSIGNMENTS',
       if (widget.accountant) 'CORRECTIONS',
     ].fold<int>(0, (sum, q) => sum + (_counts[q] ?? 0));
-    if (widget.hideWhenEmpty && total == 0) return const SizedBox.shrink();
+    if (widget.hideWhenEmpty && _loaded && total == 0) {
+      return const SizedBox.shrink();
+    }
     final actions = financeActions([
       if (!widget.accountant)
         financeAction(
           'finance_seller_pays_queue',
           _label('Satıcı öder talepleri', const ['SELLER_PAYS_OVERRIDES']),
-          () => SellerPaysOverrideQueuePage.open(context),
+          () async {
+            await SellerPaysOverrideQueuePage.open(context);
+            await _load();
+          },
         ),
       financeAction(
         'finance_advance_exit_queue',

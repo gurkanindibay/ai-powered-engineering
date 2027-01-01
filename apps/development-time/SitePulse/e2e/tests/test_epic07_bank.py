@@ -331,6 +331,7 @@ def test_unmatched_row_is_assigned_to_a_unit_by_hand(login_as, page, tmp_path, o
     assert pending.count() == 1
     pending.first.click()
     by_id(page, f"assign_flat_{a14}").click()
+    by_id(page, "btn_confirm_assignment").click()
 
     pending.first.wait_for(state="detached", timeout=10_000)
 
@@ -347,13 +348,13 @@ def test_manual_assignment_records_the_payment(login_as, page, tmp_path, october
     dues.upload_statement(_statement(tmp_path))
     page.keyboard.press("Escape")
     dues.segment(3)
-    pending = page.locator('[flt-semantics-identifier^="btn_assign_unmatched_"]')
-    pending.first.click()
+    page.locator('[flt-semantics-identifier^="btn_assign_unmatched_"]').first.click()
+    by_id(page, f"assign_flat_{a14}").click()
     with page.expect_response(
         lambda r: "/api/v1/" in r.url and r.request.method == "POST", timeout=15_000
     ):
-        by_id(page, f"assign_flat_{a14}").click()
-    pending.first.wait_for(state="detached", timeout=10_000)
+        by_id(page, "btn_confirm_assignment").click()
+    by_id(page, "btn_confirm_assignment").wait_for(state="detached", timeout=10_000)
 
     assert stack.sql("SELECT count(*) FROM payment_entries WHERE amount = 250.00;") == "1"
 

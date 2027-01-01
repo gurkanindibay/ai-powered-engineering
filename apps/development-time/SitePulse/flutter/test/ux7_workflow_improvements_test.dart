@@ -84,10 +84,12 @@ void main() {
 
   // covers: SC-09-10-30
   testWidgets(
-    'unmatched bank rows open the flat chooser inline without a page',
+    'unmatched bank rows confirm inline and remember the sender IBAN only when ticked',
     (tester) async {
       final controller = DashboardController(isTestMode: true);
       addTearDown(controller.dispose);
+      bool? remembered;
+      Map<String, String>? assignments;
       controller.setFlatsForTesting([
         FlatPaymentStatus(
           id: 'unit-1',
@@ -108,6 +110,7 @@ void main() {
           currency: 'TRY',
           description: 'Bilinmeyen gelen havale',
           senderName: 'Ayşe Kaya',
+          senderIban: 'TR330006100519786457841326',
         ),
         confidenceScore: 0,
         amountMatchesBalance: false,
@@ -120,6 +123,18 @@ void main() {
               child: DuesUnmatchedSection(
                 controller: controller,
                 unmatchedItems: [item],
+                assign:
+                    ({
+                      required item,
+                      required block,
+                      required unitNo,
+                      required rememberSenderIban,
+                      required debtorAssignments,
+                    }) async {
+                      remembered = rememberSenderIban;
+                      assignments = debtorAssignments;
+                      return true;
+                    },
               ),
             ),
           ),
@@ -132,6 +147,32 @@ void main() {
         find.byKey(const Key('unmatched_flat_m-1_unit-1')),
         findsOneWidget,
       );
+
+      await tester.tap(find.byKey(const Key('unmatched_flat_m-1_unit-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ödeme Eşleştirme Onayı'), findsOneWidget);
+      expect(find.byKey(const Key('unmatched_confirm_m-1')), findsOneWidget);
+      expect(
+        find.byKey(const Key('unmatched_remember_iban_m-1')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('btn_confirm_assignment')), findsOneWidget);
+      expect(remembered, isNull);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('unmatched_remember_iban_m-1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('unmatched_remember_iban_m-1')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('btn_confirm_assignment')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_confirm_assignment')));
+      await tester.pumpAndSettle();
+      expect(remembered, isFalse);
+      expect(assignments, isEmpty);
     },
   );
 }

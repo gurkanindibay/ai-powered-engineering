@@ -189,5 +189,5 @@ Feature: Reconciliation queue manual assign and reject
   Scenario: An unmatched bank row is assigned inside the same list
     Given an unmatched bank row is shown in the unmatched list
     When the manager chooses a flat for the row
-    Then the flat chooser opens inside that row
-    And the row is assigned without a second confirmation page
+    Then the flat chooser and confirmation open inside that row
+    And the manager confirms the flat, debt preview and remember-IBAN choice before posting
