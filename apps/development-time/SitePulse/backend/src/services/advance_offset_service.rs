@@ -21,7 +21,7 @@ use rust_decimal::Decimal;
 use crate::services::ledger_application::{
     apply_advance_payments_offset, apply_advance_payments_offset_for_site,
 };
-use crate::state::AppState;
+use crate::state::{AppState, AppStateInner};
 
 /// Why an offset run did not complete.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -54,6 +54,9 @@ pub struct AdvanceOffsetLine {
     pub unit_id: String,
     pub debtor_type: String,
     pub amount: Decimal,
+    /// Open balance left on this unit and role after the offset.
+    #[serde(default)]
+    pub remaining_open: Decimal,
 }
 
 /// What an offset run settled.
@@ -127,7 +130,7 @@ async fn settle_in_memory(state: &AppState, scope: OffsetScope<'_>) -> OffsetSum
         }
         OffsetScope::Platform => apply_advance_payments_offset(&mut inner, None, state.now()),
     };
-    let lines = before
+    let mut lines: Vec<AdvanceOffsetLine> = before
         .into_iter()
         .filter_map(|(unit_id, debtor_type, amount)| {
             let applied = amount - inner.advance_of(&unit_id, &debtor_type);
@@ -135,9 +138,13 @@ async fn settle_in_memory(state: &AppState, scope: OffsetScope<'_>) -> OffsetSum
                 unit_id,
                 debtor_type,
                 amount: applied,
+                remaining_open: Decimal::ZERO,
             })
         })
         .collect();
+    for line in &mut lines {
+        line.remaining_open = open_outstanding_for(&inner, &line.unit_id, &line.debtor_type);
+    }
     OffsetSummary {
         settled_lines: count,
         fully_settled_dues: count,
@@ -200,10 +207,17 @@ async fn settle_in_db(
                     unit_id: c.unit_id.to_string(),
                     debtor_type: c.debtor_type,
                     amount: done.transferred_amount,
+                    remaining_open: Decimal::ZERO,
                 });
                 units_offset.insert(c.unit_id);
             }
             Err(e) => errors.push(format!("unit {} ({}): {}", c.unit_id, c.debtor_type, e)),
+        }
+    }
+    {
+        let inner = state.inner.read().await;
+        for line in &mut summary.lines {
+            line.remaining_open = open_outstanding_for(&inner, &line.unit_id, &line.debtor_type);
         }
     }
     summary.fully_settled_dues = units_offset.len();
@@ -214,6 +228,19 @@ async fn settle_in_db(
         tracing::error!("{}", err);
         Err(err)
     }
+}
+
+fn open_outstanding_for(inner: &AppStateInner, unit_id: &str, debtor_type: &str) -> Decimal {
+    inner
+        .dues
+        .iter()
+        .filter(|due| {
+            crate::auth::same_id(&due.unit_id, unit_id)
+                && due.debtor_type.as_str() == debtor_type
+                && due.status.is_collectable()
+        })
+        .map(crate::services::dues_ledger::outstanding)
+        .sum()
 }
 
 /// Settle site advances and label the applied amounts for the accrual result.

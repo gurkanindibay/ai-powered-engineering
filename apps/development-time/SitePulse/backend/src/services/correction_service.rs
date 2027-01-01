@@ -606,11 +606,12 @@ impl CorrectionService {
                     if correction.kind == CORRECTION_SPLIT_REISSUE
                         && share.debtor_type == due.debtor_type
                         && share.amount < due.principal_amount
+                        && share.liable_person_id == due.liable_person_id
                         && correction.new_due_date.is_none()
                         && share.due_date.is_none()
                     {
-                        // A reduced share keeps its effective due date; its late fee is the
-                        // original's, recalculated on the reduced principal.
+                        // The original debtor's reduced share keeps its effective due date
+                        // and late fee; a new person's share starts on the approval day.
                         next.effective_due_date = Some(due.fee_due_date());
                         next.delay_penalty =
                             round2(due.delay_penalty * share.amount / due.principal_amount);

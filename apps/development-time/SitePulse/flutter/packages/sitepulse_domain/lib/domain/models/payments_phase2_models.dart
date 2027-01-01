@@ -126,6 +126,7 @@ class StatementPeriodEntry {
   final Decimal paid;
   final Decimal outstanding;
   final Decimal runningBalance;
+  final bool cancelled;
 
   const StatementPeriodEntry({
     required this.dueId,
@@ -135,6 +136,7 @@ class StatementPeriodEntry {
     required this.paid,
     required this.outstanding,
     required this.runningBalance,
+    this.cancelled = false,
   });
 
   factory StatementPeriodEntry.fromJson(Map<String, dynamic> j) =>
@@ -146,6 +148,7 @@ class StatementPeriodEntry {
         paid: _dec(j['paid']),
         outstanding: _dec(j['outstanding']),
         runningBalance: _dec(j['running_balance']),
+        cancelled: j['cancelled'] == true,
       );
 }
 
@@ -270,6 +273,32 @@ class StatementReceipt {
   );
 }
 
+/// An advance credit created by an approved correction (no receipt document).
+class StatementAdvanceCredit {
+  final String reference;
+  final String period;
+  final String debtorType;
+  final Decimal amount;
+  final DateTime? creditedAt;
+
+  const StatementAdvanceCredit({
+    required this.reference,
+    required this.period,
+    required this.debtorType,
+    required this.amount,
+    this.creditedAt,
+  });
+
+  factory StatementAdvanceCredit.fromJson(Map<String, dynamic> j) =>
+      StatementAdvanceCredit(
+        reference: j['reference']?.toString() ?? '',
+        period: j['period']?.toString() ?? '',
+        debtorType: j['debtor_type']?.toString() ?? '',
+        amount: _dec(j['amount']),
+        creditedAt: _date(j['credited_at']),
+      );
+}
+
 /// An approved exit refund paid back out of the unit's advance.
 class StatementAdvancePayout {
   final String debtorType;
@@ -302,6 +331,7 @@ class ResidentStatement {
   final List<StatementDebtor> debtors;
   final List<StatementReceipt> receipts;
   final List<StatementAdvancePayout> advancePayouts;
+  final List<StatementAdvanceCredit> advanceCredits;
 
   const ResidentStatement({
     required this.unitId,
@@ -312,6 +342,7 @@ class ResidentStatement {
     required this.debtors,
     required this.receipts,
     this.advancePayouts = const [],
+    this.advanceCredits = const [],
   });
 
   factory ResidentStatement.fromJson(Map<String, dynamic> j) =>
@@ -327,6 +358,9 @@ class ResidentStatement {
         receipts: _list(j['receipts']).map(StatementReceipt.fromJson).toList(),
         advancePayouts: _list(j['advance_payouts'])
             .map(StatementAdvancePayout.fromJson)
+            .toList(),
+        advanceCredits: _list(j['advance_credits'])
+            .map(StatementAdvanceCredit.fromJson)
             .toList(),
       );
 }

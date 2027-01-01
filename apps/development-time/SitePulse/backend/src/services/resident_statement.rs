@@ -9,9 +9,8 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::models::{
-    IndependentUnit, PaymentReceipt, ResidentStatement, Role, StatementCorrection, StatementDebtor,
-    StatementJointPaidItem, StatementOpenItem, StatementReceipt, CORRECTION_REISSUE,
-    CORRECTION_SPLIT_REISSUE, LEDGER_KIND_COLLECTION, REQUEST_APPROVED,
+    IndependentUnit, PaymentReceipt, ResidentStatement, Role, StatementDebtor,
+    StatementJointPaidItem, StatementOpenItem, StatementReceipt, LEDGER_KIND_COLLECTION,
 };
 use crate::services::dues_ledger::{self, DEBTOR_OWNER, DEBTOR_TENANT};
 use crate::services::finance_common::period_status_of;
@@ -32,56 +31,6 @@ pub fn cap_receipts<T>(receipts: &mut Vec<T>) -> bool {
     let truncated = receipts.len() > RECEIPT_LIMIT;
     receipts.truncate(RECEIPT_LIMIT);
     truncated
-}
-
-/// The persons liable for the liability `due_id`, including its joint owners.
-fn due_liable_persons(inner: &AppStateInner, due_id: &str) -> Vec<i64> {
-    let mut persons: Vec<i64> = Vec::new();
-    if let Some(due) = inner
-        .dues
-        .iter()
-        .find(|due| crate::auth::same_id(&due.id, due_id))
-        .and_then(|due| due.liable_person_id)
-    {
-        persons.push(due);
-    }
-    for (joint_due_id, owners) in &inner.joint_liability_owners {
-        if !crate::auth::same_id(joint_due_id, due_id) {
-            continue;
-        }
-        for owner in owners {
-            if !persons.contains(&owner.person_id) {
-                persons.push(owner.person_id);
-            }
-        }
-    }
-    persons
-}
-
-/// Every person a correction concerns: the liability it corrected, the
-/// liabilities it replaced and the person each replacement share belongs to.
-/// A correction that cannot be attributed to any person belongs to nobody.
-fn correction_persons(
-    inner: &AppStateInner,
-    correction: &crate::models::AccrualCorrection,
-) -> Vec<i64> {
-    let mut persons = due_liable_persons(inner, &correction.due_id);
-    let mut extra: Vec<i64> = Vec::new();
-    if let Some(due_id) = &correction.replacement_due_id {
-        extra.extend(due_liable_persons(inner, due_id));
-    }
-    for due_id in &correction.replacement_due_ids {
-        extra.extend(due_liable_persons(inner, due_id));
-    }
-    for share in &correction.replacement_shares {
-        extra.extend(share.liable_person_id);
-    }
-    for person in extra {
-        if !persons.contains(&person) {
-            persons.push(person);
-        }
-    }
-    persons
 }
 
 /// The roles a person still owes on `unit` under a collectable charge, in a
@@ -203,7 +152,7 @@ pub(crate) fn due_debtors(inner: &AppStateInner, due_id: &str) -> Vec<i64> {
     });
     match tenant_charge {
         Some(due) => due.liable_person_id.into_iter().collect(),
-        None => due_liable_persons(inner, due_id),
+        None => crate::services::resident_statement_credits::due_liable_persons(inner, due_id),
     }
 }
 
@@ -753,39 +702,17 @@ pub fn build_statement_for_access(
     receipts.sort_by_key(|r| std::cmp::Reverse(r.issued_at));
     let receipts_truncated = cap_receipts(&mut receipts);
 
-    // A resident reads only the corrections that concern them, resolved through
-    // the liability each correction touched (or replaced) rather than through
-    // the debtor role: after a sale or a move-out the role is shared with the
-    // current holder. A correction that cannot be attributed to a person is
-    // omitted for a resident, and site staff keep every one.
-    let mut corrections: Vec<StatementCorrection> = inner
-        .finance
-        .corrections
-        .iter()
-        .filter(|c| c.status == REQUEST_APPROVED && crate::auth::same_id(&c.unit_id, &unit.id))
-        .filter(|c| match (viewer, viewer_person_id) {
-            (None, _) => true,
-            (Some(_), Some(person_id)) => correction_persons(inner, c).contains(&person_id),
-            (Some(_), None) => false,
-        })
-        .map(|c| StatementCorrection {
-            correction_id: c.id,
-            period: c.period.clone(),
-            kind: c.kind.clone(),
-            original_amount: c.principal_before.unwrap_or(c.amount),
-            credited_amount: if c.kind == CORRECTION_REISSUE || c.kind == CORRECTION_SPLIT_REISSUE {
-                c.principal_before.unwrap_or_default()
-            } else {
-                c.amount
-            },
-            reason: c.reason.clone(),
-            decided_at: c.decided_at,
-        })
-        .collect();
-    corrections.sort_by_key(|c| std::cmp::Reverse(c.correction_id));
+    let (corrections, advance_credits) =
+        crate::services::resident_statement_credits::corrections_and_credits(
+            inner,
+            unit,
+            viewer,
+            viewer_person_id,
+        );
 
     ResidentStatement {
         corrections,
+        advance_credits,
         advance_payouts: advance_payouts(inner, unit, viewer, viewer_person_id),
         unit_id: unit.id.clone(),
         unit_label: inner.unit_label(&unit.block_id, unit.unit_number),

@@ -400,6 +400,32 @@ async fn when_no_budget_exists_then_legacy_tariff_accrual_carries_a_kmk37_warnin
 }
 
 #[tokio::test]
+// covers: SC-07-07-15
+async fn when_advance_is_below_the_accrual_then_message_names_partial_offset_and_open_amount() {
+    let state = site_with_two_units().await;
+    state
+        .inner
+        .write()
+        .await
+        .adjust_advance("d-14", "OWNER", d("1250.00"));
+    let resp = accrue(&state, "Test Dönemi", "0", today() + Days::new(5))
+        .await
+        .unwrap();
+    assert_eq!(resp.auto_settled_units_count, 0);
+    assert!(
+        resp.message
+            .contains("1 dairede avans kısmen mahsup edildi (₺1.250,00), ₺550,00 açık."),
+        "{}",
+        resp.message
+    );
+    assert!(
+        !resp.message.contains("otomatik kapatıldı"),
+        "{}",
+        resp.message
+    );
+}
+
+#[tokio::test]
 async fn when_a_unit_has_no_tariff_then_manual_accrual_skips_it_instead_of_charging_a_fixed_amount()
 {
     let state = site_with_two_units().await;

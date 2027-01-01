@@ -135,6 +135,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
       ? _selectedSection
       : FinanceSection.expenses;
   int _reload = 0;
+  late int _accountReportYear = DateTime.now().year;
   late int? _caseFilter = widget.initialCaseId;
   ValueNotifier<String?>? _view;
 
@@ -359,7 +360,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
   // ---- ledger ------------------------------------------------------------
 
   Widget _ledger(BuildContext context, TrialBalanceData tb) {
-    final year = DateTime.now().year;
+    final currentYear = DateTime.now().year;
+    final year = _accountReportYear.clamp(currentYear - 1, currentYear);
+    final reportYears = [currentYear, currentYear - 1];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -369,12 +372,29 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           SpMetricValue(label: 'Mizan', value: tb.balanced ? 'Denk' : 'Denk değil', tone: tb.balanced ? SpTone.success : SpTone.danger),
         ]),
         const SizedBox(height: AppSpacing.md),
-        testId('finance_account_report_pdf', OutlinedButton.icon(
-          key: const Key('finance_account_report_pdf'),
-          icon: const Icon(Icons.picture_as_pdf_outlined),
-          label: Text('$year hesap raporu (KMK 35)'),
-          onPressed: () => _download(() => _repo.accountReportPdf(year), 'hesap-raporu-$year.pdf'),
-        )),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final option in reportYears)
+              testId(
+                'finance_account_report_year_$option',
+                SpFilterChip(
+                  id: 'finance_account_report_year_$option',
+                  label: '$option',
+                  selected: option == year,
+                  onSelected: () => setState(() => _accountReportYear = option),
+                ),
+              ),
+            testId('finance_account_report_pdf', OutlinedButton.icon(
+              key: const Key('finance_account_report_pdf'),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: Text('$year hesap raporu (KMK 35)'),
+              onPressed: () => _download(() => _repo.accountReportPdf(year), 'hesap-raporu-$year.pdf'),
+            )),
+          ],
+        ),
         const SizedBox(height: AppSpacing.md),
         LedgerWorkflowActions(
           repository: _repo,
