@@ -298,6 +298,7 @@ def test_ownership_transfer_keeps_the_previous_owner_in_history(login_as, page, 
     PersonPicker(page, "module_transfer_new_owner_name_input").create(
         "Selim Evsahibi", phone="+90 532 555 66 77", email="selim.evsahibi@e2e.test")
     by_id(page, "module_confirm_transfer_ownership_btn").click()
+    by_id(page, "confirm_transfer_ownership").click()
     Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 
@@ -321,6 +322,7 @@ def test_ownership_transfer_records_the_previous_owners_period(login_as, page, s
     PersonPicker(page, "module_transfer_new_owner_name_input").create(
         "Selim Evsahibi", email="selim.evsahibi@e2e.test")
     by_id(page, "module_confirm_transfer_ownership_btn").click()
+    by_id(page, "confirm_transfer_ownership").click()
     Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 
@@ -351,6 +353,7 @@ def test_previous_owner_advance_transfer_waits_for_second_approver(login_as, pag
     _scroll_form_to(page, "exit_advance_amount", "module_confirm_transfer_ownership_btn")
     fill(page, "exit_advance_amount", "500")
     by_id(page, "module_confirm_transfer_ownership_btn").click()
+    by_id(page, "confirm_transfer_ownership").click()
     Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 

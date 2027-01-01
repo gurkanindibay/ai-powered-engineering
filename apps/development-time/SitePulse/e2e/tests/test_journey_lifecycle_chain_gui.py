@@ -475,6 +475,7 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
             PersonPicker(page, "module_transfer_new_owner_name_input").create(
                 "Gül Tanrıverdi", phone="05321110010", email="gul.tanriverdi@a13.e2e.test")
             by_id(page, "module_confirm_transfer_ownership_btn").click()
+            by_id(page, "confirm_transfer_ownership").click()
             Shell(page).confirm_step_up(fixture.manager_password)  # the transfer asks for step-up
             by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=30_000)
             UnitWorkspace(page).close()
