@@ -201,9 +201,24 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
     for (final debt
         in _balances?.outstandingUnitsForPerson(personId) ?? const []) {
       if (!shown.add(debt.unitId)) continue;
-      parts.add('${debt.label} · Borç ${formatTry(debt.owed)}');
+      final capacity = _debtCapacity(debt.debtorTypes);
+      final suffix = capacity.isEmpty ? '' : ' ($capacity)';
+      parts.add('${debt.label}$suffix · Borç ${formatTry(debt.owed)}');
     }
     return parts.join(', ');
+  }
+
+  String _debtCapacity(List<String> debtorTypes) {
+    final labels = <String>[];
+    for (final type in debtorTypes) {
+      final label = switch (type) {
+        'OWNER' => 'eski malik',
+        'TENANT' => 'eski kiracı',
+        _ => null,
+      };
+      if (label != null && !labels.contains(label)) labels.add(label);
+    }
+    return labels.join(' / ');
   }
 
   final RestorableTextEditingController _search =
