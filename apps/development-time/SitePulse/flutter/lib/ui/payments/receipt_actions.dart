@@ -70,7 +70,9 @@ Future<void> downloadStatementPdf(
     );
     SpToast.showOn(
       messenger,
-      saved ? 'Hesap ekstresi indirildi.' : 'PDF indirme bu platformda desteklenmiyor.',
+      saved
+          ? '${statementPdfFileName(asOf)} indirildi.'
+          : 'PDF indirme bu platformda desteklenmiyor.',
       saved ? ToastKind.success : ToastKind.warning,
     );
   } catch (e) {

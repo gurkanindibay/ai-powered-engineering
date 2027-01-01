@@ -206,6 +206,13 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Then the receivable is zero
     And the write-off and waiver expenses match the revenue they forgave
 
+  @SC-07-11-22 @layer:flutter @linked @role_manager
+  Scenario: Correction confirmation lists the requested responsibility shares
+    Given a pending correction with two replacement shares
+    When the manager reviews the approval confirmation
+    Then the flat, period, original debtor and submitted amount are shown
+    And each replacement share shows its debtor role and amount
+
   # UX issue #2185: Multi-debt accountant correction requests are declined.
   # Each correction retains its own debtor, amount, reason and approval history.
   # Managers already have a separate four-eyes bulk tariff workflow for closed
