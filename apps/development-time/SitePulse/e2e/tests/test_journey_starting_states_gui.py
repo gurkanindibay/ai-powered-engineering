@@ -304,7 +304,7 @@ def test_f4_resident_sees_what_the_admin_sees(request, api, actors, stack, page,
             resident_email(stack, fixture, "Selin Demir"), fixture.manager_password)
         home = ResidentHome(tenant_page).wait()
         assert home.balance() == Decimal("1600.00")
-        assert "40 Gün Gecikme" in id_text(tenant_page, "hero_overdue_badge")
+        assert "40 gün gecikme · yasal gecikme tazminatı, aylık %5" in id_text(tenant_page, "hero_overdue_badge")
 
         sign_in_manager(page, login_page, fixture)
         Shell(page).nav("residents")
