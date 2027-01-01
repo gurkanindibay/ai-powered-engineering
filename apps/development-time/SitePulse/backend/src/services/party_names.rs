@@ -14,6 +14,18 @@ pub fn person_name(inner: &AppStateInner, person_id: i64) -> Option<String> {
         .map(|u| u.full_name.clone())
 }
 
+/// `person_name`, falling back to the occupancy history for someone with no account.
+pub fn person_or_occupant_name(inner: &AppStateInner, person_id: i64) -> Option<String> {
+    person_name(inner, person_id).or_else(|| {
+        inner
+            .unit_occupancies
+            .values()
+            .flatten()
+            .find(|occupancy| occupancy.person_id == person_id)
+            .map(|occupancy| occupancy.person_name.clone())
+    })
+}
+
 /// Who owes `due_ids`: the liable persons on those liabilities, else whoever holds
 /// the debtor role on the flat; empty when nobody is on record.
 pub fn owing_names(
