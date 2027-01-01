@@ -326,8 +326,12 @@ def test_ownership_transfer_records_the_previous_owners_period(login_as, page, s
     Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 
-    assert stack.sql(f"SELECT count(*) FROM unit_ownerships WHERE unit_id = {int(a14)} "
-                     f"AND person_id = {int(old_owner)} AND end_date IS NOT NULL;") == "1"
+    # The transfer is retried after the password check answers, so wait for its write.
+    assert stack.wait_sql(
+        f"SELECT count(*) FROM unit_ownerships WHERE unit_id = {int(a14)} "
+        f"AND person_id = {int(old_owner)} AND end_date IS NOT NULL;",
+        "1",
+    ) == "1"
 
 
 @pytest.mark.role_manager
