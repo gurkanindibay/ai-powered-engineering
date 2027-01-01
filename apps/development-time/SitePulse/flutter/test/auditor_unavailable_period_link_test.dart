@@ -15,8 +15,8 @@ class _Periods implements AccountantRepository {
 }
 
 void main() {
-  // covers: SC-07-25-23
-  testWidgets('an unknown month link says so and clears the URL', (
+  // covers: SC-07-25-23, SC-07-25-30
+  testWidgets('unavailable month links give the same message and clear the URL', (
     tester,
   ) async {
     final view = ValueNotifier<String?>('periods/7');
@@ -33,6 +33,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text(AppStrings.auditorPeriodNotFound), findsOneWidget);
+    expect(
+      find.text(
+        'Dönem bulunamadı veya bağlantının ait olduğu siteye erişim izniniz yok.',
+      ),
+      findsOneWidget,
+    );
+    expect(view.value, isNull);
+
+    view.value = 'finding/8';
+    await tester.pumpAndSettle();
     expect(find.text(AppStrings.auditorPeriodNotFound), findsOneWidget);
     expect(view.value, isNull);
   });

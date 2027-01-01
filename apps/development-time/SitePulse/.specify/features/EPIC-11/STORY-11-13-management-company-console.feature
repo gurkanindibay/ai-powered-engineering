@@ -90,3 +90,8 @@ Feature: Portfolio summary and fee invoices
     When the manager views the company portfolio
     Then the row labels the amount as open receivables
     And it says how many flats owe
+
+  @SC-11-13-20 @layer:flutter @linked @role_saas
+  Scenario: Company forms name the action they perform
+    Given an administrator opens a company form
+    Then saving, linking, adding and previewing actions have distinct labels

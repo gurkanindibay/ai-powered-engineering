@@ -151,6 +151,7 @@ Future<void> _showSite(
                 page,
                 () => Navigator.pop(page),
                 title: 'Hizmet bedelini güncelle',
+                submitLabel: 'Kaydet',
                 fields: [
                   FinanceField(
                     'monthly_fee',
@@ -240,6 +241,7 @@ Future<void> _showCompany(
                 context,
                 reload,
                 title: 'Şirkete site bağla',
+                submitLabel: 'Bağla',
                 fields: [
                   FinanceField(
                     'site_id',
@@ -275,6 +277,7 @@ Future<void> _showCompany(
             final added = await showFinanceForm(
               context,
               title: 'Şirkete üye ekle',
+              submitLabel: 'Ekle',
               fields: [
                 FinanceField(
                   'user_ref',
@@ -359,7 +362,8 @@ Future<void> _showCompany(
               ),
           ],
           'Şirkette üye yok',
-          emptyHint: '"Üye ekle" ile portföyü görebilecek bir yönetici ekleyin.',
+          emptyHint:
+              '"Üye ekle" ile portföyü görebilecek bir yönetici ekleyin.',
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
@@ -414,8 +418,7 @@ Future<void> _showCompany(
   },
 );
 
-String _memberName(FinanceRecord member) =>
-    member.text('full_name').isEmpty
+String _memberName(FinanceRecord member) => member.text('full_name').isEmpty
     ? 'Hesap bulunamadı'
     : member.text('full_name');
 
@@ -457,9 +460,10 @@ Future<void> _issueFees(
   final now = DateTime.now();
   final months = <String, String>{
     for (var back = -1; back < 12; back++)
-      DateTime(now.year, now.month - back)
-          .toIso8601String()
-          .substring(0, 7): trMonthLabel(
+      DateTime(
+        now.year,
+        now.month - back,
+      ).toIso8601String().substring(0, 7): trMonthLabel(
         DateTime(now.year, now.month - back).toIso8601String().substring(0, 7),
       ),
   };
@@ -468,6 +472,7 @@ Future<void> _issueFees(
   final chosen = await showFinanceForm(
     context,
     title: 'Hizmet faturası düzenle',
+    submitLabel: 'Önizle',
     fields: [FinanceField('period', 'Fatura dönemi', options: months)],
     save: (body) async {
       period = body['period'] as String;

@@ -18,6 +18,8 @@ transfer precedes unit history and is visible above fixed phone navigation, and
 case links open the selected file. Journey experience scores require a fresh
 browser run on the delivered build.
 
+Auditor link tests cover nondisclosing unavailable-period guidance; company form tests check save, link, add and preview labels.
+
 Resident import regression tests verify that a flat without a configured tariff
 reports the missing tariff and has no amount for tariff-based accrual. Flutter
 coverage checks the corresponding manager warning.
