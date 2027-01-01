@@ -17,7 +17,9 @@ class _CompanyRepository extends Fake implements FinanceOperationsRepository {
   @override
   Future<FinanceRecord> companySummary(int id) async => {
     'company': {'id': id, 'name': 'Yönetim şirketi'},
-    'sites': <FinanceRecord>[],
+    'sites': <FinanceRecord>[
+      {'site_id': '9', 'site_name': 'Kardelen', 'monthly_fee': '100', 'vat_rate': '20', 'units': 4},
+    ],
     'total_receivables': '0',
     'total_monthly_fees': '0',
   };
@@ -89,6 +91,10 @@ void main() {
       await _tap(tester, 'finance_ops_cancel');
       await _tap(tester, 'finance_ops_issue_fees');
       expect(find.text('Önizle'), findsOneWidget);
+      await _tap(tester, 'finance_ops_cancel');
+      await _tap(tester, 'finance_ops_site_9');
+      await _tap(tester, 'finance_ops_edit_fee');
+      expect(find.text('Kaydet'), findsOneWidget);
     },
   );
 }
