@@ -154,6 +154,27 @@ class _NoYears extends _FakeYears {
   Future<List<FiscalYearOverview>> fiscalYears() async => const [];
 }
 
+Future<void> _approveAndConfirmLock(
+  WidgetTester tester, {
+  bool selfRevocation = false,
+}) async {
+  final approve = find.byKey(const Key('assembly_decision_approve'));
+  await tester.ensureVisible(approve);
+  await tester.tap(approve);
+  await tester.pumpAndSettle();
+  final submit = find.byKey(const Key('assembly_decision_submit'));
+  await tester.ensureVisible(submit);
+  await tester.tap(submit);
+  await tester.pumpAndSettle();
+  if (selfRevocation) {
+    await tester.tap(find.byKey(const Key('confirm_self_revocation')));
+    await tester.pumpAndSettle();
+  }
+  final confirm = find.byKey(const Key('confirm_assembly_lock'));
+  await tester.tap(confirm);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   // covers: SC-07-24-10
   testWidgets('auditor sees when audit sign-off unlocks before year end', (
@@ -227,8 +248,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('assembly_budget_correct_earlier')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('assembly_decision_submit')));
-    await tester.pumpAndSettle();
+    await _approveAndConfirmLock(tester);
 
     expect(repo.adoption!.toJson(), {
       'budget_id': 'budget-2027',
@@ -263,12 +283,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('assembly_election_candidate_3')));
     await tester.pumpAndSettle();
-    final submit = find.byKey(const Key('assembly_decision_submit'));
-    await tester.ensureVisible(submit);
-    await tester.tap(submit);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm_self_revocation')));
-    await tester.pumpAndSettle();
+    await _approveAndConfirmLock(tester, selfRevocation: true);
     await tester.enterText(
       find.byKey(const Key('step_up_password')),
       'correct',
@@ -304,12 +319,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('assembly_election_candidate_3')));
     await tester.pumpAndSettle();
-    final submit = find.byKey(const Key('assembly_decision_submit'));
-    await tester.ensureVisible(submit);
-    await tester.tap(submit);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm_self_revocation')));
-    await tester.pumpAndSettle();
+    await _approveAndConfirmLock(tester, selfRevocation: true);
 
     expect(repo.decision!.decidedOn, '2026-12-17');
   });
@@ -427,13 +437,7 @@ void main() {
       expect(find.text('2026 · Denetlendi'), findsOneWidget);
       expect(find.textContaining('Karar #7'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('assembly_decision_approve')));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.byKey(const Key('assembly_decision_submit')),
-      );
-      await tester.tap(find.byKey(const Key('assembly_decision_submit')));
-      await tester.pumpAndSettle();
+      await _approveAndConfirmLock(tester);
 
       expect(find.text('2026 · Kilitli'), findsOneWidget);
       expect(find.text('Aralık 2026 · Kilitli · incelendi'), findsOneWidget);
@@ -457,6 +461,8 @@ void main() {
       find.byKey(const Key('assembly_decision_date')),
       '2026-02-31',
     );
+    await tester.tap(find.byKey(const Key('assembly_decision_approve')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(
       find.byKey(const Key('assembly_decision_submit')),
     );
@@ -543,10 +549,7 @@ void main() {
       await tester.tap(overlap14);
       await tester.pumpAndSettle();
 
-      final submit = find.byKey(const Key('assembly_decision_submit'));
-      await tester.ensureVisible(submit);
-      await tester.tap(submit);
-      await tester.pumpAndSettle();
+      await _approveAndConfirmLock(tester);
 
       expect(repo.election!.handoverDays, 14);
       expect(refreshed, isFalse);
@@ -575,13 +578,40 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('assembly_election_candidate_3')));
     await tester.pumpAndSettle();
+    await _approveAndConfirmLock(tester);
+
+    expect(find.byKey(const Key('confirm_self_revocation')), findsNothing);
+    expect(repo.election!.managerUserIds, ['3']);
+  });
+
+  // covers: SC-07-26-04
+  testWidgets('locking the year needs an outcome and a confirmation', (
+    tester,
+  ) async {
+    final repo = _FakeYears();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: repo, periods: _FakePeriods()),
+      ),
+    );
+    await tester.pumpAndSettle();
     final submit = find.byKey(const Key('assembly_decision_submit'));
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
+    expect(find.text('Genel kurul kararını seçin.'), findsOneWidget);
+    expect(repo.decision, isNull);
 
-    expect(find.byKey(const Key('confirm_self_revocation')), findsNothing);
-    expect(repo.election!.managerUserIds, ['3']);
+    await tester.tap(find.byKey(const Key('assembly_decision_approve')));
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('kalıcı olarak kilitlenecek'), findsOneWidget);
+    expect(find.textContaining('geri alınamaz'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('cancel_assembly_lock')));
+    await tester.pumpAndSettle();
+    expect(repo.decision, isNull);
+    expect(find.text('2026 · Denetlendi'), findsOneWidget);
   });
 
 }
