@@ -119,7 +119,6 @@ class _RetryDateController extends _ServerDateController {
   PaymentsController get paymentsController => retryPayments;
 }
 
-
 class _ReplaceTenantController extends DashboardController {
   _ReplaceTenantController() : super(isTestMode: true);
   int attempts = 0;
@@ -772,7 +771,14 @@ void main() {
           ).controller!.text,
           '100,00',
         );
+        await tester.enterText(amountField, '150');
+        await tester.pumpAndSettle();
+        expect(find.text('Tutar avans bakiyesini aşamaz'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
+        await tester.pumpAndSettle();
+        expect(datedController.attempts, 0);
         await tester.enterText(amountField, '25');
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
         await tester.pumpAndSettle();
         expect(datedController.attempts, 1);
@@ -1158,7 +1164,5 @@ void main() {
       },
     );
   });
-
-
 }
 

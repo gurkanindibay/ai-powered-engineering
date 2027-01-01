@@ -35,6 +35,7 @@ extension _OccupancySettlementGuard on _OwnersResidentsModulePageState {
               ?.advanceBalance ??
           Decimal.zero;
     } catch (_) {
+      // The server remains the final guard when the statement cannot be read.
       return null;
     }
   }
@@ -49,6 +50,8 @@ extension _OccupancySettlementGuard on _OwnersResidentsModulePageState {
       return false;
     }
     final balance = await _tenantAdvanceOf(statement);
+    // A missing balance skips only this client check; the server still refuses
+    // an over-advance settlement.
     if (balance == null || amount == null || amount <= balance) return false;
     if (context.mounted) {
       SpToast.error(
