@@ -190,3 +190,9 @@ Feature: Auditor monthly review
     Then the late fee sits on its own line
     And the finding form shows the month totals to confirm against
     And the invoice approval limit is labelled with its amount
+
+  @SC-07-25-30 @layer:flutter @linked @edge @role_auditor
+  Scenario: An unavailable period link explains the access boundary
+    Given an auditor opens a period link outside the assigned site or an absent period
+    When the period is unavailable
+    Then the message explains the period is absent or access is unavailable without distinguishing them

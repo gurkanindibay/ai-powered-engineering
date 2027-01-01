@@ -270,7 +270,8 @@ class AppStrings {
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
       '$periodName incelendi olarak işaretlendi.';
-  static const auditorPeriodNotFound = 'Bu dönem bulunamadı.';
+  static const auditorPeriodNotFound =
+      'Dönem bulunamadı veya bağlantının ait olduğu siteye erişim izniniz yok.';
   static const sessionEndedTitle = 'Oturumunuz sonlandı';
   static const sessionEndedNotice =
       'Güvenlik nedeniyle sayfa yenilendiğinde veya oturum süresi dolduğunda '

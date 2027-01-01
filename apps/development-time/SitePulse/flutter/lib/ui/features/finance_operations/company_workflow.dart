@@ -151,6 +151,7 @@ Future<void> _showSite(
                 page,
                 () => Navigator.pop(page),
                 title: 'Hizmet bedelini güncelle',
+                  submitLabel: 'Kaydet',
                 fields: [
                   FinanceField(
                     'monthly_fee',
@@ -240,6 +241,7 @@ Future<void> _showCompany(
                 context,
                 reload,
                 title: 'Şirkete site bağla',
+                submitLabel: 'Bağla',
                 fields: [
                   FinanceField(
                     'site_id',
@@ -275,6 +277,7 @@ Future<void> _showCompany(
             final added = await showFinanceForm(
               context,
               title: 'Şirkete üye ekle',
+              submitLabel: 'Ekle',
               fields: [
                 FinanceField(
                   'user_ref',
@@ -468,6 +471,7 @@ Future<void> _issueFees(
   final chosen = await showFinanceForm(
     context,
     title: 'Hizmet faturası düzenle',
+    submitLabel: 'Önizle',
     fields: [FinanceField('period', 'Fatura dönemi', options: months)],
     save: (body) async {
       period = body['period'] as String;

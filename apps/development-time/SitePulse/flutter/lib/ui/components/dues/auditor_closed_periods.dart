@@ -57,8 +57,8 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
     _checkLink();
   }
 
-  /// A link to a month this auditor cannot open says so and returns the URL to
-  /// the home page (#1746).
+  /// Unavailable links return to the home page without revealing whether a
+  /// period exists outside this auditor's assigned sites (#1746).
   Future<void> _checkLink() async {
     final parts = _view?.value?.split('/') ?? const [];
     if (parts.length != 2 ||
