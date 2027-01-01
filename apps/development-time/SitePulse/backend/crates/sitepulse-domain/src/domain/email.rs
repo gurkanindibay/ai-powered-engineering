@@ -80,7 +80,9 @@ pub fn same_email(a: &str, b: &str) -> bool {
 }
 
 /// An address as it may be written to an audit entry: first and last local
-/// letters and domain only, so before/after addresses stay distinguishable.
+/// letters and domain when the local part is long enough (three or more
+/// characters), otherwise only the first letter and domain. This keeps
+/// addresses masked while before/after addresses stay distinguishable.
 pub fn mask_email(address: &str) -> String {
     let address = address.trim();
     match address.split_once('@') {
@@ -89,6 +91,7 @@ pub fn mask_email(address: &str) -> String {
             match letters.as_slice() {
                 [] => format!("***@{domain}"),
                 [only] => format!("{only}***@{domain}"),
+                [first, _] => format!("{first}***@{domain}"),
                 [first, .., last] => format!("{first}***{last}@{domain}"),
             }
         }
