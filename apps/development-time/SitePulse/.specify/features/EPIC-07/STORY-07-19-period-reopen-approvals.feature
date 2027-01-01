@@ -115,3 +115,10 @@ Feature: Period reopen approvals and auditor precedence
     Given two rejected reopen requests decided out of request order
     When the accountant opens the month
     Then the reason of the decision made last is shown
+
+  @SC-07-19-18 @layer:flutter @linked @edge @role_accountant
+  Scenario: The reopen reason explains its minimum length while typing
+    Given an accountant opens the reopen request form
+    When the accountant types a reason shorter than twenty characters
+    Then the form shows the character count and a field error
+    And the error clears when the trimmed reason reaches twenty characters

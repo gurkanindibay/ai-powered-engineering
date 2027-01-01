@@ -21,6 +21,8 @@ Resident import regression tests verify that a flat without a configured tariff
 reports the missing tariff and has no amount for tariff-based accrual. Flutter
 coverage checks the corresponding manager warning.
 
+Reopen-request widget tests check the live trimmed reason count, inline minimum-length validation, and submission after correction.
+
 Period and year closing regression tests cover cancellations decided after month
 end, consistent staff and resident opening fees, and unpaid late fees charged
 after close. Flutter model tests cover decimal parsing of separate charged and
