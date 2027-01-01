@@ -162,6 +162,7 @@ fn card_of(
     mut correction: AccrualCorrection,
 ) -> AccrualCorrectionView {
     let caller_can_approve = may_approve(inner, caller, &correction.requested_by);
+    let is_own_request = same_actor(&correction.requested_by, &caller.actor());
     correction.requested_by = actor_display_name(inner, &correction.requested_by);
     correction.decided_by = correction
         .decided_by
@@ -245,6 +246,7 @@ fn card_of(
         remaining_principal,
         advance_credit_estimate,
         penalty_reversed_estimate,
+        is_own_request,
         caller_can_approve,
         correction,
     }

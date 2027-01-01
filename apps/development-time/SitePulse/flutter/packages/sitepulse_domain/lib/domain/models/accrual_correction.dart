@@ -143,6 +143,9 @@ class AccrualCorrection {
   final String unitLabel;
   final String debtorName;
 
+  /// True when the caller made this request.
+  final bool isOwnRequest;
+
   /// False on the caller's own request unless the sole-manager exception applies.
   final bool callerCanApprove;
 
@@ -178,6 +181,7 @@ class AccrualCorrection {
     this.advanceCreditEstimate,
     this.penaltyReversedEstimate,
     this.selfApproved = false,
+    this.isOwnRequest = false,
     this.unitLabel = '',
     this.debtorName = '',
     this.callerCanApprove = true,
@@ -246,6 +250,7 @@ class AccrualCorrection {
         'penalty_reversed_estimate',
       ),
       selfApproved: json['self_approved'] == true,
+      isOwnRequest: json['is_own_request'] == true,
       unitLabel: json['unit_label']?.toString() ?? '',
       debtorName: json['debtor_name']?.toString() ?? '',
       callerCanApprove: json['caller_can_approve'] != false,
