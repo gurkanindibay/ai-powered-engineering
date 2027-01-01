@@ -699,7 +699,7 @@ void main() {
           'document_type': 'E_ARSIV',
           'status': 'ISSUED',
           'integrator_uuid': 'ettn-5',
-          'issued_at': '2026-11-19T09:00:00Z',
+          'issued_at': '2026-12-31T21:20:00Z',
         },
       ];
     await _open(tester, (context) => showCompanies(context, repo, const []));
@@ -710,7 +710,7 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(find.textContaining('ettn-5'), findsOneWidget);
-    expect(find.textContaining('19.11.2026'), findsOneWidget);
+    expect(find.textContaining('Düzenleme tarihi: 01.01.2027'), findsOneWidget);
     expect(find.textContaining('Matrah: ₺1.000,50'), findsOneWidget);
   });
 

@@ -7,6 +7,7 @@ use deadpool_postgres::Pool;
 use crate::db::{self, DbResult};
 pub use crate::db::{AccrualBatch, AccrualRunRecord, CommittedAccrual};
 use crate::models::{DebtorType, DuesPeriod};
+use rust_decimal::Decimal;
 
 pub async fn save_dues_period(pool: &Pool, period: &DuesPeriod) -> DbResult<()> {
     db::save_dues_period(pool, period).await
@@ -98,11 +99,15 @@ pub async fn skipped_units_by_period(
 }
 
 /// Builds the Turkish manager-facing result message for a manual monthly dues accrual.
+#[allow(clippy::too_many_arguments)]
 pub fn format_accrual_result_message(
     period_label: &str,
     already_accrued: bool,
     newly_accrued_units_count: usize,
     auto_settled_count: usize,
+    partial_units_count: usize,
+    partial_offset: Decimal,
+    partial_remaining: Decimal,
     proration_enabled: bool,
     units_without_owner: &[String],
     skipped: &[String],
@@ -142,8 +147,20 @@ pub fn format_accrual_result_message(
     }
 
     let mut message = format!(
-        "'{period_label}' dönemi için {newly_accrued_units_count} daireye başarıyla aidat tahakkuk ettirildi. {auto_settled_count} daire avanstan otomatik kapatıldı."
+        "'{period_label}' dönemi için {newly_accrued_units_count} daireye başarıyla aidat tahakkuk ettirildi."
     );
+    if auto_settled_count > 0 {
+        message.push_str(&format!(
+            " {auto_settled_count} daire avanstan otomatik kapatıldı."
+        ));
+    }
+    if partial_units_count > 0 {
+        message.push_str(&format!(
+            " {partial_units_count} dairede avans kısmen mahsup edildi (₺{}), ₺{} açık.",
+            crate::services::receipt_document::format_try(partial_offset),
+            crate::services::receipt_document::format_try(partial_remaining),
+        ));
+    }
     if !units_without_owner.is_empty() {
         let missing = if proration_enabled {
             "Kayıtlı kat maliki bulunmayan daireler"

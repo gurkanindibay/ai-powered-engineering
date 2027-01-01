@@ -131,10 +131,12 @@ bool movesAdvance(StatementReceipt receipt) =>
 class StatementAdvanceMovements extends StatelessWidget {
   final List<StatementReceipt> receipts;
   final List<StatementAdvancePayout> payouts;
+  final List<StatementAdvanceCredit> credits;
   const StatementAdvanceMovements({
     super.key,
     required this.receipts,
     this.payouts = const [],
+    this.credits = const [],
   });
 
   @override
@@ -152,6 +154,21 @@ class StatementAdvanceMovements extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
+        for (final credit in credits)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: const Text('Düzeltme alacağı'),
+            subtitle: Text(
+              [
+                if (credit.creditedAt != null)
+                  DateFormat('dd.MM.yyyy').format(credit.creditedAt!.toLocal()),
+                credit.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki',
+                credit.reference,
+              ].join(' · '),
+            ),
+            trailing: Text('+${formatTry(credit.amount)}'),
+          ),
         for (final receipt in receipts.where(movesAdvance))
           ListTile(
             contentPadding: EdgeInsets.zero,

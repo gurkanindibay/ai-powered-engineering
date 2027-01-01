@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -24,6 +25,8 @@ import 'receipt_actions.dart';
 import 'resident_self_service.dart';
 import 'resident_year_statements.dart';
 import 'statement_receipts.dart';
+
+part 'resident_statement_timeline_row.dart';
 
 /// Hesap ekstresi: the signed-in debtor's open items aged by days overdue, the
 /// accrued delay penalty, the advance balance and their receipts (as PDF).
@@ -289,11 +292,13 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   initialSelectedDueIds: widget.initialSelectedDueIds,
                 ),
               if (st.receipts.any(movesAdvance) ||
-                  st.advancePayouts.isNotEmpty) ...[
+                  st.advancePayouts.isNotEmpty ||
+                  st.advanceCredits.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 StatementAdvanceMovements(
                   receipts: st.receipts,
                   payouts: st.advancePayouts,
+                  credits: st.advanceCredits,
                 ),
               ],
               const SizedBox(height: 14),
@@ -537,8 +542,9 @@ class _DebtorCard extends StatelessWidget {
                                     : i.expenseType == 'CAPITAL_DUES'
                                     ? 'Demirbaş'
                                     : 'Aidat',
-                                if (i.dueDate != null)
-                                  'vade ${DateFormat('dd.MM.yyyy').format(i.dueDate!)}',
+                                if ((i.effectiveDueDate ?? i.dueDate)
+                                    case final due?)
+                                  'vade ${DateFormat('dd.MM.yyyy').format(due)}',
                                 if (i.chargeCreatedLate) 'borç geç oluşturuldu',
                                 if (i.daysOverdue > 0)
                                   '${i.daysOverdue} gün gecikme',
@@ -692,61 +698,6 @@ class _DebtorCard extends StatelessWidget {
     );
   }
 
-  Widget _timelineRow(BuildContext context, StatementPeriodEntry entry) {
-    final headerStyle = TextStyle(
-      color: AppColors.textSecondary(context),
-      fontSize: SpFontSize.caption,
-    );
-    final valueStyle = TextStyle(
-      color: AppColors.textPrimary(context),
-      fontSize: SpFontSize.caption,
-      fontWeight: FontWeight.w600,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    Widget cell(String label, Decimal amount) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: headerStyle),
-          Text(formatTry(amount), style: valueStyle),
-        ],
-      ),
-    );
-    return testId(
-      'statement_period_${entry.dueId}',
-      Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: AppColors.surface(context),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.border(context)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              entry.period,
-              style: TextStyle(
-                color: AppColors.textPrimary(context),
-                fontSize: SpFontSize.body,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                cell('Tahakkuk', entry.principalCharged),
-                cell('Gecikme', entry.penaltyCharged),
-                cell('Ödenen', entry.paid),
-                cell('Kalan', entry.outstanding),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _line(
     BuildContext context,
