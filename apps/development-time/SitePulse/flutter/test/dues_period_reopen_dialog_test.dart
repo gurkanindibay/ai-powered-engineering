@@ -157,7 +157,7 @@ void main() {
     expect(controller.reopenRequests, isEmpty);
   });
 
-  // covers: SC-07-19-07
+  // covers: SC-07-19-07, SC-07-19-18
   testWidgets('when a reopen would change sent statements then the affected '
       'units are listed and nothing warns below the threshold', (tester) async {
     final controller = _controller();
@@ -190,19 +190,27 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('önceki dönem düzeltmesi'), findsOneWidget);
+    expect(find.text('En az 20 karakter'), findsOneWidget);
+    expect(find.text('0 karakter'), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('period_reopen_reason_p1')),
       'Kısa neden',
     );
+    await tester.pumpAndSettle();
+    expect(find.text('10 karakter'), findsOneWidget);
+    expect(find.textContaining('en az 20 karakterlik'), findsOneWidget);
+    expect(controller.reopenRequests, isEmpty);
     await tester.tap(find.text('İstek gönder'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('en az 20 karakterlik'), findsOneWidget);
     expect(controller.reopenRequests, isEmpty);
 
     await tester.enterText(
       find.byKey(const Key('period_reopen_reason_p1')),
-      'On bir dairenin özeti düzeltilecek',
+      '  On bir dairenin özeti düzeltilecek  ',
     );
+    await tester.pumpAndSettle();
+    expect(find.text('34 karakter'), findsOneWidget);
+    expect(find.textContaining('en az 20 karakterlik'), findsNothing);
     await tester.tap(find.text('İstek gönder'));
     await tester.pumpAndSettle();
     expect(controller.reopenRequests, [

@@ -43,9 +43,13 @@ class DuesReopenReasonPage extends StatefulWidget {
 }
 
 class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
+  static const _minimumReasonLength = 20;
   final _reasonController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   late bool _includeLaterMonths = widget.impact?.hasLaterClosedPeriods ?? false;
+
+  // Match the server's trimmed Unicode character count.
+  int get _reasonLength => _reasonController.text.trim().runes.length;
 
   @override
   void dispose() {
@@ -143,10 +147,13 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
                 controller: _reasonController,
                 autofocus: true,
                 maxLines: 3,
-                decoration: const InputDecoration(
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
                   labelText: 'İstek nedeni',
-                  helperText: 'En az 20 karakter',
-                  border: OutlineInputBorder(),
+                  helperText: 'En az $_minimumReasonLength karakter',
+                  counterText: '$_reasonLength karakter',
+                  border: const OutlineInputBorder(),
                 ),
                 errorBuilder: (context, message) => testId(
                   'period_reopen_reason_error_${widget.periodId}',
@@ -157,10 +164,9 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
                     ),
                   ),
                 ),
-                // The server always asks for twenty characters.
                 validator: (value) =>
-                    value == null || value.trim().runes.length < 20
-                    ? 'Lütfen en az 20 karakterlik bir neden yazın.'
+                    value == null || value.trim().runes.length < _minimumReasonLength
+                    ? 'Lütfen en az $_minimumReasonLength karakterlik bir neden yazın.'
                     : null,
               ),
             ),
