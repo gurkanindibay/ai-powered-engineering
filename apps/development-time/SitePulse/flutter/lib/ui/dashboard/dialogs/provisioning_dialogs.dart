@@ -28,15 +28,6 @@ void showApprovalSuccessDialog(BuildContext context, ApprovalSuccessInfo info) {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Başvuru Onaylandı!',
-              style: TextStyle(
-                color: AppColors.textPrimary(ctx),
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
               '${info.fullName} (${info.flatDesc})',
               style: TextStyle(color: AppColors.textSecondary(ctx)),
             ),
