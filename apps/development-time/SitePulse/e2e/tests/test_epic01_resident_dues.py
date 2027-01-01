@@ -5,7 +5,7 @@ import pytest
 
 from pages import ResidentHome
 from support.money import api_amount
-from support.flutter import by_id, text_of
+from support.flutter import by_id, text_of, wait_for_clipboard
 
 
 @pytest.mark.smoke
@@ -53,12 +53,7 @@ def test_virtual_iban_shown_and_copied(login_as, page, api, actors, stack, brows
 
     home.copy_iban()
     if browser_name == "chromium":
-        page.wait_for_function(
-            "expected => navigator.clipboard.readText().then(t => t === expected)",
-            arg=expected,
-            timeout=5_000,
-        )
-        assert page.evaluate("navigator.clipboard.readText()") == expected
+        assert wait_for_clipboard(page, expected) == expected
 
 
 # ---------------------------------------------------------------- P1 (core)

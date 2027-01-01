@@ -1,5 +1,3 @@
-use chrono::Utc;
-
 use crate::models::{
     BankAccountConfigResponse, BankStatementFormat, ConfigureBankAccountRequest, SiteBankAccount,
     SupportedBank, SupportedBankEntry,
@@ -155,7 +153,7 @@ impl SiteBankAccountService {
             BankStatementFormat::Auto => "AUTO",
         };
 
-        let now = Utc::now();
+        let now = self.state.now();
         let new_id = if let Some(ref pool) = self.state.pool {
             let site_id_num =
                 crate::db::require_id("entity", site_id).map_err(BankAccountError::Invalid)?;

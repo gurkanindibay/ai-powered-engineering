@@ -65,6 +65,21 @@ def by_id_prefix(page: Page, prefix: str) -> Locator:
     return page.locator(f'[{ID_ATTR}^="{prefix}"]')
 
 
+def wait_for_clipboard(page: Page, expected: str, timeout_ms: int = 5_000) -> str:
+    """Read the clipboard until it holds `expected`, returning the last value seen.
+
+    navigator.clipboard.readText() returns a Promise; wait_for_function treats the
+    unresolved Promise as truthy, so poll the awaited value instead.
+    """
+    deadline = monotonic() + timeout_ms / 1000
+    actual = ""
+    while True:
+        actual = page.evaluate("navigator.clipboard.readText()")
+        if actual == expected or monotonic() >= deadline:
+            return actual
+        page.wait_for_timeout(50)
+
+
 def tap_semantics(page: Page, test_id: str) -> None:
     """Activate a tagged button through its tappable semantics node, without a pointer click.
 
