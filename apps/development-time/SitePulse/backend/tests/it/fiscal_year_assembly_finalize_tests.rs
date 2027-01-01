@@ -71,4 +71,5 @@ async fn y4_approval_finalizes_the_year_snapshot_and_statements() {
         .await
         .unwrap();
     assert!(view.is_final);
+    assert_eq!(view.decision_number, Some(1));
 }

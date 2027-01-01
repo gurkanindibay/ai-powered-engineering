@@ -184,3 +184,10 @@ Feature: Reconciliation queue manual assign and reject
     Given a statement line was rejected
     When the manager reads the queue filters
     Then "Reddedilenler" counts the line and lists it
+
+  @SC-09-10-30 @layer:flutter @linked @core @role_manager
+  Scenario: An unmatched bank row is assigned inside the same list
+    Given an unmatched bank row is shown in the unmatched list
+    When the manager chooses a flat for the row
+    Then the flat chooser opens inside that row
+    And the row is assigned without a second confirmation page

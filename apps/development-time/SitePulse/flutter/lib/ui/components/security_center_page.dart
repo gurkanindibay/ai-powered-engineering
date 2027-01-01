@@ -97,7 +97,13 @@ class SecurityCenterPage extends StatefulWidget {
     required this.session,
     this.repository,
     this.exportSaver,
+    this.initialSiteId,
+    this.initialSiteName,
   });
+
+  /// Opens the list already filtered to one site (a SaaS site card action).
+  final String? initialSiteId;
+  final String? initialSiteName;
 
   @override
   State<SecurityCenterPage> createState() => _SecurityCenterPageState();
@@ -140,6 +146,11 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialSiteId case final siteId? when siteId.isNotEmpty) {
+      _siteId = siteId;
+      _sites[siteId] = widget.initialSiteName ?? siteId;
+      _filter = AuditEventFilter(siteId: siteId);
+    }
     if (widget.session.hasPermission('AUDIT_LOG_READ')) {
       _load();
     }

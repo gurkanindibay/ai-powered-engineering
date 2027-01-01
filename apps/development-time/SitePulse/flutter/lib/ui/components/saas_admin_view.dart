@@ -20,6 +20,8 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'saas_site_directory.dart';
+import 'app_fullscreen_page.dart';
+import 'security_center_page.dart';
 
 class SaasAdminView extends StatelessWidget {
   final DashboardController controller;
@@ -70,6 +72,48 @@ class SaasAdminView extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         if (!directoryOnly) ...[
+        if (sites.any((s) => s.adminCredential?.temporaryPasswordExpired ?? false)) ...[
+          testId(
+            'saas_waiting_list',
+            Card(
+              key: const Key('saas_waiting_list'),
+              margin: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.md,
+                      AppSpacing.md,
+                      AppSpacing.xs,
+                    ),
+                    child: Text(
+                      'Yapılması gerekenler (${sites.where((s) => s.adminCredential?.temporaryPasswordExpired ?? false).length})',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  for (final site in sites)
+                    if (site.adminCredential?.temporaryPasswordExpired ?? false)
+                      testId(
+                        'saas_waiting_expired_${site.id}',
+                        ListTile(
+                          key: Key('saas_waiting_expired_${site.id}'),
+                          title: Text(site.name),
+                          subtitle: const Text(
+                            'Yönetici şifresinin süresi doldu',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: onResetPasswordTap == null
+                              ? null
+                              : () => onResetPasswordTap!(site),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ],
         financeActions([
           SubViewPage(
             path: 'companies',
@@ -485,6 +529,21 @@ class SaasAdminView extends StatelessWidget {
                       onPressed: () => _openDetail(context, site),
                       child: const Text('Detay'),
                     )),
+                    testId(
+                      'btn_site_audit_${site.id}',
+                      TextButton(
+                        key: Key('btn_site_audit_${site.id}'),
+                        onPressed: () => AppFullscreenPage.push<void>(
+                          context: context,
+                          builder: (_) => SecurityCenterPage(
+                            session: controller.userSession,
+                            initialSiteId: site.id,
+                            initialSiteName: site.name,
+                          ),
+                        ),
+                        child: const Text('Denetim kayıtları'),
+                      ),
+                    ),
                     if (onEditSiteTap != null) ...[
                       SubViewPage(
                         path: 'sites/${site.id}/edit',

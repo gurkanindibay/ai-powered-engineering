@@ -16,7 +16,6 @@ import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
-import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/household_relationship.dart';
@@ -33,6 +32,9 @@ import '../../l10n/occupancy_strings.dart';
 import '../../l10n/presubmit_strings.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+import '../payments/advance_exit_settlement_queue.dart';
+import '../payments/finance_hub_page.dart';
+import '../payments/finance_hub_section_link.dart';
 import '../components/house_types_modal.dart';
 import '../components/sp_dialog_pages.dart';
 import '../components/sp_effective_date_field.dart';
@@ -47,6 +49,7 @@ import 'block_units_create_page.dart';
 import 'household_relationship_items.dart';
 import 'land_share.dart';
 import 'people_directory_page.dart';
+import 'person_import_page.dart';
 import '../components/dues/dues_flats_section.dart';
 import '../components/dues/flat_reminders.dart';
 import '../payments/unit_balances.dart';
@@ -66,11 +69,40 @@ part 'owners_residents_unit_details.dart';
 part 'owners_residents_registration.dart';
 part 'owners_residents_edit.dart';
 part 'owners_residents_occupancy.dart';
+part 'owners_residents_move_in_result.dart';
 part 'owners_residents_settlement_guard.dart';
 part 'owners_residents_server_date.dart';
 part 'owners_residents_occupancy_details.dart';
 part 'owners_residents_ownership.dart';
 part 'owners_residents_units_tab.dart';
+part 'owners_residents_bulk_house_type.dart';
+
+/// Opens the resident workspace as a full-screen page, so a caller such as the
+/// heating form can return to itself after assigning a flat (#2261 UX7-11).
+Future<void> openResidentsModuleFullscreen(
+  BuildContext context,
+  DashboardController controller, {
+  String? unitId,
+}) async {
+  await AppFullscreenPage.push<void>(
+    context: context,
+    builder: (_) => AppFullscreenPage(
+      title: 'Sakinler & Malikler',
+      maxWidth: 1100,
+      child: OwnersResidentsModulePage(
+        controller: controller,
+        initialUnitId: unitId,
+      ),
+    ),
+  );
+  final siteId = controller.currentManagedSite?.id;
+  await controller.fetchHomeOwners(siteId: siteId);
+  await controller.fetchSiteManagerOverview(
+    siteId: siteId,
+    period: controller.selectedDuesMonth,
+    includeAncillaryData: false,
+  );
+}
 
 /// Unified embedded workspace for **Sakinler & Malikler** with two sub-tabs:
 /// **Daireler** (unit directory + inline unit workspace) and **Kişiler**
@@ -428,6 +460,26 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
                       ),
                     ),
                   ),
+                if (activeTab == 0) ...[
+                  testId(
+                    'btn_units_import',
+                    OutlinedButton.icon(
+                      key: const Key('btn_units_import'),
+                      onPressed: _openUnitsImport,
+                      icon: const Icon(Icons.upload_file_outlined, size: 16),
+                      label: const Text('İçe aktar'),
+                    ),
+                  ),
+                  testId(
+                    'btn_bulk_house_type',
+                    OutlinedButton.icon(
+                      key: const Key('btn_bulk_house_type'),
+                      onPressed: _openBulkHouseType,
+                      icon: const Icon(Icons.home_work_outlined, size: 16),
+                      label: const Text('Toplu konut tipi'),
+                    ),
+                  ),
+                ],
                 testId(
                   'residents_more_menu',
                   PopupMenuButton<String>(

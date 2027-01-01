@@ -133,11 +133,15 @@ class ReopenedMonthRecord extends StatefulWidget {
     required this.periodId,
     required this.periodName,
     required this.repository,
+    this.onCloseAgain,
   });
 
   final String periodId;
   final String periodName;
   final PaymentsPhase3Repository repository;
+
+  /// Opens the month close wizard directly from the approved reopen record.
+  final VoidCallback? onCloseAgain;
 
   @override
   State<ReopenedMonthRecord> createState() => _ReopenedMonthRecordState();
@@ -193,13 +197,30 @@ class _ReopenedMonthRecordState extends State<ReopenedMonthRecord> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (request != null)
-              testId(
-                'reopened_month_approval',
-                Text(
-                  'Yeniden açma onaylandı'
-                  '${request.decidedBy == null ? '' : ' · Onaylayan: ${accessActorLabel(request.decidedBy!)}'}'
-                  ' · Neden: ${request.reason}',
-                ),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  testId(
+                    'reopened_month_approval',
+                    Text(
+                      'Yeniden açma onaylandı'
+                      '${request.decidedBy == null ? '' : ' · Onaylayan: ${accessActorLabel(request.decidedBy!)}'}'
+                      ' · Neden: ${request.reason}',
+                    ),
+                  ),
+                  if (widget.onCloseAgain != null)
+                    testId(
+                      'reopened_month_close_again',
+                      OutlinedButton.icon(
+                        key: const Key('reopened_month_close_again'),
+                        onPressed: widget.onCloseAgain,
+                        icon: const Icon(Icons.lock_outline, size: 16),
+                        label: const Text('Yeniden kapat'),
+                      ),
+                    ),
+                ],
               ),
             if (history.isNotEmpty) ...[
               Text(

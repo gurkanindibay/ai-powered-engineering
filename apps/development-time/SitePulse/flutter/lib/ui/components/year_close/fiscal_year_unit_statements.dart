@@ -4,12 +4,14 @@ class _AnnualStatementsPage extends StatelessWidget {
   const _AnnualStatementsPage({
     required this.year,
     required this.repository,
+    required this.role,
     required this.canDownload,
     required this.savePdf,
   });
 
   final int year;
   final FiscalYearDocumentRepository repository;
+  final UserRole role;
   final bool canDownload;
   final FiscalYearPdfSaver savePdf;
 
@@ -71,6 +73,7 @@ class _AnnualStatementsPage extends StatelessWidget {
                         : Future.value(statement),
                     buildData: (detail) => _StatementDetail(
                       statement: detail,
+                      role: role,
                       download: canDownload
                           ? _PdfButton(
                               label: 'Daire ekstresini indir',
@@ -95,9 +98,14 @@ class _AnnualStatementsPage extends StatelessWidget {
 }
 
 class _StatementDetail extends StatelessWidget {
-  const _StatementDetail({required this.statement, this.download});
+  const _StatementDetail({
+    required this.statement,
+    required this.role,
+    this.download,
+  });
 
   final FiscalYearUnitStatement statement;
+  final UserRole role;
   final Widget? download;
 
   @override
@@ -119,6 +127,24 @@ class _StatementDetail extends StatelessWidget {
       if (statement.snapshotStatus == 'DRAFT')
         const Text(
           'Genel kurul kararına kadar taslaktır; karar kaydedilince kesinleşir.',
+        ),
+      if (statement.decisionNumber case final number?)
+        testId(
+          'fiscal_year_statement_decision_link',
+          TextButton.icon(
+            key: const Key('fiscal_year_statement_decision_link'),
+            onPressed: () => AppFullscreenPage.push<void>(
+              context: context,
+              builder: (_) => FinanceHubPage(
+                siteName: '',
+                initialSection: FinanceSection.assembly,
+                accountant: role == UserRole.accountant,
+                readOnly: role == UserRole.auditor,
+              ),
+            ),
+            icon: const Icon(Icons.gavel_outlined, size: 16),
+            label: Text('Karar #$number'),
+          ),
         ),
       Text(
         '${_dueDateLabel(statement.periodStart)} – '

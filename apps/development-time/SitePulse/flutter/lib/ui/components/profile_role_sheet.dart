@@ -13,6 +13,8 @@ import 'permissions/permissions_page.dart';
 import 'professionals/professionals_page.dart';
 import 'professionals/profile_switcher.dart';
 import 'security_center_page.dart';
+import '../payments/resident_self_service.dart';
+import '../dashboard/dialogs/community_dialogs.dart';
 
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
@@ -214,6 +216,26 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
                 builder: (_) => SecurityCenterPage(session: session),
               ),
             ),
+          if (session.role == UserRole.homeOwner ||
+              session.role == UserRole.homeResident) ...[
+            _accountRow(
+              context,
+              id: 'btn_profile_privacy',
+              icon: Icons.privacy_tip_outlined,
+              title: 'Gizlilik ve izinler',
+              onTap: () => AppFullscreenPage.push<void>(
+                context: context,
+                builder: (_) => const ResidentPrivacyPage(),
+              ),
+            ),
+            _accountRow(
+              context,
+              id: 'btn_profile_fault_report',
+              icon: Icons.build_circle_outlined,
+              title: 'Talep / Arıza bildir',
+              onTap: () => showIssueReportDialog(context, widget.controller),
+            ),
+          ],
 
 
           const SizedBox(height: AppSpacing.lg),

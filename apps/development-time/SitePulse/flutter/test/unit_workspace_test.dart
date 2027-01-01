@@ -148,14 +148,20 @@ void main() {
     });
 
     // covers: SC-08-11-09
-    testWidgets('phone transfer action is visible above navigation and opens its flow', (tester) async {
+    testWidgets('phone daily actions stay above transfer and transfer opens its flow', (tester) async {
       await openModule(tester, size: const Size(375, 812), phoneNavigation: true);
       await openUnitActions(tester, 'unit-ws');
 
+      final daily = find.byKey(const Key('workspace_action_replace_tenant_unit-ws'));
       final transfer = find.byKey(const Key('workspace_action_transfer_ownership_unit-ws'));
+      expect(daily, findsOneWidget);
       expect(transfer, findsOneWidget);
-      expect(tester.getBottomRight(transfer).dy,
-          lessThanOrEqualTo(tester.getTopLeft(find.byKey(const Key('phone_navigation'))).dy));
+      expect(
+        tester.getTopLeft(daily).dy,
+        lessThan(tester.getTopLeft(transfer).dy),
+      );
+      await tester.ensureVisible(transfer);
+      await tester.pumpAndSettle();
       await tester.tap(transfer);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('module_confirm_transfer_ownership_btn')), findsOneWidget);

@@ -61,4 +61,10 @@ pub struct AccountantBoardRow {
     /// Pending exit-advance requests this accountant may approve, or unknown without storage.
     #[serde(default)]
     pub pending_exit_settlements: Option<u32>,
+    /// Pending accrual corrections another person asked to approve.
+    #[serde(default)]
+    pub pending_corrections: u32,
+    /// Pending payment reassignment requests another person asked to approve.
+    #[serde(default)]
+    pub pending_payment_reassignments: u32,
 }

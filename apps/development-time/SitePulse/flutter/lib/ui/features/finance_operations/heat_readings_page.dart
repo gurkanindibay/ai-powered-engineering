@@ -13,11 +13,20 @@ class HeatReadingsPage extends StatefulWidget {
   final Map<String, FinanceRecord> existingReadings;
   final Future<void> Function(List<FinanceRecord>) save;
 
+  /// The last period's closing index for each unit, used when this period has
+  /// no saved previous reading yet.
+  final Map<String, String> previousReadings;
+
+  /// False for the equal split key, which does not use area weights.
+  final bool showAreaWeight;
+
   const HeatReadingsPage({
     super.key,
     required this.units,
     required this.save,
     this.existingReadings = const {},
+    this.previousReadings = const {},
+    this.showAreaWeight = true,
   });
 
   @override
@@ -25,8 +34,11 @@ class HeatReadingsPage extends StatefulWidget {
 }
 
 class _ReadingDraft {
-  _ReadingDraft(FinanceRecord? existing)
-    : initialPrevious = existing?['previous_reading']?.toString() ?? '',
+  _ReadingDraft(FinanceRecord? existing, String? previousFromLastPeriod)
+    : initialPrevious =
+          existing?['previous_reading']?.toString() ??
+          previousFromLastPeriod ??
+          '',
       initialCurrent = existing?['current_reading']?.toString() ?? '',
       initialWeight = existing?['area_weight']?.toString() ?? '' {
     previous.text = initialPrevious;
@@ -64,7 +76,10 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
   final _form = GlobalKey<FormState>(); // testid-lint: ignore
   late final _drafts = {
     for (final id in widget.units.keys)
-      id: _ReadingDraft(widget.existingReadings[id]),
+      id: _ReadingDraft(
+        widget.existingReadings[id],
+        widget.previousReadings[id],
+      ),
   };
   bool _saving = false;
 
@@ -85,7 +100,8 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
             'unit_id': entry.key,
             'previous_reading': _reading(entry.value.previous.text)!.toString(),
             'current_reading': _reading(entry.value.current.text)!.toString(),
-            if (entry.value.weight.text.trim().isNotEmpty)
+            if (widget.showAreaWeight &&
+                entry.value.weight.text.trim().isNotEmpty)
               'area_weight': int.parse(entry.value.weight.text.trim()),
           },
     ];
@@ -176,27 +192,28 @@ class _HeatReadingsPageState extends State<HeatReadingsPage> {
                 },
               ),
             ),
-            testId(
-              'heat_weight_${entry.key}',
-              TextFormField(
-                key: Key('heat_weight_${entry.key}'),
-                controller: entry.value.weight,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: PresubmitStrings.heatAreaWeight,
+            if (widget.showAreaWeight)
+              testId(
+                'heat_weight_${entry.key}',
+                TextFormField(
+                  key: Key('heat_weight_${entry.key}'),
+                  controller: entry.value.weight,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: PresubmitStrings.heatAreaWeight,
+                  ),
+                  validator: (text) {
+                    final value = text?.trim() ?? '';
+                    final weight = RegExp(r'^\d{1,10}$').hasMatch(value)
+                        ? int.tryParse(value)
+                        : null;
+                    return value.isEmpty ||
+                            (weight != null && weight <= 2147483647)
+                        ? null
+                        : PresubmitStrings.heatInvalidWeight;
+                  },
                 ),
-                validator: (text) {
-                  final value = text?.trim() ?? '';
-                  final weight = RegExp(r'^\d{1,10}$').hasMatch(value)
-                      ? int.tryParse(value)
-                      : null;
-                  return value.isEmpty ||
-                          (weight != null && weight <= 2147483647)
-                      ? null
-                      : PresubmitStrings.heatInvalidWeight;
-                },
               ),
-            ),
           ],
         ],
       ),

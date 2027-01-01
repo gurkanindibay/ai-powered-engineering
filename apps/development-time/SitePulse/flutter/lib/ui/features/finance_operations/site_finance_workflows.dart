@@ -366,7 +366,7 @@ Future<void> showHeatPeriods(
   BuildContext context,
   FinanceOperationsRepository repo, {
   bool readOnly = false,
-  void Function({String? unitId})? onOpenResidents,
+  FutureOr<void> Function({String? unitId})? onOpenResidents,
 }) => showFinanceWorkflow(
   context,
   title: 'Isınma gideri paylaşımı',
@@ -443,24 +443,51 @@ Future<void> showHeatPeriods(
           ListTile(
             title: Text(period.text('label')),
             subtitle: Text(
-              '${trDay(period.text('period_start'))} – ${trDay(period.text('period_end'))}',
+              '${trDay(period.text('period_start'))} – ${trDay(period.text('period_end'))} · '
+              '${period.text('status') == 'DRAFT' ? 'Taslak' : 'Onaylandı'}',
             ),
             trailing: financeAction(
               'finance_ops_heat_${period.id}',
               'Aç',
               () async {
+                final earlier =
+                    periods
+                        .where(
+                          (item) =>
+                              item
+                                  .text('period_start')
+                                  .compareTo(period.text('period_start')) <
+                              0,
+                        )
+                        .toList()
+                      ..sort(
+                        (a, b) => a
+                            .text('period_start')
+                            .compareTo(b.text('period_start')),
+                      );
+                final previousByUnit = <String, String>{};
+                if (earlier.isNotEmpty) {
+                  try {
+                    final previous = await repo.heatPeriod(earlier.last.id);
+                    for (final reading in previous.rows('readings')) {
+                      final current = reading['current_reading'];
+                      final unitId = reading.text('unit_id');
+                      if (current != null && unitId.isNotEmpty) {
+                        previousByUnit[unitId] = current.toString();
+                      }
+                    }
+                  } catch (_) {
+                    // Without the last period the reading can still be typed.
+                  }
+                }
+                if (!listContext.mounted) return;
                 await _showHeatPeriod(
                   listContext,
                   repo,
                   period,
                   readOnly,
-                  onOpenResidents: onOpenResidents == null
-                      ? null
-                      : ({unitId}) {
-                          final listNav = Navigator.of(listContext);
-                          if (listNav.canPop()) listNav.pop();
-                          onOpenResidents(unitId: unitId);
-                        },
+                  previousByUnit: previousByUnit,
+                  onOpenResidents: onOpenResidents,
                 );
                 if (listContext.mounted) reload();
               },
@@ -490,7 +517,8 @@ Future<void> _showHeatPeriod(
   FinanceOperationsRepository repo,
   FinanceRecord period,
   bool readOnly, {
-  void Function({String? unitId})? onOpenResidents,
+  Map<String, String> previousByUnit = const {},
+  FutureOr<void> Function({String? unitId})? onOpenResidents,
 }) => showFinanceWorkflow(
   outer,
   title: period.text('label'),
@@ -501,6 +529,7 @@ Future<void> _showHeatPeriod(
   build: (context, data, reload) {
     final (detail, units) = data;
     final draft = detail.text('status') == 'DRAFT';
+    final equalSplit = detail.text('allocation_key') == 'EQUAL';
     final shares = detail.rows('shares');
     final unread = [
       for (final share in shares)
@@ -546,10 +575,9 @@ Future<void> _showHeatPeriod(
                       ),
                       icon: SpIcons.personAdd,
                       tone: SpTone.warning,
-                      onPressed: () {
-                        final nav = Navigator.of(context);
-                        if (nav.canPop()) nav.pop();
-                        onOpenResidents(unitId: ownerlessUnitIds.first);
+                      onPressed: () async {
+                        await onOpenResidents(unitId: ownerlessUnitIds.first);
+                        if (context.mounted) reload();
                       },
                     )
                   : null,
@@ -571,6 +599,8 @@ Future<void> _showHeatPeriod(
                       for (final reading in detail.rows('readings'))
                         reading.text('unit_id'): reading,
                     },
+                    previousReadings: previousByUnit,
+                    showAreaWeight: !equalSplit,
                     save: (readings) => repo.recordHeatReadings(period.id, {
                       'readings': readings,
                     }),
@@ -589,10 +619,11 @@ Future<void> _showHeatPeriod(
                 title: 'Sayaç okuması gir',
                 fields: [
                   unitField(units),
-                  const FinanceField(
+                  FinanceField(
                     'previous_reading',
                     'Önceki endeks',
                     kind: FinanceFieldKind.decimal,
+                    valueFrom: (values) => previousByUnit[values['unit_id']],
                   ),
                   const FinanceField(
                     'current_reading',
@@ -602,12 +633,13 @@ Future<void> _showHeatPeriod(
                     atLeastMessage:
                         'Güncel endeks önceki endeksten küçük olamaz.',
                   ),
-                  const FinanceField(
-                    'area_weight',
-                    'Alan ağırlığı',
-                    kind: FinanceFieldKind.integer,
-                    optional: true,
-                  ),
+                  if (!equalSplit)
+                    const FinanceField(
+                      'area_weight',
+                      'Alan ağırlığı',
+                      kind: FinanceFieldKind.integer,
+                      optional: true,
+                    ),
                 ],
                 save: (body) => repo.recordHeatReadings(period.id, {
                   'readings': [body],

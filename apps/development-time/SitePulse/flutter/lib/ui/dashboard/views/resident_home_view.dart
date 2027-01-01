@@ -167,6 +167,16 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         ),
         const SizedBox(height: 12),
       ],
+      ResidentActionsRow(
+        isOwner: isOwner,
+        isHistoricalUnit: isHistorical,
+        onReceiptsTap: () => showReceiptsDialog(context, controller),
+        onInviteTap: controller.generateUnitInviteLink,
+        onRequestsTap: () => showIssueReportDialog(context, controller),
+        onAnnouncementsTap: () => showAnnouncementsDialog(context, controller),
+        announcementCount: controller.announcementCount,
+      ),
+      const SizedBox(height: 16),
       HeroBalanceCard(
         dues: dues,
         showOwnerBadge: isOwner && !isHistorical,
@@ -197,16 +207,6 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
           projects: controller.residentCapitalProjects,
         ),
       ],
-      const SizedBox(height: 16),
-      ResidentActionsRow(
-        isOwner: isOwner,
-        isHistoricalUnit: isHistorical,
-        onReceiptsTap: () => showReceiptsDialog(context, controller),
-        onInviteTap: controller.generateUnitInviteLink,
-        onRequestsTap: () => showIssueReportDialog(context, controller),
-        onAnnouncementsTap: () => showAnnouncementsDialog(context, controller),
-        announcementCount: controller.announcementCount,
-      ),
       // Tells automation the values above will not change any more. It is a
       // node of its own: Flutter does not repaint the DOM when only an identifier changes.
       if (kE2E && controller.residentDashboardLoad.isAnswered(unit.id))

@@ -142,7 +142,7 @@ void openCapitalDisbursement(
   );
 }
 
-void openCapitalProjectWizard(
+Future<CapitalProjectItem?> openCapitalProjectWizard(
   BuildContext context, {
   required CreateCapitalProjectCallback createProject,
   required Iterable<String> siteUnitIds,
@@ -151,8 +151,8 @@ void openCapitalProjectWizard(
   final siteUnits = siteUnitIds.toSet().length;
   final projectUnits = activeProject?.totalUnitsCount ?? 0;
   ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
-  Navigator.of(context).push(
-    MaterialPageRoute<Object?>(
+  return Navigator.of(context).push<CapitalProjectItem>(
+    MaterialPageRoute<CapitalProjectItem>(
       builder: (_) => CapitalProjectWizardPage(
         createCapitalProject: createProject,
         unitCount: siteUnits > 0

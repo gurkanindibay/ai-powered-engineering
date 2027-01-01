@@ -66,6 +66,7 @@ class StatementSelfService extends StatefulWidget {
 
 class _StatementSelfServiceState extends State<StatementSelfService> {
   final Set<String> _selected = {};
+  final Map<String, GlobalKey> _itemKeys = {};
   bool _saveCard = false;
   bool _busy = false;
   int _virmanRevision = 0;
@@ -76,8 +77,24 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
     if (widget.initialSelectedDueIds.isNotEmpty) {
       final validIds = _items.map((item) => item.dueId).toSet();
       _selected.addAll(widget.initialSelectedDueIds.intersection(validIds));
+      if (_selected.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final context = _itemKeys[_selected.first]?.currentContext;
+          if (context != null) {
+            Scrollable.ensureVisible(
+              context,
+              alignment: 0.25,
+              duration: const Duration(milliseconds: 250),
+            );
+          }
+        });
+      }
     }
   }
+
+  GlobalKey _itemKey(String dueId) =>
+      _itemKeys.putIfAbsent(dueId, () => GlobalKey());
 
   String _targetAccountDative(String debtorType) =>
       debtorType == 'TENANT' ? 'malik hesabına' : 'kiracı hesabına';
@@ -234,7 +251,9 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
             ),
           ),
         for (final i in _items) ...[
-          testId(
+          KeyedSubtree(
+            key: _itemKey(i.dueId),
+            child: testId(
             'designate_${i.dueId}',
             CheckboxListTile(
               key: Key('designate_${i.dueId}'),
@@ -262,6 +281,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                 ),
               ),
             ),
+          ),
           ),
           if (!_jointDueIds.contains(i.dueId))
             Align(

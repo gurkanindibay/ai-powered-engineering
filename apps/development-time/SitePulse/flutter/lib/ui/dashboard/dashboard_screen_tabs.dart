@@ -82,7 +82,13 @@ extension _DashboardTabs on _DashboardScreenState {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             FiscalYearPage.entryButton(context),
-            FinanceHubView(onOpenResidents: _openResidentsFromDues),
+            FinanceHubView(
+              onOpenResidents: ({unitId}) => openResidentsModuleFullscreen(
+                context,
+                widget.controller,
+                unitId: unitId,
+              ),
+            ),
           ],
         );
       }
@@ -169,9 +175,10 @@ extension _DashboardTabs on _DashboardScreenState {
               siteName: widget.controller.userSession.siteName,
               readOnly: true,
             ),
-            const AuditorClosedPeriods(),
-            const SizedBox(height: AppSpacing.lg),
+            // The finance tabs sit above the closed-month list (#2261 UX7-2).
             const FinanceHubView(readOnly: true),
+            const SizedBox(height: AppSpacing.lg),
+            const AuditorClosedPeriods(),
           ],
         );
       case UserRole.saasAdmin:

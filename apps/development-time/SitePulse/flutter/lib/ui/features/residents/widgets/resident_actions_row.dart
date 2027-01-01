@@ -61,8 +61,6 @@ class ResidentActionsRow extends StatelessWidget {
             label: 'Talep / Arıza',
             actionId: 'requests',
             color: AppColors.accentCyan,
-            badgeText: 'Bildir',
-            badgeColor: AppColors.accentCyan,
             onTap: onRequestsTap,
           ),
         // 4. Site Announcements

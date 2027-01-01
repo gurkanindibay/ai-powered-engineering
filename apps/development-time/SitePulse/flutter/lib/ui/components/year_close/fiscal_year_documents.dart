@@ -15,6 +15,8 @@ import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_document_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 
+import 'finance_desk_link.dart';
+
 import '../../../l10n/app_strings.dart';
 import '../../../platform_env.dart';
 import '../../../testing/test_id.dart';
@@ -23,6 +25,7 @@ import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import '../audit_labels.dart';
 import '../tr_formats.dart';
+import '../../payments/finance_hub_page.dart';
 
 part 'fiscal_year_unit_statements.dart';
 
@@ -156,6 +159,7 @@ class FiscalYearDocuments extends StatelessWidget {
               builder: (_) => _AnnualStatementsPage(
                 year: year,
                 repository: repository,
+                role: role,
                 canDownload: role == UserRole.siteManager,
                 savePdf: savePdf,
               ),
@@ -177,6 +181,7 @@ class FiscalYearDocuments extends StatelessWidget {
               ),
             ),
           ),
+          FinanceDeskLink.assembly(role: role),
         ],
       ),
     );
@@ -243,12 +248,40 @@ class _AuditReportPageState extends State<_AuditReportPage> {
   FiscalYearAuditReport? _submitted;
 
   Future<void> _sign(FiscalYearAuditReport current) async {
+    final noReview = widget.canDeclareNoReview && !widget.canSign;
+    final confirmed = await showSpConfirmDialog(
+      context,
+      title: noReview ? 'Kayıt onayı' : 'İmza onayı',
+      message: noReview
+          ? 'Bağımsız denetim yapılmadığı kalıcı olarak kaydedilecek.'
+          : 'Denetim raporu onayınızla imzalanacak.',
+      confirmLabel: noReview ? 'Kaydet' : 'İmzala',
+      confirmKey: 'fiscal_year_audit_confirm',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      final result = await widget.repository.signAuditReport(
+        widget.year,
+        vote: noReview ? null : FiscalYearAuditVote.approve,
+        summary: current.summary,
+        noIndependentReview: noReview,
+      );
+      if (!mounted) return;
+      setState(() => _submitted = result);
+      SpToast.success(context, 'Rapor imzalandı.');
+      widget.onAuditChanged();
+    } catch (error, stackTrace) {
+      if (mounted) _showError(context, error, stackTrace);
+    }
+  }
+
+  Future<void> _signDetailed(FiscalYearAuditReport current) async {
     final result = await AppFullscreenPage.push<FiscalYearAuditReport>(
       context: context,
       builder: (_) => _AuditSignaturePage(
         report: current,
         initialSummary: current.summary,
-        noIndependentReview: widget.canDeclareNoReview,
+        noIndependentReview: false,
         submit: ({vote, summary, dissentNote, noIndependentReview = false}) =>
             widget.repository.signAuditReport(
               widget.year,
@@ -261,6 +294,7 @@ class _AuditReportPageState extends State<_AuditReportPage> {
     );
     if (result == null || !mounted) return;
     setState(() => _submitted = result);
+    SpToast.success(context, 'Rapor imzalandı.');
     widget.onAuditChanged();
   }
 
@@ -334,6 +368,15 @@ class _AuditReportPageState extends State<_AuditReportPage> {
                         : 'Bağımsız denetim yapılmadı',
                     icon: Icons.draw_outlined,
                     onPressed: () => _sign(report),
+                  ),
+                if (!signed && widget.canSign)
+                  testId(
+                    'fiscal_year_audit_dissent',
+                    TextButton(
+                      key: const Key('fiscal_year_audit_dissent'),
+                      onPressed: () => _signDetailed(report),
+                      child: const Text('Farklı görüş veya not ekle'),
+                    ),
                   ),
               ],
             ),
@@ -477,8 +520,7 @@ class _AuditSignaturePageState extends State<_AuditSignaturePage> {
               DropdownButtonFormField<FiscalYearAuditVote>(
                 initialValue: _vote,
                 decoration: const InputDecoration(labelText: 'Görüşünüz'),
-                validator: (vote) =>
-                    vote == null ? 'Görüşünüzü seçin.' : null,
+                validator: (vote) => vote == null ? 'Görüşünüzü seçin.' : null,
                 items: const [
                   DropdownMenuItem(
                     value: FiscalYearAuditVote.approve,

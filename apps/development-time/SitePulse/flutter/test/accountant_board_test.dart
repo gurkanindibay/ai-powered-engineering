@@ -454,6 +454,44 @@ void main() {
     expect(find.text('Çıkış avans talepleri'), findsOneWidget);
   });
 
+  // covers: SC-07-18-28
+  testWidgets('the board counts pending corrections and reassignments', (
+    tester,
+  ) async {
+    final repository = _FakeAccountantRepository()
+      ..rows = [
+        AccountantBoardRow.fromJson({
+          'site_id': '2',
+          'site_name': 'Begonya',
+          'checklist_status': 'UP_TO_DATE',
+          'pending_corrections': 1,
+          'pending_payment_reassignments': 2,
+        }),
+        AccountantBoardRow.fromJson({
+          'site_id': '3',
+          'site_name': 'Akasya',
+          'checklist_status': 'UP_TO_DATE',
+        }),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AccountantBoardView(repository: repository),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Onayınızı bekleyenler (3)'), findsOneWidget);
+    expect(find.text('Begonya · 1 düzeltme'), findsOneWidget);
+    expect(find.text('Begonya · 2 aktarım'), findsOneWidget);
+    expect(
+      find.byKey(const Key('accountant_pending_corrections_3')),
+      findsNothing,
+    );
+  });
+
   testWidgets('filters the board and opens a site', (tester) async {
     final repository = _FakeAccountantRepository();
     await tester.pumpWidget(

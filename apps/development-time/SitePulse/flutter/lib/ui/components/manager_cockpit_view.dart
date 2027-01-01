@@ -37,8 +37,13 @@ import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import '../residents/block_units_create_page.dart';
 import '../residents/person_import_page.dart';
 import 'manager_setup_checklist.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'dues/batch_reminder_runner.dart';
+import '../features/payments/views/payment_tracking_page.dart';
+import '../features/capital_projects/views/capital_projects_view.dart';
 
 part 'manager_cockpit_pending_request_card.dart';
+part 'manager_cockpit_shortcuts.dart';
 class ManagerCockpitView extends StatelessWidget {
   final DashboardController controller;
   final VoidCallback onAddResidentTap;
@@ -143,8 +148,10 @@ class ManagerCockpitView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
+        _buildHomeShortcuts(context),
         WaitingApprovalsCard(
           siteName: controller.currentManagedSite?.name ?? '',
+          includeAssemblyDecision: true,
         ),
         if (pendingList.isNotEmpty) ...[
           testId(
@@ -625,33 +632,34 @@ class ManagerCockpitView extends StatelessWidget {
           runSpacing: 8,
           spacing: 8,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(child: Text(
-                  'Onay Bekleyen Başvurular',
+            if (pendingList.isNotEmpty)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: Text(
+                    'Onay Bekleyen Başvurular',
  maxLines: 2,
  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.textPrimary(context),
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                )),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: pendingList.isNotEmpty ? AppColors.warningFill : AppColors.neutralFill,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: testId('pending_count_badge', Text(
-                    '${pendingList.length}',
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      color: AppColors.textPrimary(context),
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   )),
-                ),
-              ],
-            ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.warningFill,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: testId('pending_count_badge', Text(
+                      '${pendingList.length}',
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                    )),
+                  ),
+                ],
+              ),
             Wrap(
               spacing: 8,
               runSpacing: 4,

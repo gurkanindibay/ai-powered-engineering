@@ -13,8 +13,9 @@ use sitepulse_backend::security;
 use sitepulse_backend::services::accountant_board_service::{
     awaiting_decision_count, AccountantBoardService,
 };
+use sitepulse_backend::services::approval_queue_service::waiting_approvals;
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
-use sitepulse_backend::services::finance_common::FinanceError;
+use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::state::AppState;
 use sitepulse_domain::domain::{FiscalYearState, PeriodReviewStatus};
 use tower::ServiceExt;
@@ -129,6 +130,125 @@ async fn rows(state: &AppState, accountant: &User) -> Vec<AccountantBoardRow> {
 
 fn row<'a>(rows: &'a [AccountantBoardRow], site_id: &str) -> &'a AccountantBoardRow {
     rows.iter().find(|row| row.site_id == site_id).unwrap()
+}
+
+// covers: SC-07-18-27
+#[tokio::test]
+async fn the_board_counts_pending_corrections_and_payment_reassignments() {
+    let (state, accountant) = board_state().await;
+    let manager = user("usr-board-mgr", Role::SiteManager, "71");
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(manager.clone());
+        inner.finance.corrections.push(AccrualCorrection {
+            id: 41,
+            site_id: "71".into(),
+            unit_id: "d-1".into(),
+            due_id: "due-1".into(),
+            period: "Kasım 2026".into(),
+            debtor_type: "OWNER".into(),
+            kind: "CREDIT_NOTE".into(),
+            amount: Decimal::new(10000, 2),
+            new_due_date: None,
+            new_debtor_type: None,
+            reason: "Fazla tahakkuk".into(),
+            requested_by: manager.id.clone(),
+            requested_at: Utc.with_ymd_and_hms(2026, 11, 20, 9, 0, 0).unwrap(),
+            status: REQUEST_PENDING.into(),
+            decided_by: None,
+            decided_at: None,
+            decision_note: None,
+            principal_before: None,
+            penalty_before: None,
+            paid_before: None,
+            penalty_reversed: None,
+            advance_credited: None,
+            replacement_due_id: None,
+            replacement_shares: Vec::new(),
+            replacement_due_ids: Vec::new(),
+            self_approved: false,
+            occupancy_origin: false,
+        });
+        inner
+            .finance
+            .payment_reassignments
+            .push(PaymentReassignment {
+                id: "reassign-1".into(),
+                site_id: "72".into(),
+                original_receipt_number: "TAH-1".into(),
+                original_receipt_id: 1,
+                original_unit_id: "d-2".into(),
+                original_payer_role: DebtorType::Owner,
+                amount: Decimal::new(50000, 2),
+                target_unit_id: "d-3".into(),
+                target_payer_role: DebtorType::Owner,
+                target_payer_name: None,
+                target_due_ids: Vec::new(),
+                reason: "Yanlış daire".into(),
+                status: REQUEST_PENDING.into(),
+                requested_by: manager.id.clone(),
+                requested_at: Utc.with_ymd_and_hms(2026, 11, 20, 9, 0, 0).unwrap(),
+                decided_by: None,
+                decided_at: None,
+                decision_note: None,
+                reversal_receipt_number: None,
+                replacement_receipt_number: None,
+                self_approved: false,
+            });
+    }
+    let board = rows(&state, &accountant).await;
+    assert_eq!(row(&board, "71").pending_corrections, 1);
+    assert_eq!(row(&board, "72").pending_payment_reassignments, 1);
+    assert_eq!(row(&board, "71").pending_payment_reassignments, 0);
+}
+
+// covers: SC-07-18-27
+#[tokio::test]
+async fn pending_payment_reassignments_appear_in_the_managers_waiting_list() {
+    let (state, _accountant) = board_state().await;
+    let manager = user("usr-board-mgr", Role::SiteManager, "71");
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(manager.clone());
+        inner
+            .finance
+            .payment_reassignments
+            .push(PaymentReassignment {
+                id: "reassign-2".into(),
+                site_id: "71".into(),
+                original_receipt_number: "TAH-2".into(),
+                original_receipt_id: 2,
+                original_unit_id: "d-4".into(),
+                original_payer_role: DebtorType::Owner,
+                amount: Decimal::new(25000, 2),
+                target_unit_id: "d-5".into(),
+                target_payer_role: DebtorType::Tenant,
+                target_payer_name: None,
+                target_due_ids: Vec::new(),
+                reason: "Kiracı ödedi".into(),
+                status: REQUEST_PENDING.into(),
+                requested_by: "usr-other-manager".into(),
+                requested_at: Utc.with_ymd_and_hms(2026, 11, 20, 9, 0, 0).unwrap(),
+                decided_by: None,
+                decided_at: None,
+                decision_note: None,
+                reversal_receipt_number: None,
+                replacement_receipt_number: None,
+                self_approved: false,
+            });
+    }
+    let caller = Caller {
+        site_id: "71".into(),
+        user_id: manager.id.clone(),
+        email: manager.email.clone(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let waiting = waiting_approvals(&state, &caller).await.unwrap();
+    let reassignments = waiting
+        .iter()
+        .find(|q| q.queue == ApprovalQueue::PaymentReassignments);
+    assert_eq!(reassignments.map(|q| q.count), Some(1));
 }
 
 // covers: SC-07-18-01

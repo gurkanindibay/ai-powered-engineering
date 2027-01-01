@@ -18,9 +18,11 @@ import '../../../testing/test_id.dart';
 import '../../design_system/sp_filter_chip.dart';
 import '../../navigation/sub_view.dart';
 import '../../payments/finance_hub_page.dart';
+import '../../features/finance_operations/site_finance_workflows.dart';
 import '../../payments/finance_approval_queue_actions.dart';
 import '../app_fullscreen_page.dart';
 import 'accountant_contacts_page.dart';
+import 'accountant_flat_statements_page.dart';
 import '../dues/auto_close_attention_card.dart';
 import '../dues/billing_period_close_controller.dart';
 import '../dues/close_month_card.dart';
@@ -177,6 +179,39 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     ),
   ];
 
+  List<Widget> _bodyActions(BuildContext context) => [
+    testId(
+      'accountant_heating',
+      TextButton.icon(
+        key: const Key('accountant_heating'),
+        icon: const Icon(Icons.thermostat_outlined),
+        label: const Text('Isınma gideri'),
+        onPressed: () => showHeatPeriods(
+          context,
+          RepositoryRegistry.financeOperations(),
+          readOnly: true,
+        ),
+      ),
+    ),
+    testId(
+      'accountant_flat_statements',
+      TextButton.icon(
+        key: const Key('accountant_flat_statements'),
+        icon: const Icon(Icons.receipt_long_outlined),
+        label: const Text('Daire ekstreleri'),
+        onPressed: () => AppFullscreenPage.push<void>(
+          context: context,
+          builder: (_) => AccountantFlatStatementsPage(
+            siteId: widget.site.siteId,
+            siteName: widget.site.siteName,
+            repository:
+                widget.residentsRepository ?? RepositoryRegistry.residents(),
+          ),
+        ),
+      ),
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final narrow =
@@ -196,6 +231,12 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
               runSpacing: AppSpacing.sm,
               children: _actions(context),
             ),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: _bodyActions(context),
+          ),
           SubViewPage(
             path: 'sites/${widget.site.siteId}/contacts',
             fallback: 'sites/${widget.site.siteId}',
@@ -219,11 +260,21 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
               ),
             ),
           ),
-          Text(
-            'İşlem bekleyen talepler',
-            style: Theme.of(context).textTheme.titleMedium,
+          FinanceApprovalQueueActions(
+            accountant: true,
+            showHeading: true,
+            hideWhenEmpty: true,
+            onOpenCorrections: () => AppFullscreenPage.push<void>(
+              context: context,
+              builder: (_) => FinanceHubPage(
+                siteName: widget.site.siteName,
+                repository: widget.periodRepository,
+                initialSection: FinanceSection.corrections,
+                accountant: true,
+                siteId: widget.site.siteId,
+              ),
+            ),
           ),
-          const FinanceApprovalQueueActions(accountant: true),
           const SizedBox(height: AppSpacing.lg),
           _body(),
         ],
@@ -325,6 +376,20 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     ),
   );
 
+  Future<void> _closeReopened(DuesPeriodItem period) async {
+    await launchCloseWizard(
+      context,
+      host: CloseWizardHost(
+        loadSummary: widget.repository.periodSummary,
+        loadPeriods: _load,
+        loadOverview: () async {},
+      ),
+      closeController: _closeController,
+      period: period,
+    );
+    if (mounted) await _load();
+  }
+
   Future<void> _openFinanceDesk() => AppFullscreenPage.push<void>(
     context: context,
     builder: (_) => FinanceHubPage(
@@ -377,6 +442,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
                 repository:
                     widget.periodRepository ??
                     RepositoryRegistry.paymentsPhase3(),
+                onCloseAgain: () => _closeReopened(period),
               ),
             Text(
               AppStrings.closingChecks,
