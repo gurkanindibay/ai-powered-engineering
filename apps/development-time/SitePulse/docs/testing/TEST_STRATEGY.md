@@ -82,7 +82,7 @@ Registration approval coverage checks that a missing owner returns a typed confl
 
 Registration regression tests cover applications from person cards without logins, approval linking the existing card, refusal of mismatched names, and empty-household invite errors without token consumption. Flutter tests distinguish coded account conflicts from household and other conflicts.
 
-Registration widget tests check that field errors clear during correction. Password form tests cover account-identity and predictable-password guidance, inline refusals, and unchanged server-side policy enforcement.
+Registration widget tests check that field errors clear during correction. Password form tests cover account-identity and predictable-password guidance, inline refusals, Unicode length, retryable server errors, and unchanged server-side policy enforcement.
 
 Registration coverage also checks that a recorded tenant without an email can receive a login without changing occupancy. Widget tests cover the matching tenant confirmation, conflicting-email refusal, and conservative queue guidance when identity cannot be verified.
 
