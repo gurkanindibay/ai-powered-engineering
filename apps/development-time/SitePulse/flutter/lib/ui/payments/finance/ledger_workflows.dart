@@ -10,6 +10,7 @@ import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../components/site_today.dart';
 import '../../components/sp_dialog_pages.dart';
 import '../../components/tr_formats.dart';
 import '../../design_system/sp_filter_chip.dart';
@@ -297,6 +298,15 @@ class _JournalPageState extends State<_JournalPage> {
   bool _invalidRange = false;
   String? _source;
   String? _unitFilter;
+  DateTime _today = cachedSiteToday() ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    loadSiteToday().then((today) {
+      if (mounted && today != null) setState(() => _today = today);
+    });
+  }
 
   @override
   void dispose() {
@@ -337,6 +347,33 @@ class _JournalPageState extends State<_JournalPage> {
         child: Column(
           spacing: AppSpacing.md,
           children: [
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (var offset = 0; offset < 3; offset++)
+                  Builder(builder: (context) {
+                    final start = DateTime(_today.year, _today.month - offset);
+                    final end = DateTime(start.year, start.month + 1, 0);
+                    final month = DateFormat('yyyy-MM').format(start);
+                    return SpFilterChip(
+                      id: 'finance_journal_month_$month',
+                      label: trMonthLabel(month),
+                      selected: _start == start && _end == end,
+                      onSelected: () {
+                        setState(() {
+                          _from.text = financeDateText(start);
+                          _to.text = financeDateText(end);
+                          _start = start;
+                          _end = end;
+                          _invalidRange = false;
+                        });
+                        _filter.currentState?.validate();
+                      },
+                    );
+                  }),
+              ],
+            ),
             FinanceDateField(controller: _from, label: 'Başlangıç tarihi'),
             FinanceDateField(controller: _to, label: 'Bitiş tarihi'),
           ],

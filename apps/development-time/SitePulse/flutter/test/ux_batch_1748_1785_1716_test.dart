@@ -5,6 +5,8 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/testing/test_id.dart';
+import 'package:sitepulse/register_data_repositories.dart';
+import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse/ui/components/dues/dues_accrual_dialog.dart';
 import 'package:sitepulse/ui/components/dues/dues_period_figures.dart';
@@ -12,6 +14,7 @@ import 'package:sitepulse/ui/components/manager_cockpit_view.dart';
 import 'package:sitepulse/ui/components/manager_setup_checklist.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/residents/view_models/residents_controller.dart';
+import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
 import 'package:sitepulse/ui/payments/finance/ledger_workflows.dart';
 import 'package:sitepulse/ui/residents/people_directory_page.dart';
 import 'package:sitepulse/ui/residents/person_import_page.dart';
@@ -19,9 +22,21 @@ import 'package:sitepulse/ui/residents/sp_person_card.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
+import 'package:sitepulse_domain/domain/models/management_term_models.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/management_term_repository.dart';
 import 'test_fixtures.dart';
+
+class _JanuaryTerms extends Fake implements ManagementTermRepository {
+  @override
+  Future<ManagementOverview> overview() async => ManagementOverview.fromJson({
+    'term_years': 2, 'assembly_overdue': false,
+    'site_today': '2027-01-05', 'terms': <Map<String, dynamic>>[],
+  });
+}
+
+Never _unusedRepository() => throw UnimplementedError();
 
 class _JournalRepo implements PaymentsPhase3Repository {
   @override
@@ -119,6 +134,18 @@ class _SiteWideAfterDateRepo implements PaymentsPhase3Repository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RecordingJournalRepo extends _JournalRepo {
+  DateTime? from;
+  DateTime? to;
+
+  @override
+  Future<List<FinanceJournalEntry>> journalEntries({DateTime? from, DateTime? to}) {
+    this.from = from;
+    this.to = to;
+    return super.journalEntries(from: from, to: to);
+  }
 }
 
 class _CountingResidentsController extends Fake implements ResidentsController {
@@ -436,6 +463,39 @@ void main() {
       expect(duesTapped, isTrue);
     },
   );
+
+  // covers: SC-07-25-32
+  testWidgets('journal month chip applies the whole month', (tester) async {
+    RepositoryRegistry.register(
+      person: _unusedRepository, personDirectory: _unusedRepository,
+      paymentsPhase2: _unusedRepository, paymentsPhase3: _unusedRepository,
+      payments: _unusedRepository, authSecurity: _unusedRepository,
+      capitalProjects: _unusedRepository, managementTerms: _JanuaryTerms.new,
+    );
+    addTearDown(resetDataRepositoriesForTest);
+    final repository = _RecordingJournalRepo();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      child: LedgerWorkflowActions(repository: repository, canManage: false, refreshLedger: () {}),
+    ))));
+    await tester.tap(find.byKey(const Key('finance_journal')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Başlangıç tarihi'), 'invalid');
+    await tester.tap(find.byKey(const Key('finance_journal_filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Geçerli bir tarih girin (GG.AA.YYYY).'), findsOneWidget);
+    final chips = find.byWidgetPredicate((widget) => widget is SpFilterChip &&
+        (widget.id?.startsWith('finance_journal_month_') ?? false));
+    expect(chips, findsNWidgets(3));
+    expect(find.byKey(const Key('finance_journal_month_2027-01')), findsOneWidget);
+    final december = find.byKey(const Key('finance_journal_month_2026-12'));
+    expect(december, findsOneWidget);
+    await tester.tap(december);
+    await tester.pumpAndSettle();
+    expect(repository.from, DateTime(2026, 12, 1));
+    expect(repository.to, DateTime(2026, 12, 31));
+    expect(tester.widget<SpFilterChip>(chips.at(1)).selected, isTrue);
+    expect(find.text('Geçerli bir tarih girin (GG.AA.YYYY).'), findsNothing);
+  });
 
   testWidgets(
     'journal keeps clear action visible on site-wide-only date range',

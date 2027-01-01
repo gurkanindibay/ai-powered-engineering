@@ -170,6 +170,12 @@ Feature: Auditor monthly review
     When the site filter lists its choices
     Then both choices carry their site number
 
+  @SC-07-25-32 @layer:flutter @linked @role_auditor
+  Scenario: The journal can filter to a recent month
+    Given an auditor opens journal entries
+    When the auditor chooses a recent month
+    Then the whole month is applied as the journal date range
+
   @SC-07-25-27 @layer:backend @linked @core @role_auditor
   Scenario: Closing a finding needs a note and records who closed it
     Given a closed month with a raised finding
