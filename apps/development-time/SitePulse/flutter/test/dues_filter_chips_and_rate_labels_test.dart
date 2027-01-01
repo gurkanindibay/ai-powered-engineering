@@ -86,24 +86,27 @@ void main() {
   }
 
   // covers: SC-02-02-18
-  testWidgets('dues filter chips wrap inside a 375 px phone', (tester) async {
+  testWidgets('dues filter chips stay in one scrollable row on a phone', (
+    tester,
+  ) async {
     await pumpView(tester, size: const Size(375, 2000));
-    for (final id in [
-      'dues_filter_ALL',
-      'dues_filter_PAID',
-      'dues_filter_OVERDUE',
-    ]) {
-      final rect = tester.getRect(find.byKey(Key(id)));
-      expect(rect.left, greaterThanOrEqualTo(0), reason: id);
-      expect(rect.right, lessThanOrEqualTo(375), reason: id);
+    final first = tester.getTopLeft(find.byKey(const Key('dues_filter_ALL'))).dy;
+    for (final id in ['dues_filter_PAID', 'dues_filter_OVERDUE']) {
+      expect(
+        tester.getTopLeft(find.byKey(Key(id))).dy,
+        closeTo(first, 0.5),
+        reason: id,
+      );
     }
-    final second = tester
-        .getTopLeft(find.byKey(const Key('dues_filter_PAID')))
-        .dy;
-    final first = tester
-        .getTopLeft(find.byKey(const Key('dues_filter_ALL')))
-        .dy;
-    expect(second, isNot(closeTo(first, 0.5)));
+    final scroller = find.ancestor(
+      of: find.byKey(const Key('dues_filter_ALL')),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
+      ),
+    );
+    expect(scroller, findsWidgets);
   });
 
   // covers: SC-02-02-08
