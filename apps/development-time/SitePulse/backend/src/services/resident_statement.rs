@@ -701,6 +701,8 @@ pub fn build_statement_for_access(
         unit,
         viewer,
         viewer_person_id,
+        access,
+        today,
     );
     let pending_total_after = if pending_changes.is_empty() {
         None

@@ -2,11 +2,17 @@
 
 use rust_decimal::Decimal;
 
+use chrono::NaiveDate;
+
+use crate::authorization::StatementAccess;
 use crate::models::{
-    AccrualCorrection, IndependentUnit, LedgerAdjustment, StatementAdvanceCredit,
-    StatementCorrection, StatementPendingChange, CORRECTION_CANCEL, CORRECTION_CREDIT_NOTE,
-    CORRECTION_REISSUE, CORRECTION_SPLIT_REISSUE, REQUEST_APPROVED, REQUEST_PENDING,
+    AccrualCorrection, IndependentUnit, StatementAdvanceCredit, StatementCorrection,
+    StatementPendingChange, CORRECTION_CANCEL, CORRECTION_CREDIT_NOTE, CORRECTION_REISSUE,
+    CORRECTION_SPLIT_REISSUE, REQUEST_APPROVED, REQUEST_PENDING,
 };
+use crate::services::dues_ledger;
+use crate::services::resident_statement::due_debtors;
+use crate::services::DuesCalculationService;
 use crate::state::AppStateInner;
 
 /// The persons liable for the liability `due_id`, including its joint owners.
@@ -112,14 +118,20 @@ pub(super) fn corrections_and_credits(
 }
 
 /// Waivers and corrections of this unit still waiting for approval, limited to
-/// the sections the viewer may read.
+/// the same sections the viewer may read. Historical access never exposes a
+/// pending request; with no linked person only the viewer's current role is shown.
 pub(super) fn pending_changes(
     inner: &AppStateInner,
     unit: &IndependentUnit,
     viewer: Option<&str>,
     viewer_person_id: Option<i64>,
+    access: StatementAccess,
+    today: NaiveDate,
 ) -> Vec<StatementPendingChange> {
-    let mut pending = Vec::new();
+    if viewer.is_some() && access != StatementAccess::Current {
+        return Vec::new();
+    }
+    let mut pending: Vec<(StatementPendingChange, String)> = Vec::new();
     for adjustment in inner
         .finance
         .adjustments
@@ -133,18 +145,32 @@ pub(super) fn pending_changes(
         else {
             continue;
         };
-        if !viewer_can_see_adjustment(viewer, viewer_person_id, adjustment, due) {
+        let allowed = match viewer {
+            None => true,
+            Some(role) => {
+                let persons = due_debtors(inner, &adjustment.due_id);
+                if persons.is_empty() {
+                    due.debtor_type.as_str() == role
+                } else {
+                    viewer_person_id.is_some_and(|person_id| persons.contains(&person_id))
+                }
+            }
+        };
+        if !allowed {
             continue;
         }
-        pending.push(StatementPendingChange {
-            id: adjustment.id,
-            kind: adjustment.kind.clone(),
-            period: due.period.clone(),
-            debtor_type: due.debtor_type.as_str().to_string(),
-            amount: adjustment.amount,
-            reason: adjustment.reason.clone(),
-            estimated_reduction: adjustment.amount,
-        });
+        pending.push((
+            StatementPendingChange {
+                id: adjustment.id,
+                kind: adjustment.kind.clone(),
+                period: due.period.clone(),
+                debtor_type: due.debtor_type.as_str().to_string(),
+                amount: adjustment.amount,
+                reason: adjustment.reason.clone(),
+                estimated_reduction: adjustment.amount,
+            },
+            adjustment.due_id.clone(),
+        ));
     }
     for correction in inner
         .finance
@@ -177,37 +203,48 @@ pub(super) fn pending_changes(
             }
             _ => Decimal::ZERO,
         };
-        pending.push(StatementPendingChange {
-            id: correction.id,
-            kind: correction.kind.clone(),
-            period: correction.period.clone(),
-            debtor_type: correction.debtor_type.clone(),
-            amount: correction.amount,
-            reason: correction.reason.clone(),
-            estimated_reduction,
-        });
+        pending.push((
+            StatementPendingChange {
+                id: correction.id,
+                kind: correction.kind.clone(),
+                period: correction.period.clone(),
+                debtor_type: correction.debtor_type.clone(),
+                amount: correction.amount,
+                reason: correction.reason.clone(),
+                estimated_reduction,
+            },
+            correction.due_id.clone(),
+        ));
     }
-    pending.sort_by(|a, b| {
+    pending.sort_by(|(a, _), (b, _)| {
         a.period
             .cmp(&b.period)
             .then_with(|| a.kind.cmp(&b.kind))
             .then_with(|| a.id.cmp(&b.id))
     });
-    pending
-}
-
-fn viewer_can_see_adjustment(
-    viewer: Option<&str>,
-    viewer_person_id: Option<i64>,
-    adjustment: &LedgerAdjustment,
-    due: &crate::models::DuesLiability,
-) -> bool {
-    let Some(role) = viewer else {
-        return true;
-    };
-    match (viewer_person_id, due.liable_person_id) {
-        (Some(person_id), Some(liable)) => person_id == liable,
-        (Some(_), None) => due.debtor_type.as_str() == role,
-        (None, _) => adjustment.source != "MANUAL",
+    // Two requests on the same liability cannot lower it by more than it owes.
+    let mut reduced_by_due = std::collections::HashMap::<String, Decimal>::new();
+    let mut capped = Vec::with_capacity(pending.len());
+    for (mut change, due_id) in pending {
+        if let Some(due) = inner
+            .dues
+            .iter()
+            .find(|due| crate::auth::same_id(&due.id, &due_id))
+        {
+            let open = dues_ledger::outstanding(
+                &DuesCalculationService::new().calculate_delay_penalty(due.clone(), today),
+            )
+            .max(Decimal::ZERO);
+            let already = reduced_by_due
+                .get(&due_id)
+                .copied()
+                .unwrap_or(Decimal::ZERO);
+            let room = (open - already).max(Decimal::ZERO);
+            let applied = change.estimated_reduction.min(room);
+            change.estimated_reduction = applied;
+            reduced_by_due.insert(due_id, already + applied);
+        }
+        capped.push(change);
     }
+    capped
 }
