@@ -61,3 +61,10 @@ Feature: Zero-data-loss move-out and exit settlement
     When the resident selects that liability for card payment
     Then a payment intent is saved for the selected liability
     And an intent for another person's liability is refused
+
+  @SC-08-03-09 @layer:flutter @linked @edge @role_manager
+  Scenario: A refund or transfer above the advance is refused before any save
+    Given a tenant has 377.50 advance and the manager enters a 500.00 payout during tenant replacement
+    When the manager submits the form
+    Then the amount field shows the over-advance error inline
+    And no occupancy transition or advance request is saved

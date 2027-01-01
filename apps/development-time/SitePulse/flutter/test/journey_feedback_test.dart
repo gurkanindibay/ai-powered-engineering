@@ -215,6 +215,7 @@ void main() {
     expect(inferToastKind(controller.authMessage!), ToastKind.success);
   });
 
+  // covers: SC-08-05-17
   testWidgets(
     'title transfer clears validation error before step-up and shows success toast without errors',
     (tester) async {
@@ -374,6 +375,9 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(confirmBtn);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Bu işlem mülkiyeti değiştirir'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('confirm_transfer_ownership')));
       await tester.pumpAndSettle();
 
       // Step-up prompt opened and the old validation toast is gone.

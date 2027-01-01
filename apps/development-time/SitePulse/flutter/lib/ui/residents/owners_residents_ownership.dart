@@ -108,6 +108,16 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                               );
                               return;
                             }
+                            if (settlementChoice !=
+                                    AdvanceExitSettlementChoice.keep &&
+                                settlementAmount! > ho.advanceBalance) {
+                              showFormToast(
+                                ctx,
+                                'Tutar avans bakiyesini aşamaz (${formatTry(ho.advanceBalance)}).',
+                                ToastKind.error,
+                              );
+                              return;
+                            }
                             dismissFormToast();
                             setDlgState(() => isSubmitting = true);
                             try {
@@ -132,6 +142,22 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                   return;
                                 }
                                 if (!ctx.mounted) return;
+                                final confirmed = await AppFullscreenPage
+                                    .pushConfirmation(
+                                      context: ctx,
+                                      title: 'Mülk devrini onaylayın',
+                                      message:
+                                          '${unitLabel(ho.block, ho.unitNo)}\n'
+                                          'Satıcı: ${ho.ownerFullName.isNotEmpty ? ho.ownerFullName : 'Bilinmiyor'}\n'
+                                          'Alıcı: ${details.fullName}\n'
+                                          'Tapu tarihi: ${DateFormat('dd.MM.yyyy').format(transferDate ?? today)}\n\n'
+                                          'Bu işlem mülkiyeti değiştirir ve geri alınamaz.',
+                                      confirmLabel: 'Devri Tamamla',
+                                      confirmId: 'confirm_transfer_ownership',
+                                      cancelId: 'cancel_transfer_ownership',
+                                      confirmColor: AppColors.successFill,
+                                    );
+                                if (confirmed != true || !ctx.mounted) return;
                                 // Ownership transfer is a sensitive action: the server asks for a
                                 // recent password check, then the same request is retried once.
                                 final res = await runWithStepUp(

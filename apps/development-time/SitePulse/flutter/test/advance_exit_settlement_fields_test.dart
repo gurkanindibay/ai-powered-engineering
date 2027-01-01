@@ -47,4 +47,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.text, '25');
   });
+
+  testWidgets('shows the over-advance error inline while typing', (tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) => AdvanceExitSettlementFields(
+            advanceBalance: Decimal.parse('100.00'),
+            choice: AdvanceExitSettlementChoice.payout,
+            sourceDebtor: 'TENANT',
+            amountController: controller,
+            onChoiceChanged: (value) => setState(() {}),
+            onAmountChanged: (_) {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('exit_advance_amount')), '125');
+    await tester.pumpAndSettle();
+    expect(find.text('Tutar avans bakiyesini aşamaz'), findsOneWidget);
+  });
 }

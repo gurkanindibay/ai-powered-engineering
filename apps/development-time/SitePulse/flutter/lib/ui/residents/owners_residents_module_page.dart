@@ -66,6 +66,7 @@ part 'owners_residents_unit_details.dart';
 part 'owners_residents_registration.dart';
 part 'owners_residents_edit.dart';
 part 'owners_residents_occupancy.dart';
+part 'owners_residents_settlement_guard.dart';
 part 'owners_residents_server_date.dart';
 part 'owners_residents_occupancy_details.dart';
 part 'owners_residents_ownership.dart';
