@@ -668,10 +668,7 @@ pub async fn accrue_monthly_dues(
                     &period_label,
                     already_accrued,
                     0,
-                    0,
-                    0,
-                    Decimal::ZERO,
-                    Decimal::ZERO,
+                    crate::services::dues_accrual_service::AccrualOffsetSummary::default(),
                     proration_enabled,
                     &units_without_owner,
                     &skipped,
@@ -695,25 +692,31 @@ pub async fn accrue_monthly_dues(
             )
         })?;
     let total_offset = offset.total_offset;
-    let auto_settled_count = offset
-        .lines
-        .iter()
-        .filter(|line| line.remaining_open <= Decimal::ZERO)
-        .map(|line| line.unit_id.as_str())
-        .collect::<std::collections::BTreeSet<_>>()
-        .len();
+    let mut partial_by_unit = std::collections::BTreeMap::<&str, bool>::new();
+    for line in &offset.lines {
+        let partial = partial_by_unit
+            .entry(line.unit_id.as_str())
+            .or_insert(false);
+        *partial = *partial || line.remaining_open > Decimal::ZERO;
+    }
+    let auto_settled_count = partial_by_unit
+        .values()
+        .filter(|partial| !**partial)
+        .count();
+    let partial_units_count = partial_by_unit.values().filter(|partial| **partial).count();
     let partial_lines: Vec<_> = offset
         .lines
         .iter()
         .filter(|line| line.remaining_open > Decimal::ZERO)
         .collect();
-    let partial_units_count = partial_lines
-        .iter()
-        .map(|line| line.unit_id.as_str())
-        .collect::<std::collections::BTreeSet<_>>()
-        .len();
     let partial_offset: Decimal = partial_lines.iter().map(|line| line.amount).sum();
     let partial_remaining: Decimal = partial_lines.iter().map(|line| line.remaining_open).sum();
+    let offset_summary = crate::services::dues_accrual_service::AccrualOffsetSummary {
+        fully_settled_units: auto_settled_count,
+        partially_settled_units: partial_units_count,
+        partial_offset,
+        partial_remaining_open: partial_remaining,
+    };
 
     Ok((
         StatusCode::OK,
@@ -731,10 +734,7 @@ pub async fn accrue_monthly_dues(
                 &period_label,
                 false,
                 newly_accrued_units_count,
-                auto_settled_count,
-                partial_units_count,
-                partial_offset,
-                partial_remaining,
+                offset_summary,
                 proration_enabled,
                 &units_without_owner,
                 &skipped,

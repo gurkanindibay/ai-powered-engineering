@@ -14,6 +14,8 @@ void main() {
   test('expense types, days and installment shares read as Turkish', () {
     expect(expenseTypeLabel('OPERATIONAL_DUES'), 'İşletme aidatı');
     expect(trDay('2026-11-19'), '19.11.2026');
+    expect(trDayInTurkey('2026-12-31T21:20:00Z'), '01.01.2027');
+    expect(trDayInTurkey('2026-12-31T20:59:00Z'), '31.12.2026');
     expect(trShare(Decimal.parse('33.33')), '%33,33');
     expect(trShare(Decimal.parse('25.00')), '%25');
   });

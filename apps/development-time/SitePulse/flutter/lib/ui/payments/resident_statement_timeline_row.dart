@@ -69,5 +69,4 @@ extension _StatementTimelineRow on _DebtorCard {
       ),
     );
   }
-
 }
