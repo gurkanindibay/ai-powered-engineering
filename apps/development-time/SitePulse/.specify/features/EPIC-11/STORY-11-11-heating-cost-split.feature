@@ -88,3 +88,16 @@ Feature: Heating costs split by meter readings and area
     When the manager enters readings for several flats in the table
     Then valid readings are saved together and blank flats are skipped
     And a reading below the previous index prevents saving
+
+  @SC-11-11-10 @layer:flutter @linked @core @role_manager
+  Scenario: The heating approval titles the action once and tucks the rule behind Mevzuat
+    Given a draft heating period with its shares ready
+    When the manager opens the heating period and its approval form
+    Then the split rule is summarized with the long legal note behind Mevzuat
+    And the approval title and button do not repeat the same action phrase
+
+  @SC-11-11-11 @layer:backend @linked @core @role_manager
+  Scenario: A heating period label that already names heating is not prefixed again
+    Given a heating period whose label already mentions heating
+    When the period is approved into dues
+    Then each flat's due period keeps that label without repeating the debt type

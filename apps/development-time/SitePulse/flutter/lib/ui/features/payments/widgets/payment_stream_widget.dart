@@ -545,7 +545,7 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
                           ),
                           SizedBox(width: 4),
                           Text(
-                            'Kira Mahsubu (KMK 20)',
+                            'Kira Mahsubu (KMK m.20)',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,

@@ -4,7 +4,7 @@ import re
 import pytest
 
 from pages import ManagerCockpit, ResidentHome, Shell
-from support.flutter import by_id, fill, text_of
+from support.flutter import by_id, fill, text_of, wait_for_clipboard
 from support.stack import web_base
 
 
@@ -43,7 +43,7 @@ def test_unit_invite_link_is_shown_and_copied(login_as, page, browser_name):
 
     by_id(page, "btn_copy_invite_link").click()
     if browser_name == "chromium":
-        assert page.evaluate("navigator.clipboard.readText()") == link
+        assert wait_for_clipboard(page, link) == link
 
 
 @pytest.mark.core

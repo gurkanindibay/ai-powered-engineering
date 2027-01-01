@@ -309,7 +309,7 @@ class PaymentTrackingReceiptActions {
                       'receipt_allocated_penalty',
                       PaymentTrackingReceiptActions._buildReceiptRowStatic(
                         ctx,
-                        'Gecikme Zammı (KMK %5):',
+                        'Yasal gecikme tazminatı (aylık %5):',
                         formatTry(receipt.allocatedPenalty),
                       ),
                     ),

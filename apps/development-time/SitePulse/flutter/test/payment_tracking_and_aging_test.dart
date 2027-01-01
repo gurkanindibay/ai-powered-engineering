@@ -256,7 +256,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Daire Bazlı Borç Yaşlandırma'), findsOneWidget);
-        expect(find.text('KMK %5 Gecikme Zammı'), findsOneWidget);
+        expect(find.text('Yasal gecikme tazminatı, aylık %5'), findsOneWidget);
         expect(find.text('Vadesi Gelmemiş'), findsOneWidget);
       },
     );

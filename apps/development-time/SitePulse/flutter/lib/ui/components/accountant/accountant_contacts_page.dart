@@ -17,6 +17,7 @@ import '../../../testing/test_id.dart';
 import '../../design_system/sp_filter_chip.dart';
 import '../../payments/resident_statement_page.dart';
 import '../app_fullscreen_page.dart';
+import '../collapsible_note.dart';
 
 /// Read-only owner and resident list of one assigned site (`PERSON_READ`).
 /// The server blanks phone and email where the accountant has no contact grant.
@@ -157,10 +158,10 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
         ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
-          child: Text(
-            AppStrings.accountantContactsPermissionNote,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: SpTone.info.foreground(context)),
+          child: CollapsibleNote(
+            summary: 'Telefon ve e-posta yalnızca iletişim izniniz olduğunda görünür.',
+            details: AppStrings.accountantContactsPermissionNote,
+            expandLabel: 'Daha fazla',
           ),
         ),
       ],

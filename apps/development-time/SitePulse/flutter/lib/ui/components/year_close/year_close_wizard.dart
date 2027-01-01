@@ -524,7 +524,7 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
   }
 
   List<Widget> _preview(BuildContext context) => [
-    _heading(context, '2. Yıl sonu özeti · Denetim için taslak'),
+    _heading(context, '2. Yıl sonu özeti · Genel kurul kararına kadar taslak'),
     ..._figures(context, _controller.preview!),
     _next(
       'year_close_to_warnings',

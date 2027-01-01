@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/hero_balance_card.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse/l10n/joint_liability_strings.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 
@@ -212,8 +213,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // covers: SC-09-03-11
       expect(
         find.textContaining('Kat maliki ile müşterek sorumluluk'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(JointLiabilityStrings.tenantExplanation),
         findsOneWidget,
       );
       expect(find.textContaining('Ödeyen: Kat maliki'), findsOneWidget);

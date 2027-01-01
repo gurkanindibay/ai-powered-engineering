@@ -242,7 +242,7 @@ async fn y5_reopen_persists_voided_snapshot_and_reloads_through_sync() {
     .await
     .expect("voided pack");
     assert!(
-        pack.document.title.contains("Geçersiz (Y5)"),
+        pack.document.title.contains("Geçersiz"),
         "expected voided Y5 title after DB reload, got: {}",
         pack.document.title
     );

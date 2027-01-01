@@ -65,6 +65,49 @@ def by_id_prefix(page: Page, prefix: str) -> Locator:
     return page.locator(f'[{ID_ATTR}^="{prefix}"]')
 
 
+def scroll_into_view(
+    page: Page, target: Locator, steps: int = 12, margin: int = 120
+) -> None:
+    """Scroll Flutter's canvas until `target` is clear of fixed header/footer bars.
+
+    Flutter web paints inside a canvas, so DOM scrollIntoView does not move the
+    app; a wheel event over the viewport does. A target merely inside the raw
+    viewport can still sit behind the bottom navigation, so keep a safe margin.
+    """
+    viewport = page.viewport_size or page.evaluate(
+        "() => ({width: window.innerWidth, height: window.innerHeight})"
+    )
+    page.mouse.move(viewport["width"] / 2, viewport["height"] / 2)
+    box = None
+    for _ in range(steps):
+        box = target.bounding_box()
+        if box is None:
+            return
+        if box["y"] >= margin and box["y"] + box["height"] <= viewport["height"] - margin:
+            return
+        page.mouse.wheel(0, -400 if box["y"] < margin else 400)
+        wait_for_frames(page)
+    raise AssertionError(
+        f"{target} remained behind fixed chrome in viewport {viewport} after {steps} wheel steps "
+        f"(last bounding_box={box})"
+    )
+
+
+def wait_for_clipboard(page: Page, expected: str, timeout_ms: int = 5_000) -> str:
+    """Read the clipboard until it holds `expected`, returning the last value seen.
+
+    navigator.clipboard.readText() returns a Promise; wait_for_function treats the
+    unresolved Promise as truthy, so poll the awaited value instead.
+    """
+    deadline = monotonic() + timeout_ms / 1000
+    actual = ""
+    while True:
+        actual = page.evaluate("navigator.clipboard.readText()")
+        if actual == expected or monotonic() >= deadline:
+            return actual
+        page.wait_for_timeout(50)
+
+
 def tap_semantics(page: Page, test_id: str) -> None:
     """Activate a tagged button through its tappable semantics node, without a pointer click.
 

@@ -76,7 +76,7 @@ void main() {
       final key = '2026-${'$month'.padLeft(2, '0')}';
       expect(find.byKey(Key('fiscal_year_month_$key')), findsOneWidget);
     }
-    expect(find.text('Kas 2026 · KAPALI · incelendi'), findsOneWidget);
+    expect(find.text('Kas 2026 · Ay kapalı · incelendi'), findsOneWidget);
     expect(find.text('Oca 2026 · —'), findsOneWidget);
     // covers: SC-07-21-91
     final strip = [

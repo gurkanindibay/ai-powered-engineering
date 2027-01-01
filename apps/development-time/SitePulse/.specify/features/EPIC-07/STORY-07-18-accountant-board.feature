@@ -188,3 +188,9 @@ Feature: Accountant board across sites
     Given assigned sites have open debt in several months
     When the accountant opens the board summary
     Then the open amount per month is listed under the total
+
+  @SC-07-18-31 @layer:flutter @linked @core @role_accountant
+  Scenario: The board labels its finding filter in plain Turkish
+    Given the accountant opens the site board filters
+    When the finding filter is shown
+    Then it reads Denetim bulgusu rather than Bulgu

@@ -184,11 +184,14 @@ class _AccrualCorrectionsViewState extends State<AccrualCorrectionsView> {
   }
 
   Future<void> _reject(AccrualCorrection correction) async {
+    final own = correction.isOwnRequest;
     final note = await showSpTextPrompt(
       context: context,
-      title: 'Düzeltmeyi Reddet',
-      label: 'Red gerekçesi',
-      message: 'Reddetme nedenini belirtin.',
+      title: own ? 'Düzeltmeyi geri çek' : 'Düzeltmeyi Reddet',
+      label: own ? 'Geri çekme gerekçesi' : 'Red gerekçesi',
+      message: own
+          ? 'Geri çekme nedenini belirtin.'
+          : 'Reddetme nedenini belirtin.',
       minLength: 1,
     );
     if (note == null || !mounted) return;
@@ -196,7 +199,7 @@ class _AccrualCorrectionsViewState extends State<AccrualCorrectionsView> {
       correction.id,
       approve: false,
       note: note,
-      successMessage: 'Düzeltme reddedildi.',
+      successMessage: own ? 'Düzeltme geri çekildi.' : 'Düzeltme reddedildi.',
     );
   }
 

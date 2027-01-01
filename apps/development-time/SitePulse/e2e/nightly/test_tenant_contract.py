@@ -283,6 +283,7 @@ def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
     for path in (
         "/api/v1/fiscal-years/2026/year-end-pack",
         "/api/v1/fiscal-years/2026/unit-statements",
+        "/api/v1/fiscal-years/2026/unit-statements/pdf",
         f"/api/v1/fiscal-years/2026/units/{unit}/statement",
         f"/api/v1/fiscal-years/2026/units/{unit}/statement/pdf",
         f"/api/v1/residents/{unit}/year-statements/2026/pdf",
@@ -2327,13 +2328,15 @@ def test_closing_pack_download_follows_auditor_site(api, stack, actors, two_site
     assert not foreign_body.startswith(b"%PDF"), "Foreign closing pack response contains a PDF"
 
 
-def test_year_end_statements_follow_manager_site(api, two_sites):
+def test_year_end_statements_follow_manager_site(api, two_sites, stack):
     """Per-account year-end statement balances stay on the authenticated manager's site."""
     first, second, _ids = two_sites
     path = "/api/v1/bank-matching/year-end-statements"
     paths = api.call("GET", "/api/v1/openapi.json")["paths"]
     assert "get" in paths.get(path, {}), f"GET {path} is missing from generated OpenAPI"
-    query = f"{path}?year=2026"
+    # The fixture account is configured today; ask for the year that contains today
+    # so the test stays valid across a New Year rollover.
+    query = f"{path}?year={int(stack.fixture_today[:4])}"
 
     owner_status, owner_body = get_response(api, query, second.token)
     assert owner_status == 200, f"Second-site GET {path} returned {owner_status}"

@@ -375,7 +375,7 @@ void main() {
     expect(site.monthWarnings!.single.reason, 'İtiraz inceleniyor');
 
     await _tap(tester, 'year_close_to_preview');
-    expect(find.textContaining('Denetim için taslak'), findsOneWidget);
+    expect(find.textContaining('Genel kurul kararına kadar taslak'), findsOneWidget);
     await _tap(tester, 'year_close_to_warnings');
     expect(_enabled(tester, 'year_close_to_confirm'), isFalse);
     await _write(tester, 'year_close_reason_YC6', 'Taslak ocakta hazırlanacak');

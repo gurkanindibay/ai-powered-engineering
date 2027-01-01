@@ -5,7 +5,7 @@ import pytest
 
 from pages import ResidentHome
 from support.money import api_amount
-from support.flutter import by_id, text_of
+from support.flutter import by_id, text_of, wait_for_clipboard
 
 
 @pytest.mark.smoke
@@ -53,12 +53,7 @@ def test_virtual_iban_shown_and_copied(login_as, page, api, actors, stack, brows
 
     home.copy_iban()
     if browser_name == "chromium":
-        page.wait_for_function(
-            "expected => navigator.clipboard.readText().then(t => t === expected)",
-            arg=expected,
-            timeout=5_000,
-        )
-        assert page.evaluate("navigator.clipboard.readText()") == expected
+        assert wait_for_clipboard(page, expected) == expected
 
 
 # ---------------------------------------------------------------- P1 (core)
@@ -75,7 +70,7 @@ def test_account_movements_itemise_principal_and_penalty(login_as, page, builder
     rows = [text_of(by_id_prefix(page, "ledger_row_").nth(i)) for i in range(by_id_prefix(page, "ledger_row_").count())]
 
     assert any("₺1.400,00" in r for r in rows), rows
-    assert any("Gecikme" in r and "+₺" in r for r in rows), rows
+    assert any("Yasal gecikme tazminatı" in r and "+₺" in r for r in rows), rows
 
 
 @pytest.mark.core

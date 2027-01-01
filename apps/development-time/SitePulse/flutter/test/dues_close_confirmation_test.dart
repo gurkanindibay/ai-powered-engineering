@@ -96,7 +96,12 @@ void main() {
       find.textContaining('aynı istekle birlikte yeniden açılır'),
       findsOneWidget,
     );
-    expect(find.textContaining('kilitli mali yıllar'), findsOneWidget);
+    expect(find.textContaining('Kilitli mali yıllar'), findsOneWidget);
+    // covers: SC-07-15-14
+    expect(
+      find.textContaining('• Ödenmemiş aidatlar sonraki döneme devredilir.'),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('period_close_confirm_p3')), findsOneWidget);
   });
 
@@ -146,67 +151,70 @@ void main() {
   });
 
   // covers: SC-07-15-12
-  testWidgets('re-closing shows the previous version difference before closing', (
-    tester,
-  ) async {
-    final period = DuesPeriodItem(
-      id: 'p1',
-      siteId: 's1',
-      periodName: 'Ekim 2026',
-      dueDate: DateTime(2026, 10, 28),
-      status: 'REOPENED',
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: DuesCloseWizardPage(
-          period: period,
-          periodsToClose: [period],
-          summaries: {
-            period.id: DuesPeriodSummary(
-              periodId: period.id,
-              accrued: Decimal.parse('1250'),
-              collected: Decimal.parse('500'),
-              outstanding: Decimal.parse('750'),
-              unitsOwing: 2,
-            ),
-          },
-          evaluations: {
-            period.id: CloseEvaluation(
-              periodId: period.id,
-              periodKey: '2026-10',
-              canClose: true,
-              checks: const [],
-            ),
-          },
-          previousSnapshots: {
-            period.id: PeriodSnapshot(
-              version: 1,
-              closedBy: 'A',
-              closedAt: DateTime.utc(2026, 11),
-              accrued: Decimal.parse('1000'),
-              collected: Decimal.parse('400'),
-              outstanding: Decimal.parse('600'),
-              corrections: Decimal.zero,
-            ),
-          },
-          onClose: (_, _) async => const CloseWizardResult.closed('Done'),
+  testWidgets(
+    're-closing shows the previous version difference before closing',
+    (tester) async {
+      final period = DuesPeriodItem(
+        id: 'p1',
+        siteId: 's1',
+        periodName: 'Ekim 2026',
+        dueDate: DateTime(2026, 10, 28),
+        status: 'REOPENED',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DuesCloseWizardPage(
+            period: period,
+            periodsToClose: [period],
+            summaries: {
+              period.id: DuesPeriodSummary(
+                periodId: period.id,
+                accrued: Decimal.parse('1250'),
+                collected: Decimal.parse('500'),
+                outstanding: Decimal.parse('750'),
+                unitsOwing: 2,
+              ),
+            },
+            evaluations: {
+              period.id: CloseEvaluation(
+                periodId: period.id,
+                periodKey: '2026-10',
+                canClose: true,
+                checks: const [],
+              ),
+            },
+            previousSnapshots: {
+              period.id: PeriodSnapshot(
+                version: 1,
+                closedBy: 'A',
+                closedAt: DateTime.utc(2026, 11),
+                accrued: Decimal.parse('1000'),
+                collected: Decimal.parse('400'),
+                outstanding: Decimal.parse('600'),
+                corrections: Decimal.zero,
+              ),
+            },
+            onClose: (_, _) async => const CloseWizardResult.closed('Done'),
+          ),
         ),
-      ),
-    );
-    await tester.tap(find.byKey(const Key('period_close_next_p1')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('period_close_change_note_p1')),
-      'Late supplier invoice added',
-    );
-    await tester.tap(find.byKey(const Key('period_close_next_p1')));
-    await tester.pumpAndSettle();
+      );
+      await tester.tap(find.byKey(const Key('period_close_next_p1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('period_close_change_note_p1')),
+        'Late supplier invoice added',
+      );
+      await tester.tap(find.byKey(const Key('period_close_next_p1')));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('v1 → v2: Tahakkuk ₺1.000,00 → ₺1.250,00 (fark ₺250,00)'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Tahsil ₺400,00 → ₺500,00'), findsOneWidget);
-    expect(find.byKey(const Key('period_close_confirm_p1')), findsOneWidget);
-  });
+      expect(
+        find.textContaining(
+          'v1 → v2: Tahakkuk ₺1.000,00 → ₺1.250,00 (fark ₺250,00)',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Tahsil ₺400,00 → ₺500,00'), findsOneWidget);
+      expect(find.byKey(const Key('period_close_confirm_p1')), findsOneWidget);
+    },
+  );
 }

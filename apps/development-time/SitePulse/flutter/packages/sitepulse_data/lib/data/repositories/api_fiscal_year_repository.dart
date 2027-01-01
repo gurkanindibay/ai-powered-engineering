@@ -88,6 +88,10 @@ class ApiFiscalYearRepository
       _datasource.annualUnitStatements(year);
 
   @override
+  Future<List<int>> annualUnitStatementsPdf(int year) =>
+      _datasource.annualUnitStatementsPdf(year);
+
+  @override
   Future<FiscalYearUnitStatement> annualUnitStatement(
     int year,
     String unitId,

@@ -156,6 +156,7 @@ pub fn document(statement: &ResidentStatement, site_name: String) -> TextDocumen
         ],
         title: "Hesap Ekstresi".to_string(),
         sections,
-        footer: "Gecikme tazminatı belge tarihine kadar işletilmiştir (KMK 20).".to_string(),
+        footer: "Yasal gecikme tazminatı belge tarihine kadar işletilmiştir (KMK m.20)."
+            .to_string(),
     }
 }

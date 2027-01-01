@@ -135,6 +135,30 @@ pub async fn fiscal_year_unit_statement(
     Json(view).into_response()
 }
 
+pub async fn fiscal_year_unit_statements_pdf(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(fiscal_year): Path<i32>,
+) -> Response {
+    let pack = match fiscal_year_pack_service::all_unit_statements_pdf(
+        &state,
+        &ctx.claims.site_id,
+        fiscal_year,
+    )
+    .await
+    {
+        Ok(pack) => pack,
+        Err(err) => return fail(err).into_response(),
+    };
+    if let Err(err) = log_access(&state, &ctx, ACCESS_EXPORT, "YEAR_UNIT_STATEMENTS", None).await {
+        return err.into_response();
+    }
+    match pdf(&pack.document, &pack.filename) {
+        Ok(res) => res,
+        Err(err) => err.into_response(),
+    }
+}
+
 pub async fn fiscal_year_unit_statement_pdf(
     State(state): State<AppState>,
     ctx: AuthzContext,

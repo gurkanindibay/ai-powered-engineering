@@ -2536,6 +2536,7 @@ async fn eligible_approvers_uses_site_role_and_excludes_other_sites() {
 #[tokio::test]
 // covers: SC-11-11-01
 // covers: SC-11-11-90
+// covers: SC-11-11-11
 async fn when_a_heating_period_is_approved_then_shares_add_up_and_the_occupant_is_billed() {
     assert!(!sitepulse_backend::services::heat_share_service::HEAT_NOTE.contains("(verify)"));
     let state = fixture().await;
@@ -2544,7 +2545,7 @@ async fn when_a_heating_period_is_approved_then_shares_add_up_and_the_occupant_i
         .create_period(
             &manager(),
             CreateHeatPeriodRequest {
-                label: "Ocak".into(),
+                label: "Ocak isinma".into(),
                 period_start: days_ago(40),
                 period_end: days_ago(10),
                 total_cost: d("10000.00"),
@@ -2619,6 +2620,7 @@ async fn when_a_heating_period_is_approved_then_shares_add_up_and_the_occupant_i
         "the occupant pays heating"
     );
     assert_eq!(due.principal_amount, d("3250.00"));
+    assert_eq!(due.period, "Ocak isinma");
     assert!(heat
         .record_readings(&manager(), id, RecordReadingsRequest { readings: vec![] })
         .await
@@ -3898,7 +3900,7 @@ async fn when_a_flat_has_nobody_registered_then_heating_approval_charges_no_one(
         .create_period(
             &manager(),
             CreateHeatPeriodRequest {
-                label: "Ocak".into(),
+                label: "Ocak isinma".into(),
                 period_start: days_ago(40),
                 period_end: days_ago(10),
                 total_cost: d("7000.00"),

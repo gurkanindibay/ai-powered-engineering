@@ -91,7 +91,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Tüm dönemlere ait açık aidat anaparası; gecikme zammı altta ayrıca toplanır.',
+                      'Tüm dönemlere ait açık aidat anaparası; gecikme tazminatı altta ayrıca toplanır.',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary(context),
@@ -245,7 +245,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'KMK %5 Gecikme Zammı',
+                    'Yasal gecikme tazminatı, aylık %5',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary(context),
@@ -609,7 +609,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
                     )
                   else
                     Text(
-                      'Anapara (gecikme zammı yok)',
+                      'Anapara (gecikme tazminatı yok)',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary(context),

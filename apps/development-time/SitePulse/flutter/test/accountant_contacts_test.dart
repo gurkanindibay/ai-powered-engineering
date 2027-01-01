@@ -123,6 +123,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
+      find.text(
+        'Telefon ve e-posta yalnızca iletişim izniniz olduğunda görünür.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text(AppStrings.accountantContactsPermissionNote),
+      findsNothing,
+    );
+    await tester.tap(find.text('Daha fazla'));
+    await tester.pumpAndSettle();
+    expect(
       find.text(AppStrings.accountantContactsPermissionNote),
       findsOneWidget,
     );

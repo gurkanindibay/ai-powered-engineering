@@ -142,8 +142,8 @@ def test_period_rows_show_status_and_only_the_matching_action(request, api, acto
         open_dues_segment(page, 0).open_periods()
         periods = {row["id"]: row["period_name"] for row in api.list_periods(manager)}
         expected = {
-            "Eylül 2026": ("KAPALI", (False, False, True)),
-            "Ekim 2026": ("AÇIK", (True, True, False)),
+            "Eylül 2026": ("Ay kapalı", (False, False, True)),
+            "Ekim 2026": ("Ay açık", (True, True, False)),
             "Kasım 2026": (None, (True, False, False)),
         }
         for name, (status, actions) in expected.items():

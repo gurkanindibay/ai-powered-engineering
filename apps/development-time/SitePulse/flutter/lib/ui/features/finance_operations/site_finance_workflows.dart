@@ -18,6 +18,7 @@ import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
 import '../../components/tr_formats.dart';
+import '../../components/collapsible_note.dart';
 
 import 'finance_workflow.dart';
 import 'heat_readings_page.dart';
@@ -551,7 +552,11 @@ Future<void> _showHeatPeriod(
       children: [
         Text('Toplam gider · ${detail.money('total_cost')}'),
         Text(draft ? 'Taslak' : 'Onaylandı'),
-        Text(detail.text('legal_note')),
+        CollapsibleNote(
+          summary: 'Tüketim payı sayaç okumalarına, kalan pay seçilen paylaşım anahtarına göre dağıtılır.',
+          details: detail.text('legal_note'),
+          expandLabel: 'Mevzuat',
+        ),
         if (warning.isNotEmpty) ...[
           const SizedBox(height: 8),
           testId(
@@ -655,7 +660,7 @@ Future<void> _showHeatPeriod(
                   : () => openFinanceForm(
                       context,
                       reload,
-                      title: 'Isınma giderini tahakkuk ettir',
+                      title: 'Isınma gideri onayı',
                       fields: const [],
                       breakdown: (_) => _heatCharges(detail),
                       submitLabel:

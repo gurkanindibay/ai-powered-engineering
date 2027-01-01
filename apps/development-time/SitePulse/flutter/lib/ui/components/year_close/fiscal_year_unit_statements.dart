@@ -41,10 +41,10 @@ class _AnnualStatementsPage extends StatelessWidget {
               ),
             ),
             _PdfButton(
-              label: 'Tüm daireleri indir (PDF)',
+              label: 'Tüm daire ekstrelerini indir (PDF)',
               id: 'fiscal_year_unit_statements_download',
-              filename: 'yil-sonu-$year.pdf',
-              load: () => repository.yearEndPack(year),
+              filename: 'yil-sonu-daire-ekstreleri-$year.pdf',
+              load: () => repository.annualUnitStatementsPdf(year),
               save: savePdf,
             ),
           ],
@@ -124,9 +124,10 @@ class _StatementDetail extends StatelessWidget {
           _ => SpTone.warning,
         },
       ),
-      if ([statement.ownerName, statement.tenantName].any(
-        (name) => name != null && name.trim().isNotEmpty,
-      ))
+      if ([
+        statement.ownerName,
+        statement.tenantName,
+      ].any((name) => name != null && name.trim().isNotEmpty))
         Text(
           [
             if (statement.ownerName case final name?) 'Malik: $name',
@@ -162,14 +163,22 @@ class _StatementDetail extends StatelessWidget {
       ),
       _figure(context, 'Açılış bakiyesi', formatTry(statement.openingBalance)),
       if (statement.openingCredit > Decimal.zero)
-        _figure(context, 'Devir alacağı (avans)', formatTry(statement.openingCredit)),
+        _figure(
+          context,
+          'Devir alacağı (avans)',
+          formatTry(statement.openingCredit),
+        ),
       _figure(context, 'Tahakkuk', formatTry(statement.accrued)),
       _figure(context, 'Gecikme bedeli', formatTry(statement.lateFees)),
       _figure(context, 'Düzeltmeler', formatTry(statement.adjustments)),
       _figure(context, 'Ödenen', formatTry(statement.paid)),
       _figure(context, 'Kapanış bakiyesi', formatTry(statement.closingBalance)),
       if ((statement.advanceBalance ?? Decimal.zero) > Decimal.zero)
-        _figure(context, 'Avans bakiyesi', formatTry(statement.advanceBalance!)),
+        _figure(
+          context,
+          'Avans bakiyesi',
+          formatTry(statement.advanceBalance!),
+        ),
       if (statement.carriedForwardDebts.isNotEmpty)
         Text(
           'Devreden borçlar',

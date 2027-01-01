@@ -166,3 +166,15 @@ Feature: Year-end pack PDF and final per-unit year statements
     When the resident opens the year statement
     Then a line names the post-close dues and late fee
     And it ends with the current total debt
+
+  @SC-07-20-26 @layer:flutter @linked @core @role_auditor
+  Scenario: The yearly flat statements download all flats as one PDF
+    Given a closed fiscal year with flat statements
+    When the auditor opens the yearly flat statements and downloads all
+    Then the all-flats statement PDF is requested and saved
+
+  @SC-07-20-27 @layer:flutter @linked @core @role_homeowner
+  Scenario: The year statement uses one opening-balance term
+    Given a resident year statement with a carried opening balance
+    When the resident opens their year statement
+    Then the opening figure is titled Açılış bakiyesi rather than Devreden bakiye

@@ -64,6 +64,7 @@ void main() {
 
   testWidgets('no approve button on the own waiver request', (tester) async {
     // covers: SC-11-07-94
+    // covers: SC-11-10-09
     final waiver = AdjustmentItem.fromJson({
       'id': 4,
       'due_id': '29',
@@ -71,6 +72,7 @@ void main() {
       'amount': '50.00',
       'status': 'PENDING',
       'caller_can_approve': false,
+      'is_own_request': true,
     });
     await tester.pumpWidget(
       MaterialApp(
@@ -91,6 +93,14 @@ void main() {
       find.textContaining('Talepten sonra işleyen gecikme tazminatı'),
       findsOneWidget,
     );
+    expect(find.text('Geri çek'), findsOneWidget);
+    expect(
+      find.textContaining('Onay: site yöneticisi veya bağımsız denetçi'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('adjustment_reject_4')));
+    await tester.pumpAndSettle();
+    expect(find.text('Talebi geri çek'), findsOneWidget);
   });
 
   testWidgets('no approve button on the own correction request', (

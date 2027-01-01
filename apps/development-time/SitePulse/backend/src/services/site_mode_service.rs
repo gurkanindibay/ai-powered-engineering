@@ -184,15 +184,27 @@ fn describe_in(
     let record = recorded(inner, site_id);
     let site = inner.sites.iter().find(|site| same_site(&site.id, site_id));
     let auto_close = site.is_some_and(|site| auto_close_enabled_in(inner, site));
+    let attention = site.filter(|_| auto_close).and_then(|site| {
+        crate::services::automatic_close_policy::automatic_close_attention(inner, site, now)
+    });
+    let auto_close_retry_date = if attention
+        == Some(crate::models::AutoCloseAttention::ReminderPending)
+    {
+        site.and_then(|site| {
+            crate::services::automatic_close_policy::automatic_close_retry_date(inner, site, now)
+                .map(|date| date.format("%Y-%m-%d").to_string())
+        })
+    } else {
+        None
+    };
     SiteModeResponse {
         mode: record.mode,
         has_accountant: record.accountant_present,
         auto_close_enabled: auto_close,
         can_switch: false,
         period_task_due: period_task_due(inner, site_id),
-        auto_close_attention: site.filter(|_| auto_close).and_then(|site| {
-            crate::services::automatic_close_policy::automatic_close_attention(inner, site, now)
-        }),
+        auto_close_attention: attention,
+        auto_close_retry_date,
     }
 }
 

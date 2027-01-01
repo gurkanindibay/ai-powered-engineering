@@ -230,3 +230,10 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given a pending correction with paid amounts and a late fee
     When the manager reads the correction card and approval confirmation
     Then the remaining principal, advance credit and cancelled late fee are shown
+
+  @SC-07-11-24 @layer:flutter @linked @core @role_manager
+  Scenario: A pending correction names the requester's action and who approves it
+    Given the requester's own pending split correction
+    When the manager reads the correction card
+    Then the action says Geri çek and the kind reads in plain Turkish
+    And the card names who approves it

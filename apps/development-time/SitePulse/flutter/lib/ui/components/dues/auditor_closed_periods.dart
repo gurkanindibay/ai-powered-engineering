@@ -145,8 +145,9 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
       final summary = await (widget.periods ?? RepositoryRegistry.accountant())
           .periodSummary(period.id);
       if (summary != null) {
-        totals = 'Tahakkuk: ${formatTry(summary.accrued)} · '
-            'Tahsil: ${formatTry(summary.collected)} · '
+        totals =
+            'Tahakkuk: ${formatTry(summary.accrued)} · '
+            'Tahsilat: ${formatTry(summary.collected)} · '
             'Açık: ${formatTry(summary.outstanding)}';
       }
     } catch (_) {
@@ -155,10 +156,8 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
     if (!mounted) return;
     final comment = await AppFullscreenPage.push<String>(
       context: context,
-      builder: (_) => AuditorFindingPage(
-        periodName: period.periodName,
-        totals: totals,
-      ),
+      builder: (_) =>
+          AuditorFindingPage(periodName: period.periodName, totals: totals),
     );
     if (!mounted || comment == null) return;
     await _review(
@@ -220,8 +219,9 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
       if (!snapshot.hasData) return const SpSkeletonList();
       final periods = snapshot.data!;
       final canCollapse = periods.length >= _collapseFrom;
-      final visiblePeriods =
-          canCollapse && !_expanded ? periods.take(1).toList() : periods;
+      final visiblePeriods = canCollapse && !_expanded
+          ? periods.take(1).toList()
+          : periods;
       // Every month awaiting action counts, the visible one included (#1994).
       final pendingCount = canCollapse && !_expanded
           ? periods.where((period) {
@@ -245,17 +245,14 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
               ),
               if (pendingCount > 0)
                 SpStatusBadge(
-                  label: AppStrings.auditorClosedPeriodsPending(
-                    pendingCount,
-                  ),
+                  label: AppStrings.auditorClosedPeriodsPending(pendingCount),
                   tone: SpTone.warning,
                 ),
             ],
           ),
           if (periods.isEmpty) const Text(AppStrings.auditorClosedPeriodsEmpty),
           for (final (index, period) in visiblePeriods.indexed) ...[
-            if (index == 0 ||
-                _year(visiblePeriods[index - 1]) != _year(period))
+            if (index == 0 || _year(visiblePeriods[index - 1]) != _year(period))
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Text(
@@ -426,9 +423,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                     ? AppStrings.auditorClosedPeriodsShowLess
                     : AppStrings.auditorClosedPeriodsShowAll(periods.length),
                 icon: _expanded ? Icons.expand_less : Icons.expand_more,
-                tone: pendingCount > 0
-                    ? SpTone.warning
-                    : SpTone.neutral,
+                tone: pendingCount > 0 ? SpTone.warning : SpTone.neutral,
                 onPressed: () => setState(() => _expanded = !_expanded),
               ),
             ),
@@ -469,7 +464,7 @@ class _PeriodTotalsState extends State<_PeriodTotals> {
       }
       final latest = snapshots.last;
       return Text(
-        'Tahakkuk: ${formatTry(latest.accrued)} · Tahsil: ${formatTry(latest.collected)} · Açık: ${formatTry(latest.outstanding)}',
+        'Tahakkuk: ${formatTry(latest.accrued)} · Tahsilat: ${formatTry(latest.collected)} · Açık: ${formatTry(latest.outstanding)}',
       );
     },
   );

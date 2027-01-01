@@ -21,7 +21,7 @@ enum AccrualCorrectionKind {
   String get labelTr => switch (this) {
     AccrualCorrectionKind.cancel => 'İptal',
     AccrualCorrectionKind.reissue => 'İptal ve Yeniden Düzenleme',
-    AccrualCorrectionKind.splitReissue => 'Bölerek Yeniden Düzenleme',
+    AccrualCorrectionKind.splitReissue => 'Günlere bölerek yeniden düzenle',
     AccrualCorrectionKind.creditNote => 'Alacak Dekontu',
     AccrualCorrectionKind.responsibilityTransfer => 'Sorumluluk Devri',
   };
@@ -34,16 +34,16 @@ enum AccrualCorrectionKind {
       this == AccrualCorrectionKind.reissue ||
       this == AccrualCorrectionKind.creditNote;
 
-  static AccrualCorrectionKind? tryParse(String raw) =>
-      switch (raw.trim().toUpperCase()) {
-        'CANCEL' => AccrualCorrectionKind.cancel,
-        'REISSUE' => AccrualCorrectionKind.reissue,
-        'SPLIT_REISSUE' => AccrualCorrectionKind.splitReissue,
-        'CREDIT_NOTE' => AccrualCorrectionKind.creditNote,
-        'RESPONSIBILITY_TRANSFER' =>
-          AccrualCorrectionKind.responsibilityTransfer,
-        _ => null,
-      };
+  static AccrualCorrectionKind? tryParse(String raw) => switch (raw
+      .trim()
+      .toUpperCase()) {
+    'CANCEL' => AccrualCorrectionKind.cancel,
+    'REISSUE' => AccrualCorrectionKind.reissue,
+    'SPLIT_REISSUE' => AccrualCorrectionKind.splitReissue,
+    'CREDIT_NOTE' => AccrualCorrectionKind.creditNote,
+    'RESPONSIBILITY_TRANSFER' => AccrualCorrectionKind.responsibilityTransfer,
+    _ => null,
+  };
 }
 
 /// One replacement liability share for `SPLIT_REISSUE` or `RESPONSIBILITY_TRANSFER`.

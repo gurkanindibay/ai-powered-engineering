@@ -26,6 +26,7 @@ import 'resident_self_service.dart';
 import 'resident_year_statements.dart';
 import 'statement_receipts.dart';
 import 'statement_pending_changes.dart';
+import 'widgets/joint_liability_note.dart';
 
 part 'resident_statement_timeline_row.dart';
 part 'resident_statement_jump.dart';
@@ -97,7 +98,9 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
 
   Future<ResidentStatement> _loadStatement() async {
     final st = await _repo.statement(widget.unitId);
-    if (mounted && st.unitLabel.trim().isNotEmpty && _loadedUnitLabel != st.unitLabel) {
+    if (mounted &&
+        st.unitLabel.trim().isNotEmpty &&
+        _loadedUnitLabel != st.unitLabel) {
       setState(() => _loadedUnitLabel = st.unitLabel);
     }
     return st;
@@ -229,7 +232,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Tarih: ${st.asOf == null ? '-' : DateFormat('dd.MM.yyyy').format(st.asOf!)} · Gecikme tazminatı bugüne kadar işletilmiştir (KMK 20).',
+                'Tarih: ${st.asOf == null ? '-' : DateFormat('dd.MM.yyyy').format(st.asOf!)} · Yasal gecikme tazminatı bugüne kadar işletilmiştir (KMK m.20).',
                 style: TextStyle(
                   color: AppColors.textSecondary(context),
                   fontSize: SpFontSize.caption,
@@ -376,7 +379,8 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                           fontSize: SpFontSize.body,
                         ),
                       ),
-                    for (final r in st.receipts) StatementReceiptRow(receipt: r),
+                    for (final r in st.receipts)
+                      StatementReceiptRow(receipt: r),
                   ],
                 ),
               ),
@@ -541,9 +545,13 @@ class _DebtorCard extends StatelessWidget {
               ),
               const SizedBox(height: 10),
             ],
-            _line(context, 'Anapara', debtor.principalOutstanding),
-            _line(context, 'Gecikme tazminatı', debtor.penaltyOutstanding),
-            _line(
+            _statementLine(context, 'Anapara', debtor.principalOutstanding),
+            _statementLine(
+              context,
+              'Gecikme tazminatı',
+              debtor.penaltyOutstanding,
+            ),
+            _statementLine(
               context,
               'Toplam borç',
               debtor.totalOutstanding,
@@ -559,14 +567,14 @@ class _DebtorCard extends StatelessWidget {
                 ),
               ),
             if (debtor.advanceBalance > Decimal.zero)
-              _line(
+              _statementLine(
                 context,
                 'Avans bakiyesi',
                 debtor.advanceBalance,
                 id: 'statement_advance_$roleKey$idSuffix',
               ),
             if (debtor.heldAdvanceBalance > Decimal.zero)
-              _line(
+              _statementLine(
                 context,
                 'Bu bölümde tutulan avans · $unitLabel',
                 debtor.heldAdvanceBalance,
@@ -634,6 +642,8 @@ class _DebtorCard extends StatelessWidget {
                   ),
                 ),
             ],
+            if (hasTenantJointLiability(debtor))
+              jointLiabilityNote(context, owner: false),
             if (debtor.timeline.isNotEmpty) ...[
               const Divider(height: 20),
               Text(
@@ -658,6 +668,7 @@ class _DebtorCard extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              jointLiabilityNote(context, owner: true),
               const SizedBox(height: 6),
               for (final item in jointItems)
                 Padding(
@@ -684,7 +695,7 @@ class _DebtorCard extends StatelessWidget {
                   ),
                 ),
               if (jointTotal > Decimal.zero)
-                _line(
+                _statementLine(
                   context,
                   'Müşterek sorumluluk toplamı',
                   jointTotal,
@@ -753,46 +764,5 @@ class _DebtorCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Widget _line(
-    BuildContext context,
-    String label,
-    Decimal amount, {
-    bool bold = false,
-    String? id,
-  }) {
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          runAlignment: WrapAlignment.spaceBetween,
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: AppColors.textSecondary(context),
-                fontSize: SpFontSize.body,
-              ),
-            ),
-            Text(
-              formatTry(amount),
-              style: TextStyle(
-                color: AppColors.textPrimary(context),
-                fontSize: SpFontSize.body,
-                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return id == null
-        ? row
-        : testId(id, row, label: '$label ${formatTry(amount)}');
   }
 }

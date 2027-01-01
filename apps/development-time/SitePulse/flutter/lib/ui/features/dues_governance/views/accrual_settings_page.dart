@@ -133,7 +133,7 @@ class _AccrualSettingsPageState extends State<AccrualSettingsPage> {
     final current = _viewModel.draftSchedule;
     final days = await showSpSelection<int>(
       context: context,
-      title: 'Gecikme Zammı Ek Süresi',
+      title: 'Gecikme Tazminatı Ek Süresi',
       options: List.generate(AccrualSchedule.maxGraceDays + 1, (i) => i),
       labelOf: (v) => v == 0 ? '0 gün (ek süre yok)' : '$v gün',
       selected: current.graceDays,

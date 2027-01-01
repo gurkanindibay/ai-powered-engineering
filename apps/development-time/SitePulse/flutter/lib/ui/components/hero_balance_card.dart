@@ -356,7 +356,7 @@ class HeroBalanceCard extends StatelessWidget {
                 ),
               ),
               child: testId('hero_overdue_badge', Text(
-                '${dues.daysOverdue} Gün Gecikme (%5 KMK)',
+                '${dues.daysOverdue} gün gecikme · yasal gecikme tazminatı, aylık %5',
                 style: TextStyle(
                   color: AppColors.dangerText(context),
                   fontSize: 12,

@@ -81,7 +81,7 @@ fn penalty_entry(due_id: &str, period: &str, date: NaiveDate, amount: Decimal) -
         date,
         source: "PENALTY",
         reference: due_id.to_string(),
-        description: format!("KMK 20 gecikme tazminatı · {period}"),
+        description: format!("Yasal gecikme tazminatı (KMK m.20) · {period}"),
         lines: vec![
             Posting::debit(de::DUES_RECEIVABLE, amount),
             Posting::credit(de::PENALTY_REVENUE, amount),
@@ -1905,7 +1905,7 @@ impl AccountingService {
                     heading: Some("Gelirler".into()),
                     rows: vec![
                         ("Tahakkuk eden aidat ve katılım".into(), try_amount(report.dues_accrued)),
-                        ("Gecikme tazminatı (KMK 20)".into(), try_amount(report.penalties_accrued)),
+                        ("Yasal gecikme tazminatı (KMK m.20)".into(), try_amount(report.penalties_accrued)),
                         ("Vazgeçilen / silinen".into(), try_amount(report.waivers_and_write_offs)),
                     ],
                     ..DocSection::default()

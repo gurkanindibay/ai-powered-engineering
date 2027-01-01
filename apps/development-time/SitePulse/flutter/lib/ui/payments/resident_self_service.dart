@@ -8,11 +8,13 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
+
 import 'card_payment_panel.dart';
 import 'resident_dispute_list.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/sp_dialog_pages.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
@@ -21,8 +23,10 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
+
 import '../components/audit_labels.dart';
 import '../../l10n/app_strings.dart';
+import 'widgets/joint_liability_note.dart';
 
 /// The sum of the selected open items (the designated payment amount).
 Decimal designatedTotal(
@@ -197,8 +201,8 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
       context: context,
       title: 'Virman talebi',
       label: 'Not',
-        message:
-            '${formatTry(debtor.advanceBalance)} avans bakiyenizin ${_targetAccountDative(debtor.debtorType)} aktarılmasını yönetimden talep edin.',
+      message:
+          '${formatTry(debtor.advanceBalance)} avans bakiyenizin ${_targetAccountDative(debtor.debtorType)} aktarılmasını yönetimden talep edin.',
       minLength: 0,
       submitLabel: 'Talep et',
     );
@@ -224,7 +228,8 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
   Widget build(BuildContext context) {
     final total = designatedTotal(_items, _selected);
     final checkout = widget.checkout;
-    final hasOnlyFormerDebtors = widget.statement.debtors.isNotEmpty &&
+    final hasOnlyFormerDebtors =
+        widget.statement.debtors.isNotEmpty &&
         widget.statement.debtors.every((d) => d.isFormer);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -254,34 +259,34 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
           KeyedSubtree(
             key: _itemKey(i.dueId),
             child: testId(
-            'designate_${i.dueId}',
-            CheckboxListTile(
-              key: Key('designate_${i.dueId}'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _selected.contains(i.dueId),
-              onChanged: (v) => setState(() {
-                if (v != true) {
-                  _selected.remove(i.dueId);
-                  return;
-                }
-                final isJointLiability = _jointDueIds.contains(i.dueId);
-                _selected.removeWhere(
-                  (selectedId) =>
-                      _jointDueIds.contains(selectedId) != isJointLiability,
-                );
-                _selected.add(i.dueId);
-              }),
-              title: Text(
-                '${DuesPeriodLifecycle.residentMonthTitle(i.period, i.periodStatus)} · ${formatTry(i.totalOutstanding)}${_jointDueIds.contains(i.dueId) ? ' · müşterek sorumluluk' : ''}${i.openingBalance ? ' · $openingDebtLabel' : ''}',
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: SpFontSize.body,
+              'designate_${i.dueId}',
+              CheckboxListTile(
+                key: Key('designate_${i.dueId}'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _selected.contains(i.dueId),
+                onChanged: (v) => setState(() {
+                  if (v != true) {
+                    _selected.remove(i.dueId);
+                    return;
+                  }
+                  final isJointLiability = _jointDueIds.contains(i.dueId);
+                  _selected.removeWhere(
+                    (selectedId) =>
+                        _jointDueIds.contains(selectedId) != isJointLiability,
+                  );
+                  _selected.add(i.dueId);
+                }),
+                title: Text(
+                  '${DuesPeriodLifecycle.residentMonthTitle(i.period, i.periodStatus)} · ${formatTry(i.totalOutstanding)}${_jointDueIds.contains(i.dueId) ? ' · müşterek sorumluluk' : ''}${i.openingBalance ? ' · $openingDebtLabel' : ''}',
+                  style: TextStyle(
+                    color: AppColors.textPrimary(context),
+                    fontSize: SpFontSize.body,
+                  ),
                 ),
               ),
             ),
-          ),
           ),
           if (!_jointDueIds.contains(i.dueId))
             Align(
@@ -343,8 +348,20 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
           const SizedBox(height: AppSpacing.sm),
           CardPaymentStatusNotice(intent: checkout),
         ],
+        if (widget.statement.debtors.any(
+          (d) =>
+              d.debtorType == 'TENANT' &&
+              d.openItems.any((i) => i.isJointlyLiable),
+        ))
+          jointLiabilityNote(context, owner: false),
+        if (_jointDueIds.isNotEmpty) jointLiabilityNote(context, owner: true),
         for (final d in widget.statement.debtors.where(
-          (d) => d.canRequestVirman,
+          (d) =>
+              d.canRequestVirman &&
+              (d.debtorType != 'OWNER' ||
+                  widget.statement.debtors.any(
+                    (x) => x.debtorType == 'TENANT',
+                  )),
         ))
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -366,7 +383,9 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
           load: () => _repo.unitVirmanRequests(widget.unitId),
         ),
         ResidentDisputeList(
-          key: ValueKey('disputes_${_disputeRevision}_${widget.unitId}'), // testid-lint: ignore
+          key: ValueKey(
+            'disputes_${_disputeRevision}_${widget.unitId}',
+          ), // testid-lint: ignore
           load: () => _repo.unitDisputes(widget.unitId),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -407,12 +426,9 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
   PaymentsPhase3Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase3();
 
-  late Future<AutopayOverviewData> _future = _repo.autopay(
-    widget.unitId,
-  );
+  late Future<AutopayOverviewData> _future = _repo.autopay(widget.unitId);
 
-  void _reload() =>
-      setState(() => _future = _repo.autopay(widget.unitId));
+  void _reload() => setState(() => _future = _repo.autopay(widget.unitId));
 
   Future<void> _act(Future<void> Function() action, String ok) async {
     try {
@@ -472,10 +488,7 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
                             FilledButton(
                               key: Key('autopay_enable_${c.id}'),
                               onPressed: () => _act(
-                                () => _repo.createMandate(
-                                  widget.unitId,
-                                  c.id,
-                                ),
+                                () => _repo.createMandate(widget.unitId, c.id),
                                 'Otomatik ödeme açıldı.',
                               ),
                               child: const Text('Otomatik öde'),
@@ -507,16 +520,16 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
                             TextButton(
                               key: Key('mandate_cancel_${m.id}'),
                               onPressed: () => _act(
-                                () => _repo.cancelMandate(
-                                  widget.unitId,
-                                  m.id,
-                                ),
+                                () => _repo.cancelMandate(widget.unitId, m.id),
                                 'Talimat iptal edildi.',
                               ),
                               child: const Text('İptal'),
                             ),
                           )
-                        : SpStatusBadge(label: recordStatusLabel(m.status), tone: SpTone.neutral),
+                        : SpStatusBadge(
+                            label: recordStatusLabel(m.status),
+                            tone: SpTone.neutral,
+                          ),
                   ),
                 ),
             ],
@@ -643,9 +656,8 @@ class _ResidentPrivacyPageState extends State<ResidentPrivacyPage> {
                     contentPadding: EdgeInsets.zero,
                     value: c.granted,
                     title: Text(_channelLabels[c.channel] ?? c.channel),
-                    onChanged: (v) => _update(
-                      () => _repo.setConsent(c.channel, v),
-                    ),
+                    onChanged: (v) =>
+                        _update(() => _repo.setConsent(c.channel, v)),
                   ),
                 ),
             ],

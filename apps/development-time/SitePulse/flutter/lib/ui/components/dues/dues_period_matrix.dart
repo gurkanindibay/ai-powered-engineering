@@ -147,6 +147,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   BillingPeriodClosePolicy? _closePolicy;
   bool _savingClosePolicy = false;
   AutoCloseAttention? _autoCloseAttention;
+  String? _autoCloseRetryDate;
   String? _autoCloseCheck;
   int _autoCloseGeneration = 0;
 
@@ -320,6 +321,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     final attention = mode?.autoCloseAttention;
     setState(() {
       _autoCloseAttention = attention;
+      _autoCloseRetryDate = mode?.autoCloseRetryDate;
       _autoCloseCheck = null;
     });
     final period = _oldestOpenPeriod;
@@ -355,7 +357,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             testId(
               'period_lifecycle_help',
               Text(
-                'Tahakkuk edince Açık → ay bitince Kapalı. Dönemler '
+                'Tahakkuk edince Ay açık → ay bitince Ay kapalı. Dönemler '
                 'eskiden yeniye sırayla kapanır; yeniden açma en son kapanan '
                 'dönemden başlar. Kapanış yalnızca dönemin raporunu sabitler, '
                 'geç ödemeler yine kabul edilir.',
@@ -379,6 +381,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
               AutoCloseAttentionCard(
                 attention: attention,
                 period: period,
+                retryDate: _autoCloseRetryDate,
                 check: _autoCloseCheck,
                 closeInFlight: _closeInFlight,
                 onReview: () => _closeBillingPeriod(context, period, const []),

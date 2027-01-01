@@ -422,7 +422,7 @@ pub async fn sign_audit_report(
                     ),
                     reference_key: &ref_key,
                     subject: &format!("{fiscal_year} denetim raporu imzalandı"),
-                    body: "Denetim raporu imzalandı (Y3); genel kurul daveti hazırlanabilir.",
+                    body: "Denetim raporu imzalandı; genel kurul daveti hazırlanabilir.",
                     requester_ref: None,
                     closer_ref: None,
                 },
@@ -608,7 +608,7 @@ pub async fn audit_report_pdf(
     }];
     if !open_findings.is_empty() {
         sections.push(DocSection {
-            heading: Some("Açık bulgular".to_string()),
+            heading: Some("Kabul edilen uyarılar".to_string()),
             rows: Vec::new(),
             paragraphs: open_findings,
             table: None,
@@ -651,7 +651,7 @@ pub async fn audit_report_pdf(
         document: TextDocument {
             issuer: site_name,
             issuer_lines: vec![format!("Mali yıl: {}", fiscal_year)],
-            title: format!("{} DENETİM RAPORU (Y3)", fiscal_year),
+            title: format!("{} DENETİM RAPORU", fiscal_year),
             sections,
             footer: "634 sayılı KMK m. 41 uyarınca düzenlenmiştir.".to_string(),
         },

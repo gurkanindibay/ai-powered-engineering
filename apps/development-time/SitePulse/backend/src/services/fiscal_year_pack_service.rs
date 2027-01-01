@@ -7,8 +7,8 @@
 
 mod pdf;
 mod review_warnings;
+pub use pdf::{all_unit_statements_pdf, unit_year_statement_pdf, year_end_pack, YearEndPack};
 pub(crate) use pdf::{format_audit_finding, same_finding};
-pub use pdf::{unit_year_statement_pdf, year_end_pack, YearEndPack};
 use review_warnings::merge_review_warnings;
 
 use std::collections::HashMap;

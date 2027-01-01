@@ -438,7 +438,7 @@ void showDuesDetailDialog(
       builder: (ctx) => AppFullscreenPage(
         title: 'Aidat Borç Detayı',
         subtitle:
-            '${DuesPeriodLifecycle.residentMonthTitle(dues.period, dues.periodStatus)} • KMK 20 gecikme',
+            '${DuesPeriodLifecycle.residentMonthTitle(dues.period, dues.periodStatus)} • yasal gecikme tazminatı, aylık %5',
         icon: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -537,7 +537,7 @@ Widget _duesBreakdownCard(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Kat Mülkiyeti Kanunu (KMK) Madde 20 Uyarınca:',
+          'Yasal gecikme tazminatı (KMK m.20):',
           style: TextStyle(
             color: AppColors.textSecondary(context),
             fontSize: 12,
@@ -578,7 +578,7 @@ Widget _duesBreakdownCard(
           ),
           const SizedBox(height: 8),
           Text(
-            '• Aylık Yasal Gecikme Oranı: %5 (KMK Madde 20/c)',
+            '• Aylık oran: %5 (KMK m.20/c)',
             style: TextStyle(
               color: AppColors.textPrimary(context),
               fontSize: 13,

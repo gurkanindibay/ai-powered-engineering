@@ -49,6 +49,7 @@ abstract class FiscalYearRepository {
 abstract interface class FiscalYearDocumentRepository {
   Future<List<int>> yearEndPack(int year);
   Future<List<FiscalYearUnitStatement>> annualUnitStatements(int year);
+  Future<List<int>> annualUnitStatementsPdf(int year);
   Future<FiscalYearUnitStatement> annualUnitStatement(int year, String unitId);
   Future<List<int>> annualUnitStatementPdf(int year, String unitId);
   Future<FiscalYearAuditReport> auditReport(int year);

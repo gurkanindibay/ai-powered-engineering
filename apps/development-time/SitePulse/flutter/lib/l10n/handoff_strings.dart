@@ -15,5 +15,5 @@ abstract final class HandoffStrings {
 
   static String registrationWarningRegisteredOwner(String ownerName) =>
       'Bu dairenin kayıtlı maliki var${ownerName.isEmpty ? '' : ' ($ownerName)'}. '
-      'Onaylamak dairenin sakin kaydını güncelleyebilir.';
+      'Bu kişi dairenin kiracısı olarak kaydedilecek; malik kaydı değişmez.';
 }

@@ -67,6 +67,11 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
+    // covers: SC-07-25-31
+    expect(
+      AppStrings.auditorRestrictedPage,
+      'Bu sayfa denetçi rolüne açık değil. Salt okunur görünüme döndünüz.',
+    );
     expect(find.text(AppStrings.auditorRestrictedPage), findsOneWidget);
     expect(delegate.currentConfiguration.path, '/auditor/home');
   });

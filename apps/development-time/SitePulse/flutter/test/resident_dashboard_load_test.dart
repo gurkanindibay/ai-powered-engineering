@@ -49,38 +49,42 @@ const _dashboard = {
 
 void main() {
   // covers: SC-09-04-20
-  test('checkout preserves the debtor when owner and joint balances coexist', () {
-    Map<String, dynamic> due(String id, String? role) => {
-      'id': id,
-      'period': 'Eylül 2026',
-      'principal_amount': '100.00',
-      'total_amount': '100.00',
-      'due_date': '2026-11-16',
-      'status': 'PENDING',
-      if (role != null) 'debtor_type': role,
-    };
-    final snapshot = ResidentDashboardSnapshot.fromJson({
-      'jointly_liable_total': '200.00',
-      'dues': [
-        due('owner', 'OWNER'),
-        due('tenant', 'TENANT'),
-        due('legacy', null),
-        due('unknown', 'UNKNOWN'),
-      ],
-    }, '14');
-    bool targetsTenant(int index, {bool owner = true}) => paysJointTenantLiability(
-      isOwner: owner,
-      dues: snapshot.dues[index],
-      jointlyLiableTotal: snapshot.jointlyLiableTotal,
-    );
-    expect(snapshot.dues[0].debtorType, DebtorType.owner);
-    expect(snapshot.dues[1].debtorType, DebtorType.tenant);
-    expect(targetsTenant(0), isFalse);
-    expect(targetsTenant(1), isTrue);
-    expect(targetsTenant(1, owner: false), isFalse);
-    expect(targetsTenant(2), isFalse);
-    expect(targetsTenant(3), isFalse);
-  });
+  test(
+    'checkout preserves the debtor when owner and joint balances coexist',
+    () {
+      Map<String, dynamic> due(String id, String? role) => {
+        'id': id,
+        'period': 'Eylül 2026',
+        'principal_amount': '100.00',
+        'total_amount': '100.00',
+        'due_date': '2026-11-16',
+        'status': 'PENDING',
+        if (role != null) 'debtor_type': role,
+      };
+      final snapshot = ResidentDashboardSnapshot.fromJson({
+        'jointly_liable_total': '200.00',
+        'dues': [
+          due('owner', 'OWNER'),
+          due('tenant', 'TENANT'),
+          due('legacy', null),
+          due('unknown', 'UNKNOWN'),
+        ],
+      }, '14');
+      bool targetsTenant(int index, {bool owner = true}) =>
+          paysJointTenantLiability(
+            isOwner: owner,
+            dues: snapshot.dues[index],
+            jointlyLiableTotal: snapshot.jointlyLiableTotal,
+          );
+      expect(snapshot.dues[0].debtorType, DebtorType.owner);
+      expect(snapshot.dues[1].debtorType, DebtorType.tenant);
+      expect(targetsTenant(0), isFalse);
+      expect(targetsTenant(1), isTrue);
+      expect(targetsTenant(1, owner: false), isFalse);
+      expect(targetsTenant(2), isFalse);
+      expect(targetsTenant(3), isFalse);
+    },
+  );
 
   test(
     'dashboard title format resolves a block and unit after the last separator',
@@ -164,7 +168,7 @@ void main() {
 
     expect(find.textContaining('Müşterek sorumluluk ₺750,00'), findsOneWidget);
     expect(
-      find.textContaining('müteselsil sorumluluk (KMK 22): ₺750,00'),
+      find.textContaining('müşterek sorumluluk (KMK 22): ₺750,00'),
       findsOneWidget,
     );
     controller.dispose();

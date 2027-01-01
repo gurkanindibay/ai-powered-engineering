@@ -668,6 +668,44 @@ async fn a_reconciliation_run_for_an_unknown_account_is_refused() {
 
 // covers: SC-07-17-12
 #[tokio::test]
+async fn year_end_statements_list_an_account_configured_on_the_site_clock() {
+    let state = closing_year()
+        .await
+        .with_clock(crate::support::clock_at(2026, 11, 19));
+    let configured =
+        sitepulse_backend::services::site_bank_account_service::SiteBankAccountService::new(
+            state.clone(),
+        )
+        .configure_account(
+            SITE,
+            ConfigureBankAccountRequest {
+                bank_code: "KUVEYT_TURK".to_string(),
+                iban: "TR190020500009863791600001".to_string(),
+                account_holder: "Begonya Sitesi".to_string(),
+                configured_by: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    let sheet =
+        sitepulse_backend::services::bank_matching_service::BankMatchingService::new(&state)
+            .year_end_statements(SITE, 2026)
+            .await
+            .unwrap();
+
+    assert_eq!(
+        sheet
+            .accounts
+            .iter()
+            .map(|account| account.iban.as_str())
+            .collect::<Vec<_>>(),
+        vec![configured.iban.as_str()]
+    );
+}
+
+// covers: SC-07-17-12
+#[tokio::test]
 async fn year_end_statements_list_every_active_account_with_its_recorded_balance() {
     let state = closing_year().await;
     {

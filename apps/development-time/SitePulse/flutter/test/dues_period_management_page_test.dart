@@ -115,7 +115,7 @@ void main() {
         expect(button.onPressed, isNull);
       }
     }
-    expect(find.text('Kapanıştan sonra'), findsNWidgets(2));
+    expect(find.text('Kapanıştan sonra tahsil edilen'), findsNWidgets(2));
     for (final id in ['state0', 'state1']) {
       expect(find.byKey(Key('period_details_$id')), findsOneWidget);
     }
@@ -152,7 +152,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2026-10 dönemi'), findsOneWidget);
-    expect(find.text('KAPALI'), findsOneWidget);
+    expect(find.text('Ay kapalı'), findsOneWidget);
     expect(find.text('₺300,00'), findsOneWidget);
     // Every period stays summarised: 300 + 200 + 200 open today.
     Finder total(String text) => find.descendant(
@@ -174,7 +174,7 @@ void main() {
     await tester.tap(find.byKey(const Key('period_chip_p3')));
     await tester.pumpAndSettle();
     expect(find.text('2026-12 dönemi'), findsOneWidget);
-    expect(find.text('AÇIK'), findsOneWidget);
+    expect(find.text('Ay açık'), findsOneWidget);
     expect(total('₺700,00'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('btn_open_period_management')));

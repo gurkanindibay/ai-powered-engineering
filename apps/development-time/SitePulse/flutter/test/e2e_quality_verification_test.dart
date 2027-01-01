@@ -309,7 +309,7 @@ void main() {
       // 2. Verify Dues Hero Balance Card details
       expect(find.text('Ödenecek Toplam Tutar'), findsOneWidget);
       expect(find.text('₺1.423,33'), findsWidgets);
-      expect(find.textContaining('10 Gün Gecikme'), findsOneWidget);
+      expect(find.textContaining('10 gün gecikme'), findsOneWidget);
 
       // 3. Complete Payment Checkout Flow
       final payBtn = find.text('Hemen Öde');

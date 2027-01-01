@@ -8,7 +8,9 @@ use crate::models::{
     BUDGET_INTERIM, BUDGET_REJECTED, BUDGET_SUPERSEDED, CORRECTION_CANCEL, CORRECTION_CREDIT_NOTE,
     CORRECTION_REISSUE, CORRECTION_RESPONSIBILITY_TRANSFER, CORRECTION_SPLIT_REISSUE,
 };
-use crate::services::finance_common::{actor_display_name, local_date, site_name, FinanceResult};
+use crate::services::finance_common::{
+    actor_display_name, local_date, not_found, site_name, FinanceResult,
+};
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::{AppState, AppStateInner};
 use rust_decimal::Decimal;
@@ -37,9 +39,9 @@ pub async fn year_end_pack(
     let snapshot = select_snapshot(&inner, site_id, fiscal_year, version)?;
     let local_closed = local_date(&inner, site_id, snapshot.closed_at).format("%d.%m.%Y");
     let suffix = match effective_snapshot_status(&inner, snapshot) {
-        FiscalYearSnapshotStatus::Draft => " – Denetim için taslak",
+        FiscalYearSnapshotStatus::Draft => " – Genel kurul kararına kadar taslak",
         FiscalYearSnapshotStatus::Final => " – Kesinleşmiş",
-        FiscalYearSnapshotStatus::Voided => " – Geçersiz (Y5)",
+        FiscalYearSnapshotStatus::Voided => " – Geçersiz",
     };
 
     let mut sections = vec![
@@ -196,6 +198,47 @@ pub async fn unit_year_statement_pdf(
             ),
             sections,
             footer: "Bu ekstre değişmez mali yıl anlık görüntüsünden üretilmiştir.".to_string(),
+        },
+    })
+}
+
+/// Renders every flat's final year statement as one PDF (FY-4, UX11-7).
+pub async fn all_unit_statements_pdf(
+    state: &AppState,
+    site_id: &str,
+    fiscal_year: i32,
+) -> FinanceResult<YearEndPack> {
+    let statements = super::unit_year_statements(state, site_id, fiscal_year).await?;
+    if statements.is_empty() {
+        return Err(not_found(
+            "No unit statements were found in this year snapshot",
+        ));
+    }
+    let mut sections = Vec::new();
+    let mut issuer = String::new();
+    for statement in &statements {
+        let pack =
+            unit_year_statement_pdf(state, site_id, fiscal_year, &statement.statement.unit_id)
+                .await?;
+        issuer = pack.document.issuer;
+        sections.extend(pack.document.sections.into_iter().map(|mut section| {
+            section.heading = section
+                .heading
+                .map(|heading| format!("{} · {heading}", statement.statement.unit_label));
+            section
+        }));
+    }
+    Ok(YearEndPack {
+        filename: format!("yil-sonu-daire-ekstreleri-{fiscal_year}"),
+        document: TextDocument {
+            issuer,
+            issuer_lines: vec![
+                format!("Mali yıl: {fiscal_year}"),
+                format!("{} daire ekstresi", statements.len()),
+            ],
+            title: format!("{fiscal_year} YILLIK DAİRE EKSTRELERİ"),
+            sections,
+            footer: "Bu ekstreler değişmez mali yıl anlık görüntüsünden üretilmiştir.".to_string(),
         },
     })
 }
@@ -428,7 +471,7 @@ fn governance_event_label(kind: &str) -> String {
     let detail_label = match detail {
         CORRECTION_CANCEL => "İptal",
         CORRECTION_REISSUE => "Yeniden düzenleme",
-        CORRECTION_SPLIT_REISSUE => "Bölerek yeniden düzenleme",
+        CORRECTION_SPLIT_REISSUE => "Günlere bölerek yeniden düzenleme",
         CORRECTION_CREDIT_NOTE => "Alacak notu",
         CORRECTION_RESPONSIBILITY_TRANSFER => "Sorumluluk devri",
         "WAIVER" => "Muafiyet",

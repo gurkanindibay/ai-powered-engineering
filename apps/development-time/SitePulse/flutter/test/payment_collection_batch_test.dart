@@ -66,70 +66,73 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Avanstan mahsup'), findsOneWidget);
-    expect(find.text('Avans yükleme'), findsOneWidget);
+    // covers: SC-09-04-22
+    expect(find.textContaining('Avans yükleme ·'), findsNWidgets(2));
+    expect(find.textContaining('Avans yükleme · ₺4.500,00'), findsNWidgets(2));
     expect(find.textContaining('-₺1.500,00'), findsOneWidget);
     expect(find.textContaining('+₺4.500,00'), findsOneWidget);
   });
 
-  testWidgets('the statement shows a cancelled month and correction advance credit', (
-    tester,
-  ) async {
-    ApiClient.transport = MockClient(
-      (request) async => _json({
-        'unit_id': '14',
-        'unit_label': 'A Blok D:14',
-        'as_of': '2027-01-02',
-        'debtors': [
-          {
-            'debtor_type': 'OWNER',
-            'name': 'Deniz Yılmaz',
-            'total_outstanding': '0',
-            'open_items': <Object?>[],
-            'timeline': [
-              {
-                'due_id': 'dec-cancelled',
-                'period': 'Aralık 2026',
-                'expense_type': 'OPERATIONAL_DUES',
-                'due_date': '2026-12-10',
-                'principal_charged': '1250.50',
-                'penalty_charged': '22.52',
-                'paid': '500.00',
-                'outstanding': '0',
-                'running_balance': '0',
-                'cancelled': true,
-              },
-            ],
-          },
-        ],
-        'receipts': [_receipt('TAH-2026-000012', 'INTER_LEDGER', '-500.00')],
-        'advance_credits': [
-          {
-            'reference': 'KOR-4',
-            'period': 'Aralık 2026',
-            'debtor_type': 'OWNER',
-            'amount': '500.00',
-            'credited_at': '2027-01-02T09:00:00Z',
-          },
-        ],
-      }),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        home: const ResidentStatementPage(
-          unitId: '14',
-          subtitle: 'A Blok D:14',
-          staffView: true,
+  testWidgets(
+    'the statement shows a cancelled month and correction advance credit',
+    (tester) async {
+      ApiClient.transport = MockClient(
+        (request) async => _json({
+          'unit_id': '14',
+          'unit_label': 'A Blok D:14',
+          'as_of': '2027-01-02',
+          'debtors': [
+            {
+              'debtor_type': 'OWNER',
+              'name': 'Deniz Yılmaz',
+              'total_outstanding': '0',
+              'open_items': <Object?>[],
+              'timeline': [
+                {
+                  'due_id': 'dec-cancelled',
+                  'period': 'Aralık 2026',
+                  'expense_type': 'OPERATIONAL_DUES',
+                  'due_date': '2026-12-10',
+                  'principal_charged': '1250.50',
+                  'penalty_charged': '22.52',
+                  'paid': '500.00',
+                  'outstanding': '0',
+                  'running_balance': '0',
+                  'cancelled': true,
+                },
+              ],
+            },
+          ],
+          'receipts': [_receipt('TAH-2026-000012', 'INTER_LEDGER', '-500.00')],
+          'advance_credits': [
+            {
+              'reference': 'KOR-4',
+              'period': 'Aralık 2026',
+              'debtor_type': 'OWNER',
+              'amount': '500.00',
+              'credited_at': '2027-01-02T09:00:00Z',
+            },
+          ],
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: const ResidentStatementPage(
+            unitId: '14',
+            subtitle: 'A Blok D:14',
+            staffView: true,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Aralık 2026'), findsOneWidget);
-    expect(find.text('İptal'), findsOneWidget);
-    expect(find.text('Düzeltme alacağı'), findsOneWidget);
-    expect(find.textContaining('+₺500,00'), findsOneWidget);
-    expect(find.textContaining('-₺500,00'), findsOneWidget);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Aralık 2026'), findsOneWidget);
+      expect(find.text('İptal'), findsOneWidget);
+      expect(find.text('Düzeltme alacağı'), findsOneWidget);
+      expect(find.textContaining('+₺500,00'), findsOneWidget);
+      expect(find.textContaining('-₺500,00'), findsOneWidget);
+    },
+  );
 
   testWidgets('the open item shows the effective due date after approval', (
     tester,

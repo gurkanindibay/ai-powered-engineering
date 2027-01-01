@@ -148,7 +148,7 @@ class TestPmScenariosF8F10Constants(unittest.TestCase):
 
     def test_pm_checklists_content(self) -> None:
         f8_cl = PM_CHECKLISTS["F8"]
-        self.assertTrue(any("Exterior Facade Insulation" in item for item in f8_cl))
+        self.assertTrue(any("Dış Cephe Mantolama" in item for item in f8_cl))
         self.assertTrue(any("virman" in item.lower() for item in f8_cl))
 
         f9_cl = PM_CHECKLISTS["F9"]
@@ -167,7 +167,7 @@ class TestPmScenariosF8F10SqlBuilders(unittest.TestCase):
         sql = build_f8_sql(50, unit_ids)
         self.assertIn("BEGIN;", sql)
         self.assertIn("INSERT INTO capital_projects", sql)
-        self.assertIn("'Exterior Facade Insulation'", sql)
+        self.assertIn("'Dış Cephe Mantolama'", sql)
         self.assertIn("'FACADE_INSULATION'", sql)
         self.assertIn("105000.00", sql)
         self.assertIn("'TR330006100519786457841326'", sql)
@@ -250,7 +250,7 @@ class TestPmScenariosF8F10Execution(unittest.TestCase):
         self.assertEqual(res.manifest.pm_checklists, res.manifest.pm_checklist)
 
         # Check SQL execution
-        self.assertTrue(any("Exterior Facade Insulation" in s for s in self.stack.statements))
+        self.assertTrue(any("Dış Cephe Mantolama" in s for s in self.stack.statements))
         self.assertTrue(any("CAPITAL_DUES" in s for s in self.stack.statements))
 
     def test_seed_f8_alias_capital_execution(self) -> None:

@@ -74,7 +74,7 @@ pub fn document(rows: &[ResidentYearStatement], issuer: String) -> Option<TextDo
         .iter()
         .map(|row| {
             let mut summary_rows = vec![
-                ("Devreden bakiye", row.opening_balance),
+                ("Açılış bakiyesi", row.opening_balance),
                 ("Tahakkuk", row.charges),
                 ("Gecikme tazminatı", row.late_fees),
                 ("Ödenen", row.paid),

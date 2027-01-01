@@ -54,7 +54,7 @@ class ReconciliationAccountSection extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Sıfır Onaylı Akıllı Eşleştirici',
+                      'Otomatik eşleştirme önerileri',
                       style: TextStyle(
                         color: AppColors.textPrimary(context),
                         fontSize: Theme.of(context)

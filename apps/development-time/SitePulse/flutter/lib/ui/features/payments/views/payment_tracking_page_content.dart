@@ -440,7 +440,7 @@ class _PaymentTrackingPageState extends State<PaymentTrackingPage>
                     ),
                     const SizedBox(height: 2),
                     const Text(
-                      'KMK Mad. 20',
+                      'Yasal gecikme tazminatı',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,

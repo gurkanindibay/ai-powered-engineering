@@ -196,3 +196,9 @@ Feature: Auditor monthly review
     Given an auditor opens a period link outside the assigned site or an absent period
     When the period is unavailable
     Then the message explains the period is absent or access is unavailable without distinguishing them
+
+  @SC-07-25-31 @layer:flutter @linked @core @role_auditor
+  Scenario: An auditor is told a foreign role URL is not open to the auditor role
+    Given the auditor opens a manager URL
+    When the app returns the auditor to their own page
+    Then the notice says the page is not open to the auditor role

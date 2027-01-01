@@ -397,9 +397,11 @@ async fn overdue_auto_close_reports_the_notice_wait() {
         "REMINDER_PENDING"
     );
     add_successful_close_notice(&state, "2026-10", "2026-11-09").await;
+    let pending = mode(&state).await;
+    assert_eq!(pending["auto_close_attention"], "REMINDER_PENDING");
     assert_eq!(
-        mode(&state).await["auto_close_attention"],
-        "REMINDER_PENDING"
+        pending["auto_close_retry_date"], "2026-11-12",
+        "the three-day notice wait ends on the 12th"
     );
 
     assert!(switch(&state, "STANDARD")

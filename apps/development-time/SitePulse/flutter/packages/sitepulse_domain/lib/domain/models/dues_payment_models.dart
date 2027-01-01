@@ -47,8 +47,7 @@ class DuesPeriodItem {
       skippedUnitsCount >= totalUnitsCount;
   bool get isPartiallyAccrued => accruedUnitsCount > 0 && !isFullyAccrued;
   bool get canAccrue =>
-      (periodStatus == DuesPeriodStatus.draft || isActive) &&
-      !isFullyAccrued;
+      (periodStatus == DuesPeriodStatus.draft || isActive) && !isFullyAccrued;
   String get accrualActionLabel {
     if (periodStatus == DuesPeriodStatus.closed ||
         periodStatus == DuesPeriodStatus.locked) {
@@ -335,6 +334,7 @@ class SiteModeStatus {
     this.hasAccountant = false,
     this.autoCloseEnabled = false,
     this.autoCloseAttention,
+    this.autoCloseRetryDate,
     this.periodTaskDue = true,
     this.canSwitch = false,
   });
@@ -343,6 +343,9 @@ class SiteModeStatus {
   final bool hasAccountant;
   final bool autoCloseEnabled;
   final AutoCloseAttention? autoCloseAttention;
+
+  /// ISO local retry date while a close reminder waits out its notice window.
+  final String? autoCloseRetryDate;
 
   /// False only while a simple-mode site waits for its automatic close (FB-1).
   final bool periodTaskDue;
@@ -355,6 +358,7 @@ class SiteModeStatus {
     autoCloseAttention: AutoCloseAttention.fromCode(
       json['auto_close_attention'],
     ),
+    autoCloseRetryDate: json['auto_close_retry_date']?.toString(),
     periodTaskDue: json['period_task_due'] != false,
     canSwitch: json['can_switch'] == true,
   );

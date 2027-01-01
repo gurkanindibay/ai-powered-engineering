@@ -84,7 +84,7 @@ String? yearStatementBridgeLine(
     if (i == 0 && term.reduction) buffer.write('-');
     buffer.write('${term.label} ${formatTry(term.amount)}');
   }
-  return 'Kapanıştan sonra: $buffer = güncel borç ${formatTry(currentTotal)}';
+  return 'Kapanıştan sonra tahsil edilen: $buffer = güncel borç ${formatTry(currentTotal)}';
 }
 
 /// "Yıllık ekstre": one card per closed year with the resident's own figures
@@ -197,7 +197,7 @@ class _ResidentYearStatementsState extends State<ResidentYearStatements> {
     );
     final bridge = yearStatementBridgeLine(s, _currentDebtor(s));
     final rows = [
-      ('Devreden bakiye', formatTry(s.openingBalance)),
+      ('Açılış bakiyesi', formatTry(s.openingBalance)),
       ('Tahakkuk', formatTry(s.charges)),
       ('Gecikme tazminatı', formatTry(s.lateFees)),
       if (s.adjustments != Decimal.zero) ('Düzeltme', formatTry(s.adjustments)),

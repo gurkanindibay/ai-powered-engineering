@@ -54,6 +54,9 @@ void main() {
     ]);
 
     expect(find.text('Yıllık ekstre'), findsOneWidget);
+    // covers: SC-07-20-27
+    expect(find.text('Açılış bakiyesi'), findsOneWidget);
+    expect(find.textContaining('Devreden bakiye'), findsNothing);
     expect(find.textContaining('Aşağıdaki güncel borç'), findsOneWidget);
     expect(find.text('2027 · Kat maliki · Kesinleşti'), findsOneWidget);
     expect(find.textContaining('462,50'), findsOneWidget);
@@ -168,7 +171,7 @@ void main() {
 
     expect(
       find.text(
-        'Kapanıştan sonra: Ocak 2027 aidatı ₺1.500,00 + gecikme ₺112,50 '
+        'Kapanıştan sonra tahsil edilen: Ocak 2027 aidatı ₺1.500,00 + gecikme ₺112,50 '
         '= güncel borç ₺8.225,00',
       ),
       findsOneWidget,
@@ -204,7 +207,7 @@ void main() {
     });
     expect(
       yearStatementBridgeLine(statement, corrected),
-      'Kapanıştan sonra: Ocak 2027 aidatı ₺1.500,00 + fark ₺100,00 '
+      'Kapanıştan sonra tahsil edilen: Ocak 2027 aidatı ₺1.500,00 + fark ₺100,00 '
       '= güncel borç ₺8.212,50',
     );
   });
