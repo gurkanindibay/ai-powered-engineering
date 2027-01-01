@@ -133,7 +133,7 @@ void main() {
           unitDesc: 'A Blok D:1',
           monthlyDue: d('1500.00'),
           nextAccrualMonth: DateTime(2026, 12),
-          existingAdvanceBalance: d('500.00'),
+          existingAdvanceBalance: d('1500.00'),
         ),
       ),
     );
@@ -146,8 +146,8 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.textContaining('Avans bakiyeniz:'), findsOneWidget);
-    expect(find.textContaining('5.000,00'), findsOneWidget);
-    expect(find.textContaining('Aralık 2026–Şubat 2027'), findsOneWidget);
+    expect(find.textContaining('6.000,00'), findsOneWidget);
+    expect(find.textContaining('Aralık 2026–Mart 2027'), findsOneWidget);
   });
 
   // covers: SC-09-04-14
