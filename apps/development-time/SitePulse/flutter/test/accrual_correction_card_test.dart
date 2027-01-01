@@ -25,6 +25,8 @@ void main() {
     final summary = correctionApprovalSummary(correction);
     expect(summary, contains('A Blok D:12'));
     expect(summary, contains('Ekim 2026'));
+    expect(summary, contains('Kat maliki Ayşe'));
+    expect(summary, contains('Kiracı Ali'));
     expect(summary, contains('₺400,00'));
     expect(summary, contains('₺600,00'));
   });

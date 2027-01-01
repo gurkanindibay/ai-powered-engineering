@@ -49,6 +49,8 @@ Reconciliation assignment tests cover a manager overriding an automatic flat mat
 
 Resident debt visibility tests cover the waiting, captured and refused card payment on the statement, joint debt named beside own totals, the flat an owner of several flats opens on, and the refusal of an unknown Google account.
 
+Correction confirmation tests cover submitted responsibility shares and amounts. Resident payment widget tests cover the advance receipt balance and covered months, and Google sign-in tests cover password-only guidance.
+
 Money readability tests cover grouped prefilled collection amounts, the annual statement context, and reconciliation arithmetic for zero and nonzero differences.
 
 Reassignment preview tests cover permission and tenant isolation, a read-only estimate matching approval, exact per-period amounts, step-up verification, and clearing stale or failed previews. Mobile bank-import journeys expand the compact dues actions before opening import. PostgreSQL coverage exercises the preview without persisting a request and checks scoped numeric and receipt-number lookups; the nightly tenant contract checks same-site and foreign-site preview requests.
@@ -69,8 +71,6 @@ Security-center pagination compares every displayed event with the site audit
 rows, excluding access events and matching period-trigger duplicates. The
 browser fixture verifies that the semantic event and an unmatched trigger
 remain visible across the complete paginated list.
-
-Correction confirmation tests cover submitted responsibility shares and amounts. Resident payment widget tests cover the advance receipt balance and covered months, and Google sign-in tests cover password-only guidance.
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Coverage update:** 2026-12-23 at `1f9b361f06` · **Owner:** SitePulse maintainers
 

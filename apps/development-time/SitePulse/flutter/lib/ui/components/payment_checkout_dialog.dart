@@ -431,6 +431,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
     final paid = _capturedAmount ?? _enteredAmount;
     final remaining = debt > paid ? debt - paid : Decimal.zero;
     final advance = paid > debt ? paid - debt : Decimal.zero;
+    final balance = (widget.existingAdvanceBalance ?? Decimal.zero) + advance;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -470,10 +471,13 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
           Text('Avansa aktarılan: ${formatTry(advance)}'),
           if (widget.existingAdvanceBalance != null)
             Text(
-              'Avans bakiyeniz: ${formatTry(widget.existingAdvanceBalance! + advance)}',
+              'Avans bakiyeniz: ${formatTry(balance)}',
             ),
-          if (widget.monthlyDue != null && advance >= widget.monthlyDue!)
-            Text('Ay karşılığı${_advanceMonthsNote(advance)}'),
+          if (widget.monthlyDue != null && balance >= widget.monthlyDue!)
+            Text(
+              '${widget.existingAdvanceBalance == null ? 'Aktarılan tutarın kapsamı' : 'Avans kapsamı'}'
+              '${_advanceMonthsNote(balance)}',
+            ),
         ],
         const SizedBox(height: 12),
         testId(
