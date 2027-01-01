@@ -170,7 +170,7 @@ Feature: Auditor monthly review
     When the site filter lists its choices
     Then both choices carry their site number
 
-  @SC-07-25-31 @layer:flutter @linked @role_auditor
+  @SC-07-25-32 @layer:flutter @linked @role_auditor
   Scenario: The journal can filter to a recent month
     Given an auditor opens journal entries
     When the auditor chooses a recent month
