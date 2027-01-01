@@ -213,7 +213,7 @@ void main() {
       find.textContaining('Alacak dekontu · 2026-10: ₺20,00'),
       findsOneWidget,
     );
-    expect(find.text('Onay sonrası toplam: ₺60,00'), findsOneWidget);
+    expect(find.text('Onay sonrası toplam (en fazla): ₺60,00'), findsOneWidget);
   });
 
   // covers: SC-11-10-02

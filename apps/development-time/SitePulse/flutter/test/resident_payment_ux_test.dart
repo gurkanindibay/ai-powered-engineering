@@ -441,7 +441,74 @@ void main() {
 
     expect(find.textContaining('Ödeme sonrası kalan: ₺2.122,00'), findsOneWidget);
     expect(
-      find.textContaining('Eylül 2026: gecikme ₺100,00 + anapara ₺900,50'),
+      find.textContaining('→ ₺122,50 gecikme tazminatı + ₺878,00 anapara'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Eylül 2026: gecikme ₺100,00 + anapara ₺878,00'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Kasım 2026: gecikme ₺22,50'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('partial payment preview uses remaining principal per month', (
+    tester,
+  ) async {
+    _phone(tester);
+    final ekim = DuesLiability(
+      id: 'due-partial-1',
+      unitId: '14',
+      period: 'Ekim 2026',
+      principalAmount: d('500.00'),
+      delayPenalty: Decimal.zero,
+      totalAmount: d('100.00'),
+      dueDate: DateTime(2026, 10, 15),
+      status: DebtStatus.overdue,
+    );
+    final kasim = DuesLiability(
+      id: 'due-partial-2',
+      unitId: '14',
+      period: 'Kasım 2026',
+      principalAmount: d('100.00'),
+      delayPenalty: Decimal.zero,
+      totalAmount: d('100.00'),
+      dueDate: DateTime(2026, 11, 15),
+      status: DebtStatus.overdue,
+    );
+    final total = DuesLiability(
+      id: 'total-partial',
+      unitId: '14',
+      period: 'Ekim–Kasım 2026',
+      principalAmount: d('600.00'),
+      delayPenalty: Decimal.zero,
+      totalAmount: d('200.00'),
+      dueDate: DateTime(2026, 10, 15),
+      status: DebtStatus.overdue,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: PaymentCheckoutDialog(
+          dues: total,
+          siteName: 'Begonya Sitesi',
+          unitDesc: unitLabel('A Blok', 1),
+          openItems: [kasim, ekim],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '150,00');
+    await tester.pump();
+
+    expect(
+      find.textContaining('Ekim 2026: anapara ₺100,00'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Kasım 2026: anapara ₺50,00'),
       findsOneWidget,
     );
   });

@@ -1357,7 +1357,7 @@ pub struct PaymentPlanView {
     pub installments: Vec<PlanInstallmentView>,
     /// The caller may approve or reject this pending plan.
     pub can_decide: bool,
-    /// Open debt of the plan's liabilities today when it differs from the plan.
+    /// Open debt of a pending plan's liabilities today when it differs from the plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_debt: Option<Decimal>,
 }

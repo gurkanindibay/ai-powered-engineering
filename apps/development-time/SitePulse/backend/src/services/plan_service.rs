@@ -79,7 +79,7 @@ pub fn plan_view(inner: &AppStateInner, plan: &PaymentPlan, as_of: NaiveDate) ->
         as_of,
         u32::try_from(plan.grace_days).unwrap_or(0),
     );
-    let current_debt = if plan.status == PLAN_PENDING || plan.status == PLAN_ACTIVE {
+    let current_debt = if plan.status == PLAN_PENDING {
         let open: Decimal = inner
             .dues
             .iter()
