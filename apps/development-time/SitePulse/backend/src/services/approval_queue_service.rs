@@ -75,6 +75,10 @@ pub async fn waiting_approvals(
                     .filter(|d| others(&d.raised_by))
                     .count(),
             ));
+        }
+        // Payment reassignments are decided with PaymentReassignmentApprove, which
+        // managers and accountants hold; keep this gate aligned with the decider.
+        if may(Permission::PaymentReassignmentApprove) {
             counts.push((
                 ApprovalQueue::PaymentReassignments,
                 finance

@@ -132,7 +132,7 @@ fn row<'a>(rows: &'a [AccountantBoardRow], site_id: &str) -> &'a AccountantBoard
     rows.iter().find(|row| row.site_id == site_id).unwrap()
 }
 
-// covers: SC-07-18-27
+// covers: SC-07-18-28
 #[tokio::test]
 async fn the_board_counts_pending_corrections_and_payment_reassignments() {
     let (state, accountant) = board_state().await;
@@ -195,6 +195,15 @@ async fn the_board_counts_pending_corrections_and_payment_reassignments() {
                 replacement_receipt_number: None,
                 self_approved: false,
             });
+        // The accountant's own requests are excluded, like the waiting list.
+        let mut own_correction = inner.finance.corrections.last().unwrap().clone();
+        own_correction.id = 42;
+        own_correction.requested_by = accountant.id.clone();
+        inner.finance.corrections.push(own_correction);
+        let mut own_reassignment = inner.finance.payment_reassignments.last().unwrap().clone();
+        own_reassignment.id = "reassign-own".into();
+        own_reassignment.requested_by = accountant.id.clone();
+        inner.finance.payment_reassignments.push(own_reassignment);
     }
     let board = rows(&state, &accountant).await;
     assert_eq!(row(&board, "71").pending_corrections, 1);
@@ -202,7 +211,7 @@ async fn the_board_counts_pending_corrections_and_payment_reassignments() {
     assert_eq!(row(&board, "71").pending_payment_reassignments, 0);
 }
 
-// covers: SC-07-18-27
+// covers: SC-09-09-11
 #[tokio::test]
 async fn pending_payment_reassignments_appear_in_the_managers_waiting_list() {
     let (state, _accountant) = board_state().await;

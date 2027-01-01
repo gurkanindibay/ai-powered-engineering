@@ -12,7 +12,7 @@ use crate::authorization::same_site;
 use crate::domain::billing_period::BillingPeriod;
 use crate::models::{
     AccountantBoardRow, AccountantChecklistStatus, AdvanceExitSettlement, CloseCheckStatus,
-    DuesPeriodStatus, Role, User, REQUEST_PENDING,
+    DuesPeriodStatus, Permission, Role, User, REQUEST_PENDING,
 };
 use crate::services::accountant_service::assigned_sites_for_user;
 use crate::services::advance_exit_settlement_service::AdvanceExitSettlementService;
@@ -80,32 +80,39 @@ impl<'a> AccountantBoardService<'a> {
                 row.period_id.as_deref() == Some(period.id.as_str()) && period.status.is_open()
             }) && site_mode_service::period_task_due(&inner, site_id);
             let actor = user.id.as_str();
-            row.pending_corrections = u32::try_from(
-                inner
-                    .finance
-                    .corrections
-                    .iter()
-                    .filter(|c| {
-                        crate::auth::same_id(&c.site_id, site_id)
-                            && c.status == REQUEST_PENDING
-                            && !same_actor(&c.requested_by, actor)
-                    })
-                    .count(),
-            )
-            .unwrap_or(u32::MAX);
-            row.pending_payment_reassignments = u32::try_from(
-                inner
-                    .finance
-                    .payment_reassignments
-                    .iter()
-                    .filter(|r| {
-                        crate::auth::same_id(&r.site_id, site_id)
-                            && r.status == REQUEST_PENDING
-                            && !same_actor(&r.requested_by, actor)
-                    })
-                    .count(),
-            )
-            .unwrap_or(u32::MAX);
+            // Same permission gates as approval_queue_service, so the board and the
+            // home waiting list cannot drift apart if role permissions change.
+            let permissions = Permission::permissions_for_role(user.role);
+            if permissions.contains(&Permission::AdjustmentApprove) {
+                row.pending_corrections = u32::try_from(
+                    inner
+                        .finance
+                        .corrections
+                        .iter()
+                        .filter(|c| {
+                            crate::auth::same_id(&c.site_id, site_id)
+                                && c.status == REQUEST_PENDING
+                                && !same_actor(&c.requested_by, actor)
+                        })
+                        .count(),
+                )
+                .unwrap_or(u32::MAX);
+            }
+            if permissions.contains(&Permission::PaymentReassignmentApprove) {
+                row.pending_payment_reassignments = u32::try_from(
+                    inner
+                        .finance
+                        .payment_reassignments
+                        .iter()
+                        .filter(|r| {
+                            crate::auth::same_id(&r.site_id, site_id)
+                                && r.status == REQUEST_PENDING
+                                && !same_actor(&r.requested_by, actor)
+                        })
+                        .count(),
+                )
+                .unwrap_or(u32::MAX);
+            }
             (row, open_month, close_is_a_task)
         };
         if self.state.db_pool().is_some() {
