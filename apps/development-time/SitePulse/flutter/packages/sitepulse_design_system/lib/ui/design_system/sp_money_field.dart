@@ -150,8 +150,9 @@ class _SpMoneyFormFieldState extends State<SpMoneyFormField> {
   }
 
   void _formatOnBlur() {
-    final amount = MoneyInput.parse(_controller.text).amount;
-    if (amount == null) return;
+    final input = MoneyInput.parse(_controller.text);
+    final amount = input.amount;
+    if (amount == null || input.hasSubKurusDigits) return;
     final formatted = MoneyFormatter.formatPlain(amount);
     if (_controller.text == formatted) return;
     _controller.value = _controller.value.copyWith(

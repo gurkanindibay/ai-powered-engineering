@@ -296,6 +296,34 @@ void main() {
       await tester.pump();
       expect(controller.text, '12.345,50');
     });
+
+    testWidgets('SpMoneyFormField refuses to round sub-kuru input on blur', (
+      tester,
+    ) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      final formKey = GlobalKey<FormState>();
+      await _pump(
+        tester,
+        Form(
+          key: formKey,
+          child: Column(
+            children: [
+              SpMoneyFormField(
+                key: const Key('amount'),
+                controller: controller,
+              ),
+              const TextField(key: Key('other')),
+            ],
+          ),
+        ),
+      );
+      await tester.enterText(find.byKey(const Key('amount')), '1400.555');
+      await tester.enterText(find.byKey(const Key('other')), 'x');
+      await tester.pump();
+      expect(controller.text, '1400.555');
+      expect(formKey.currentState!.validate(), isFalse);
+    });
   });
 
   group('readDecimal', () {
