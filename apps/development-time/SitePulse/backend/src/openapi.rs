@@ -105,7 +105,12 @@ fn add_route_to_paths(paths_map: &mut BTreeMap<String, serde_json::Value>, route
         "responses": standard_responses(&method, route.path, route.policy)
     });
 
-    if route.path == "/api/v1/dues/period-reopen-requests/{request_id}/withdraw" {
+    if matches!(route.path, "/api/v1/audit/events" | "/api/v1/audit/export") {
+        operation["description"] = serde_json::json!(format!(
+            "{}\n\n**Authorization Policy**: {}\n\nA platform administrator without a site reads site-scoped and platform events from every site (and may narrow by `scope_site_id`); site users remain limited to their own site.",
+            summary, policy_description
+        ));
+    } else if route.path == "/api/v1/dues/period-reopen-requests/{request_id}/withdraw" {
         operation["description"] = serde_json::json!(format!(
             "{}\n\n**Authorization Policy**: {}\n\nWhen the request status is `WITHDRAWN`, `decided_by` and `decided_at` identify the requester and time of withdrawal. These fields are reused for the withdrawal decision.",
             summary, policy_description

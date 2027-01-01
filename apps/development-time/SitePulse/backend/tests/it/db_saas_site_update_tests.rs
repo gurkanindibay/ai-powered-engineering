@@ -163,6 +163,7 @@ async fn manager_email_and_site_audit_survive_reload_and_failed_update() {
 fn audit_addresses_keep_only_the_first_and_last_letters_and_domain() {
     use sitepulse_backend::domain::email::mask_email;
     assert_eq!(mask_email(" ayse@ornek.com "), "a***e@ornek.com");
+    assert_eq!(mask_email("jo@ornek.com"), "j***@ornek.com");
     assert_eq!(mask_email("a@ornek.com"), "a***@ornek.com");
     assert_eq!(mask_email("broken"), "***");
     assert_ne!(

@@ -59,7 +59,14 @@ String? yearStatementBridgeLine(
   }
   final remainder = delta - newCharges;
   if (remainder > Decimal.zero) {
-    terms.add((label: 'gecikme', amount: remainder, reduction: false));
+    final lateFeeIncrease = current.penaltyOutstanding - statement.lateFees;
+    terms.add((
+      label: remainder == lateFeeIncrease && lateFeeIncrease > Decimal.zero
+          ? 'gecikme'
+          : 'fark',
+      amount: remainder,
+      reduction: false,
+    ));
   } else if (remainder < Decimal.zero) {
     terms.add((label: 'ödeme/düzeltme', amount: -remainder, reduction: true));
   }
@@ -178,7 +185,10 @@ class _ResidentYearStatementsState extends State<ResidentYearStatements> {
         .where((debtor) => debtor.debtorType == statement.debtorType)
         .toList();
     if (matching.isEmpty) return null;
-    return matching.firstWhere((debtor) => !debtor.isFormer, orElse: () => matching.first);
+    return matching.firstWhere(
+      (debtor) => !debtor.isFormer,
+      orElse: () => matching.first,
+    );
   }
 
   Widget _card(BuildContext context, ResidentYearStatement s) {

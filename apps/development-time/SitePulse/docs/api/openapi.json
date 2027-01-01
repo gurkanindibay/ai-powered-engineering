@@ -4658,7 +4658,7 @@
     },
     "/api/v1/audit/events": {
       "get": {
-        "description": "GET audit events\n\n**Authorization Policy**: Requires explicit permission `AuditLogRead`.",
+        "description": "GET audit events\n\n**Authorization Policy**: Requires explicit permission `AuditLogRead`.\n\nA platform administrator without a site reads site-scoped and platform events from every site (and may narrow by `scope_site_id`); site users remain limited to their own site.",
         "parameters": [],
         "responses": {
           "200": {
@@ -4725,7 +4725,7 @@
     },
     "/api/v1/audit/export": {
       "get": {
-        "description": "GET audit export\n\n**Authorization Policy**: Requires explicit permission `AuditLogExport`.",
+        "description": "GET audit export\n\n**Authorization Policy**: Requires explicit permission `AuditLogExport`.\n\nA platform administrator without a site reads site-scoped and platform events from every site (and may narrow by `scope_site_id`); site users remain limited to their own site.",
         "parameters": [],
         "responses": {
           "200": {

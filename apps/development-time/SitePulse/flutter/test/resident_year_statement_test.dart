@@ -151,6 +151,7 @@ void main() {
           'debtor_type': 'TENANT',
           'name': 'Ayşe Kiracı',
           'total_outstanding': '8225.00',
+          'penalty_outstanding': '725.00',
           'open_items': [
             {
               'due_id': 'jan-2027',
@@ -171,6 +172,40 @@ void main() {
         '= güncel borç ₺8.225,00',
       ),
       findsOneWidget,
+    );
+  });
+
+  test('labels a difference not explained by late fees neutrally', () {
+    final statement = ResidentYearStatement.fromJson(const {
+      'fiscal_year': 2026,
+      'is_final': true,
+      'debtor_type': 'TENANT',
+      'opening_balance': '0.00',
+      'charges': '6000.00',
+      'late_fees': '612.50',
+      'paid': '0.00',
+      'closing_balance': '6612.50',
+    });
+    final corrected = StatementDebtor.fromJson(const {
+      'debtor_type': 'TENANT',
+      'name': 'Ayşe Kiracı',
+      'total_outstanding': '8212.50',
+      'penalty_outstanding': '612.50',
+      'open_items': [
+        {
+          'due_id': 'jan-2027',
+          'period': 'Ocak 2027',
+          'principal_outstanding': '1500.00',
+          'penalty_outstanding': '0.00',
+          'total_outstanding': '1500.00',
+          'days_overdue': 0,
+        },
+      ],
+    });
+    expect(
+      yearStatementBridgeLine(statement, corrected),
+      'Kapanıştan sonra: Ocak 2027 aidatı ₺1.500,00 + fark ₺100,00 '
+      '= güncel borç ₺8.212,50',
     );
   });
 }
