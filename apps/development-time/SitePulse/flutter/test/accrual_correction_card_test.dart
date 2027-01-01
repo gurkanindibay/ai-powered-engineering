@@ -63,6 +63,7 @@ void main() {
   });
 
   // covers: SC-07-11-96
+  // covers: SC-07-11-23
   testWidgets('a split card states what each owner owes including the late fee', (
     tester,
   ) async {
@@ -76,6 +77,9 @@ void main() {
       'debtor_name': 'Eski Malik',
       'principal_before': '1500.00',
       'penalty_before': '22.50',
+      'remaining_principal': '1500.00',
+      'advance_credit_estimate': '100.00',
+      'penalty_reversed_estimate': '22.50',
       'share_names': ['Eski Malik', 'Yeni Malik'],
       'replacement_shares': [
         {'debtor_type': 'OWNER', 'amount': '900.00', 'liable_person_id': 1},
@@ -102,6 +106,18 @@ void main() {
     expect(
       find.textContaining('Anapara: ₺1.500,00 → ₺1.500,00'),
       findsOneWidget,
+    );
+    expect(
+      find.textContaining('Kalan anapara: ₺1.500,00'),
+      findsWidgets,
+    );
+    expect(
+      find.textContaining('Avansa aktarılacak: ₺100,00'),
+      findsWidgets,
+    );
+    expect(
+      find.textContaining('İptal edilecek gecikme: ₺22,50'),
+      findsWidgets,
     );
   });
 }

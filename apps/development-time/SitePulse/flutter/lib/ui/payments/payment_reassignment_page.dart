@@ -75,11 +75,8 @@ class _PaymentReassignmentRequestPageState
   bool _previewLoading = false;
   int _previewVersion = 0;
 
-  bool get _validInput =>
-      _target != null &&
-      _role != null &&
-      _name.text.trim().isNotEmpty &&
-      _reason.text.trim().length >= 3;
+  bool get _validPreviewInput =>
+      _target != null && _role != null && _name.text.trim().isNotEmpty;
 
   PaymentsPhase3Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase3();
@@ -117,7 +114,7 @@ class _PaymentReassignmentRequestPageState
   }
 
   Future<void> _loadPreview() async {
-    if (!_validInput || _debtLoading || _busy || _previewLoading) return;
+    if (!_validPreviewInput || _debtLoading || _busy || _previewLoading) return;
     final version = ++_previewVersion;
     setState(() {
       _preview = null;
@@ -132,7 +129,8 @@ class _PaymentReassignmentRequestPageState
       final targetUnitId = _target!.unitId;
       final targetRole = _role!;
       final payerName = _name.text.trim();
-      final reason = _reason.text.trim();
+      final typedReason = _reason.text.trim();
+      final reason = typedReason.isEmpty ? 'Dağılım önizlemesi' : typedReason;
       Future<PaymentReassignmentPreview> request() =>
           (repository as PaymentReassignmentPreviewRepository)
               .previewPaymentReassignment(
@@ -433,7 +431,7 @@ class _PaymentReassignmentRequestPageState
               OutlinedButton.icon(
                 key: const Key('reassignment_preview_load'),
                 onPressed:
-                    !_validInput || _busy || _debtLoading || _previewLoading
+                    !_validPreviewInput || _busy || _debtLoading || _previewLoading
                     ? null
                     : _loadPreview,
                 icon: const Icon(Icons.visibility_outlined),

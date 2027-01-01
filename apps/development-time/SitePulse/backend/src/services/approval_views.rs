@@ -183,6 +183,46 @@ fn card_of(
         })
         .collect();
     let original = stored_due(inner, &correction.due_id);
+    let (remaining_principal, advance_credit_estimate, penalty_reversed_estimate) =
+        if correction.status == REQUEST_PENDING {
+            original
+                .as_ref()
+                .and_then(|due| {
+                    let plan = crate::services::correction_service::plan_correction(
+                        due,
+                        &correction.kind,
+                        correction.amount,
+                    )
+                    .ok()?;
+                    let remaining = match correction.kind.as_str() {
+                        CORRECTION_CANCEL => Decimal::ZERO,
+                        CORRECTION_REISSUE => correction.amount,
+                        CORRECTION_SPLIT_REISSUE => correction
+                            .replacement_shares
+                            .iter()
+                            .map(|share| share.amount)
+                            .sum(),
+                        CORRECTION_RESPONSIBILITY_TRANSFER => {
+                            if correction.replacement_shares.is_empty() {
+                                (due.principal_amount - correction.amount).max(Decimal::ZERO)
+                            } else {
+                                correction
+                                    .replacement_shares
+                                    .iter()
+                                    .map(|share| share.amount)
+                                    .sum()
+                            }
+                        }
+                        _ => plan.principal,
+                    };
+                    Some((remaining, plan.advance_credit, plan.penalty_reversed))
+                })
+                .map_or((None, None, None), |(remaining, advance, penalty)| {
+                    (Some(remaining), Some(advance), Some(penalty))
+                })
+        } else {
+            (None, None, None)
+        };
     let share_names = correction
         .replacement_shares
         .iter()
@@ -202,6 +242,9 @@ fn card_of(
         unit_label: flat_of(inner, &correction.unit_id),
         debtor_name: debtor_of(inner, &correction.unit_id, original),
         new_debts,
+        remaining_principal,
+        advance_credit_estimate,
+        penalty_reversed_estimate,
         caller_can_approve,
         correction,
     }

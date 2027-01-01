@@ -224,3 +224,9 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given a pending split correction with two owners
     When the manager reads the correction card and the approval confirmation
     Then each owner's share is shown with its late fee and total
+
+  @SC-07-11-23 @layer:flutter @linked @core @role_manager
+  Scenario: A pending correction card estimates the money it moves
+    Given a pending correction with paid amounts and a late fee
+    When the manager reads the correction card and approval confirmation
+    Then the remaining principal, advance credit and cancelled late fee are shown

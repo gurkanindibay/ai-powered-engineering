@@ -4,6 +4,7 @@ library;
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 void main() {
   test(
@@ -166,5 +167,28 @@ void main() {
       'paid_by_role': null,
     });
     expect(nullRole.paidByRole, 'UNKNOWN');
+  });
+
+  // covers: SC-09-09-14
+  test('PaymentReceiptDto carries the active reassignment state', () {
+    final pending = PaymentReceiptDto.fromJson({
+      'id': 1,
+      'site_id': 'site-1',
+      'unit_id': '1',
+      'receipt_number': 'TAH-1',
+      'total_amount': '100.00',
+      'issued_at': '2026-12-20T10:00:00Z',
+      'reassignment_status': 'PENDING',
+    });
+    expect(pending.reassignmentStatus, 'PENDING');
+    final plain = PaymentReceiptDto.fromJson({
+      'id': 2,
+      'site_id': 'site-1',
+      'unit_id': '1',
+      'receipt_number': 'TAH-2',
+      'total_amount': '100.00',
+      'issued_at': '2026-12-20T10:00:00Z',
+    });
+    expect(plain.reassignmentStatus, isNull);
   });
 }

@@ -135,7 +135,7 @@ class _Payments extends Fake
     expect(targetUnitId, '2');
     expect(targetPayerRole, 'OWNER');
     expect(targetPayerName, 'Owner 2');
-    expect(reason, 'Wrong flat');
+    expect(reason, anyOf('Wrong flat', 'Dağılım önizlemesi'));
     previews++;
     return previewResult != null ? await previewResult!() : _preview();
   }
@@ -325,6 +325,7 @@ void main() {
   );
 
   // covers: SC-07-27-09
+  // covers: SC-09-09-13
   testWidgets(
     'preview requires valid input and shows indicative allocation precisely',
     (tester) async {
@@ -352,9 +353,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('reassignment_unit_2')));
       await tester.pumpAndSettle();
-      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
-      await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
-      await tester.pumpAndSettle();
+      expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();

@@ -30,6 +30,12 @@ String correctionApprovalSummary(AccrualCorrection correction) {
       '${debtorLabel(share.debtorType)}'
           '${index < correction.shareNames.length && correction.shareNames[index].isNotEmpty ? ' ${correction.shareNames[index]}' : ''}'
           ' · ${formatTry(share.amount)}',
+    if (correction.remainingPrincipal case final remaining?)
+      'Kalan anapara: ${formatTry(remaining)}',
+    if ((correction.advanceCreditEstimate ?? Decimal.zero) > Decimal.zero)
+      'Avansa aktarılacak: ${formatTry(correction.advanceCreditEstimate!)}',
+    if ((correction.penaltyReversedEstimate ?? Decimal.zero) > Decimal.zero)
+      'İptal edilecek gecikme: ${formatTry(correction.penaltyReversedEstimate!)}',
   ].join('\n');
 }
 
@@ -159,6 +165,28 @@ class AccrualCorrectionCard extends StatelessWidget {
                   ),
                 ),
               ],
+              if (correction.isPending &&
+                  (correction.remainingPrincipal != null ||
+                      correction.advanceCreditEstimate != null ||
+                      correction.penaltyReversedEstimate != null)) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  [
+                    if (correction.remainingPrincipal case final remaining?)
+                      'Kalan anapara: ${formatTry(remaining)}',
+                    if ((correction.advanceCreditEstimate ?? Decimal.zero) >
+                        Decimal.zero)
+                      'Avansa aktarılacak: ${formatTry(correction.advanceCreditEstimate!)}',
+                    if ((correction.penaltyReversedEstimate ?? Decimal.zero) >
+                        Decimal.zero)
+                      'İptal edilecek gecikme: ${formatTry(correction.penaltyReversedEstimate!)}',
+                  ].join(' · '),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: SpTone.warning.foreground(context),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.xs),
               Text(
                 correction.reason,
@@ -252,6 +280,8 @@ class AccrualCorrectionCard extends StatelessWidget {
                   'Talep: ${accessActorLabel(correction.requestedBy)}',
                   if (correction.requestedAt != null)
                     dateFmt.format(correction.requestedAt!.toLocal()),
+                  if (correction.isPending)
+                    'Onay: site yöneticisi veya bağımsız denetçi',
                 ].join(' · '),
                 style: textTheme.labelSmall?.copyWith(color: secondary),
               ),
@@ -308,7 +338,9 @@ class AccrualCorrectionCard extends StatelessWidget {
                       ),
                     SpTonalButton(
                       id: 'correction_reject_${correction.id}',
-                      label: 'Reddet',
+                      label: correction.callerCanApprove
+                          ? 'Reddet'
+                          : 'Geri çek',
                       icon: Icons.close_outlined,
                       tone: SpTone.danger,
                       onPressed: busy ? null : onReject,

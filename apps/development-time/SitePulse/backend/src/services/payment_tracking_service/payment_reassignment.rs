@@ -88,9 +88,12 @@ impl PaymentTrackingService {
     /// No request, reversal, receipt or ledger entry is persisted.
     pub async fn preview_payment_reassignment(
         &self,
-        req: RequestPaymentReassignmentRequest,
+        mut req: RequestPaymentReassignmentRequest,
         ctx: &crate::authorization::AuthzContext,
     ) -> PaymentResult<crate::models::PaymentReassignmentPreview> {
+        if req.reason.trim().chars().count() < 3 {
+            req.reason = "Dağılım önizlemesi".to_string();
+        }
         let (site_id, _, _) = authorize_reassignment_request(&req, ctx)?;
         let original = if let Some(database) = self.state.db_pool() {
             let site_num =

@@ -48,6 +48,15 @@ pub struct AccrualCorrectionView {
     pub share_names: Vec<String>,
     /// The debts an approval created, so the card never shows their ids.
     pub new_debts: Vec<CorrectionNewDebt>,
+    /// Principal left after a pending request is approved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining_principal: Option<Decimal>,
+    /// What a pending request would move to the debtor's advance balance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advance_credit_estimate: Option<Decimal>,
+    /// Late fee a pending request would cancel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub penalty_reversed_estimate: Option<Decimal>,
     /// False on the caller's own request unless the sole-manager exception applies.
     pub caller_can_approve: bool,
 }

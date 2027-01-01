@@ -97,9 +97,25 @@ class PaymentTrackingReceiptActions {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (receipt.reassignmentStatus case final status?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SpStatusBadge(
+                      label: status == 'PENDING'
+                          ? 'Aktarım onay bekliyor'
+                          : 'Aktarım onaylandı',
+                      tone: status == 'PENDING'
+                          ? SpTone.warning
+                          : SpTone.success,
+                    ),
+                  ),
+                ),
               if (controller.userRole == UserRole.siteManager &&
                   receipt.receiptNumber.startsWith('TAH-') &&
-                  !receipt.cancelled)
+                  !receipt.cancelled &&
+                  receipt.reassignmentStatus == null)
                 testId('btn_request_payment_reassignment', OutlinedButton.icon(
                   key: const Key('btn_request_payment_reassignment'),
                   icon: const Icon(Icons.swap_horiz),

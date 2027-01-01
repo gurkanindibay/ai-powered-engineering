@@ -94,6 +94,7 @@ class _PdfButtonState extends State<_PdfButton> {
       final bytes = await widget.load();
       if (!mounted) return;
       await widget.save(widget.filename, bytes);
+      if (mounted) SpToast.success(context, '${widget.filename} indirildi.');
     } catch (error, stackTrace) {
       if (mounted) _showError(context, error, stackTrace);
     } finally {

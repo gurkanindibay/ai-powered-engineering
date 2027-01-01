@@ -89,3 +89,16 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     Given a pending payment reassignment covers several months
     When the approver reads the request card and opens the confirmation
     Then both show the per-period principal, late fee and remaining amount
+
+  @SC-09-09-13 @layer:flutter @linked @core @role_manager
+  Scenario: A reassignment preview needs no typed reason or step-up
+    Given a manager chose a target flat and payer for a receipt
+    When the manager previews the distribution without a reason
+    Then the read-only preview is shown without password verification
+
+  @SC-09-09-14 @layer:flutter @linked @core @role_manager
+  Scenario: A receipt with an active reassignment hides a second request
+    Given a receipt has a pending or approved reassignment
+    When the receipt detail is opened
+    Then it names the reassignment state
+    And the request action is not offered

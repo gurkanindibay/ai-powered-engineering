@@ -165,7 +165,12 @@ Future<void> _showSite(
                     initial: site.text('vat_rate'),
                   ),
                 ],
-                save: (body) => repo.updateCompanySite(companyId, siteId, body),
+                save: (body) async {
+                  await repo.updateCompanySite(companyId, siteId, body);
+                  if (page.mounted) {
+                    SpToast.success(page, 'Hizmet bedeli güncellendi.');
+                  }
+                },
               ),
             ),
             financeAction('finance_ops_detach_site', 'Bağlantıyı kaldır', () async {
@@ -258,7 +263,12 @@ Future<void> _showCompany(
                     optional: true,
                   ),
                 ],
-                save: (body) => repo.attachSite(company.id, body),
+                save: (body) async {
+                  await repo.attachSite(company.id, body);
+                  if (context.mounted) {
+                    SpToast.success(context, 'Site şirkete bağlandı.');
+                  }
+                },
               ),
             ),
           financeAction('finance_ops_add_member', 'Üye ekle', () async {
