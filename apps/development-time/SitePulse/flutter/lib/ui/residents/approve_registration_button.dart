@@ -55,6 +55,12 @@ class _ApproveRegistrationButtonState extends State<ApproveRegistrationButton> {
     );
   }
 
+  String _occupantLabel(HomeOwnerItem unit, String owner) {
+    if (unit.isTenantOccupied) return unit.tenantFullName ?? 'kiracı';
+    if (unit.isVacant) return 'daire boş';
+    return owner.isEmpty ? 'bilinmiyor' : owner;
+  }
+
   Future<bool> _confirmOwner() async {
     final request = widget.request;
     if (applicationUnit(widget.homeOwners(), request) == null) {
@@ -66,20 +72,14 @@ class _ApproveRegistrationButtonState extends State<ApproveRegistrationButton> {
     final before = unit == null
         ? 'Dairenin kayıtlı durumu alınamadı.'
         : 'Kat maliki: ${owner.isEmpty ? 'kayıtlı değil' : owner}\n'
-              'Oturan: ${unit.isTenantOccupied
-                  ? (unit.tenantFullName ?? 'kiracı')
-                  : unit.isVacant
-                  ? 'daire boş'
-                  : owner.isEmpty
-                  ? 'bilinmiyor'
-                  : owner}';
+              'Oturan: ${_occupantLabel(unit, owner)}';
     final result = await AppFullscreenPage.pushConfirmation(
       context: context,
       title: 'Kat maliki başvurusunu onayla',
       message:
           '${request.flatDesc}\n\nŞu an\n$before\n\n'
           'Onaylanırsa\n${request.fullName} kat maliki ve oturan olarak '
-          'kaydedilir; giriş hesabı oluşturulur. Kayıtlı durum bu işleme '
+          'site tarihine göre bugünden itibaren kaydedilir; giriş hesabı oluşturulur. Kayıtlı durum bu işleme '
           'uygun değilse başvuru reddedilir.',
       confirmLabel: 'Onayla',
       confirmColor: AppColors.successFill,

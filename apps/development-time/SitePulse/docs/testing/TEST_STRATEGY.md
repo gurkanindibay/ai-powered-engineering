@@ -82,7 +82,7 @@ PostgreSQL router coverage checks that accountants can select correction debts o
 
 Registration approval coverage checks that a missing owner returns a typed conflict and that the manager sees Turkish guidance while the application stays in the queue.
 
-Owner approval widget coverage checks the current and expected flat state, cancellation and explicit confirmation. The manager browser helper confirms both owner and tenant applications.
+Owner approval widget coverage checks the effective date, unavailable, tenant and vacant flat states, cancellation and explicit confirmation. The manager browser helper confirms both owner and tenant applications.
 
 Registration regression tests cover applications from person cards without logins, approval linking the existing card, refusal of mismatched names, and empty-household invite errors without token consumption. Flutter tests distinguish coded account conflicts from household and other conflicts.
 
