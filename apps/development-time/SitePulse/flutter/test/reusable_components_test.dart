@@ -162,7 +162,8 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         final repository = _PersonComponentRepository();
         PersonRef? selected;
-        await _pump(tester, SpPersonField(repository: repository, onChanged: (value) => selected = value), theme: theme, textScale: 2);
+        await _pump(tester, SpPersonField(repository: repository, onChanged: (value) => selected = value, errorText: 'Select a person'), theme: theme, textScale: 2);
+        expect(find.text('Select a person'), findsOneWidget);
         expect(find.text('Kişi seç veya ekle'), findsOneWidget);
         await tester.tap(find.text('Kişi seç veya ekle'));
         await tester.pumpAndSettle();

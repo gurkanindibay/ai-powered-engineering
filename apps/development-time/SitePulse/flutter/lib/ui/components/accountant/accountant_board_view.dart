@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart'
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../../repository_registry.dart';
+import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
 import '../../navigation/sub_view.dart';
@@ -375,15 +376,15 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
           icon: Icons.filter_alt_off_outlined,
           title: 'Bu filtrede site yok.',
           message: _filter == AccountantBoardFilter.all
-              ? 'Henüz atanmış site bulunmuyor.'
-              : 'Diğer siteleri görmek için filtreyi temizleyin.',
+              ? AppStrings.accountantBoardNoSites
+              : AppStrings.accountantBoardClearFilter,
           tone: SpTone.neutral,
           action: _filter == AccountantBoardFilter.all
               ? null
               : TextButton(
                   onPressed: () =>
                       setState(() => _filter = AccountantBoardFilter.all),
-                  child: const Text('Tümünü göster'),
+                  child: const Text(AppStrings.showAll),
                 ),
         ),
       if (visible.isNotEmpty)

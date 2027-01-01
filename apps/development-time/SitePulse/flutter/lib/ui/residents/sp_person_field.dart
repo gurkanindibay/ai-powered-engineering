@@ -19,6 +19,7 @@ class SpPersonField extends StatefulWidget {
   final VoidCallback? onOpenPerson;
   final ValueChanged<PersonSummary>? onResolved;
   final String id;
+  final String? errorText;
 
   /// Asks for the e-mail of a chosen or new person that has none.
   final bool requireEmail;
@@ -34,6 +35,7 @@ class SpPersonField extends StatefulWidget {
     this.onOpenPerson,
     this.onResolved,
     this.id = 'sp_person_field',
+    this.errorText,
     this.requireEmail = false,
   });
 
@@ -149,6 +151,16 @@ class _SpPersonFieldState extends State<SpPersonField> {
             icon: const Icon(Icons.swap_horiz),
             label: const Text('Değiştir'),
           ),
+        ),
+      if (widget.errorText != null)
+        InputDecorator(
+          decoration: InputDecoration(
+            errorText: widget.errorText,
+            border: InputBorder.none,
+            isDense: true,
+            contentPadding: EdgeInsets.zero,
+          ),
+          child: const SizedBox.shrink(),
         ),
     ],
   );

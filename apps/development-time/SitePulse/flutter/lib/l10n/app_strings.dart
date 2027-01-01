@@ -202,6 +202,9 @@ class AppStrings {
   static const managementTermsEmpty = 'Henüz seçim kaydedilmedi.';
   static const managementTermsError = 'Yönetim dönemleri yüklenemedi.';
   static const accountantContactsTitle = 'Malikler ve sakinler';
+  static const showAll = 'Tümünü göster';
+  static const accountantBoardNoSites = 'Henüz atanmış site bulunmuyor.';
+  static const accountantBoardClearFilter = 'Diğer siteleri görmek için filtreyi temizleyin.';
   static const accountantContactsEmpty = 'Kayıtlı daire yok.';
   static const accountantContactsPermissionNote =
       'Telefon ve e-posta yalnızca iletişim izniniz olduğunda görünür. '

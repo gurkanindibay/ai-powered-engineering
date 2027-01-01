@@ -1,5 +1,6 @@
 import '../../../components/site_today.dart';
 import '../../../../testing/test_id.dart';
+import '../../../../l10n/capital_project_strings.dart';
 
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/capital_project_commands.dart';
@@ -456,9 +457,9 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
               DropdownButtonFormField<String>(
                 key: const Key('dropdown_capital_project_category'),
                 value: _selectedCategory,
-                hint: const Text('Kategori seçiniz'),
+                hint: const Text(CapitalProjectStrings.selectCategory),
                 validator: (value) =>
-                    value == null ? 'Kategori seçimi zorunludur' : null,
+                    value == null ? CapitalProjectStrings.categoryRequired : null,
                 decoration: InputDecoration(
                   filled: true,
                   fillColor: AppColors.isDark(context)
