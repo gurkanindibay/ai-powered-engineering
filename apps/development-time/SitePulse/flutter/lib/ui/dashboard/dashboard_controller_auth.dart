@@ -485,6 +485,7 @@ extension DashboardControllerAuth on DashboardController {
         role: role, email: email,
         siteId: user['site_id']?.toString() ?? '', siteName: serverSiteName,
         unitId: user['unit_id']?.toString() ?? '',
+        historicalUnit: user['unit_is_historical'] == true,
       );
     }
     return role;
@@ -1028,6 +1029,7 @@ extension DashboardControllerAuth on DashboardController {
             email: _userSession.email,
             siteId: userData['site_id']?.toString() ?? '',
             unitId: userData['unit_id']?.toString() ?? '',
+            historicalUnit: userData['unit_is_historical'] == true,
           );
           // Cleared last: the router leaves the password change screen only
           // once the role's data is in place, so the home page never opens empty.
@@ -1066,6 +1068,7 @@ extension DashboardControllerAuth on DashboardController {
     required String siteId,
     String siteName = '',
     required String unitId,
+    bool historicalUnit = false,
   }) async {
     // Role-scoped fetches (canReadSiteDirectory, canManageHousehold) read the
     // session role, so it must be the signed-in user's before anything loads.
@@ -1082,8 +1085,19 @@ extension DashboardControllerAuth on DashboardController {
       case UserRole.homeOwner:
       case UserRole.homeResident:
       case UserRole.auditor:
-        attachActiveUnitForUser(email: email, siteId: siteId, siteName: siteName, unitId: unitId, fetchDashboard: false);
-        if (_activeUnit.id.isNotEmpty) await fetchResidentDashboard(_activeUnit.id);
+        // An empty server result means no current unit or outstanding historical liability.
+        if (unitId.isNotEmpty || isTestMode) {
+          attachActiveUnitForUser(email: email, siteId: siteId, siteName: siteName, unitId: unitId, fetchDashboard: false);
+        } else {
+          _activeUnit = ApartmentUnit.empty;
+        }
+        if (_activeUnit.id.isNotEmpty) {
+          if (historicalUnit) {
+            await fetchResidentHistoricalDashboard();
+          } else {
+            await fetchResidentDashboard(_activeUnit.id);
+          }
+        }
         final audited = role == UserRole.auditor && !isTestMode ? await auditedSiteName(siteId) : null;
         if (audited != null) _userSession = _userSession.copyWith(siteName: audited);
       case UserRole.accountant:

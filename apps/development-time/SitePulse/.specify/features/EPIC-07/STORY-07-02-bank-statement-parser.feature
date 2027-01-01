@@ -177,3 +177,15 @@ Feature: Zero-approval bank statement parser
     Given the report has a rejected transfer and a narrow card
     When the manager views the filters
     Then the rejected filter is visible and can be selected
+
+  @SC-07-02-19 @layer:flutter @linked @edge @role_manager
+  Scenario: Approved transfers do not inflate the match summary
+    Given the queue contains two pending matches and an approved transfer
+    When the manager views the import summary
+    Then the matched count and amount include only the two pending matches
+
+  @SC-07-02-20 @layer:flutter @linked @edge @role_manager
+  Scenario: A pending transfer checkbox names its flat and amount
+    Given a transfer is matched to a flat
+    When the manager reads its selection control
+    Then the accessible name includes the flat and transfer amount

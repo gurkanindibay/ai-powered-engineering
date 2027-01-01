@@ -59,3 +59,9 @@ Feature: Move-in and historical occupancy audit trail
     When they sign in
     Then their past flat is offered
     And they read only their own receipts and refunds
+
+  @SC-08-04-10 @layer:flutter @linked @edge @role_resident
+  Scenario: A former occupant opens their historical statement directly
+    Given a former tenant has an outstanding charge on a past flat
+    When the tenant signs in
+    Then the historical statement is loaded without requesting the current dashboard

@@ -69,6 +69,15 @@ pub struct PersonCard {
     pub allowed_actions: Vec<String>,
 }
 
+impl PersonCard {
+    /// Remove management actions when the caller has read-only access.
+    pub fn restrict_actions(&mut self, permissions: &[crate::models::Permission]) {
+        if !permissions.contains(&crate::models::Permission::PersonManage) {
+            self.allowed_actions.clear();
+        }
+    }
+}
+
 /// Whether a person can be used for a requested role in a unit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PersonEligibility {

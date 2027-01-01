@@ -49,6 +49,32 @@ pub async fn find_user_unit_id(
     Ok(Some(row.map(|r| r.get::<_, i64>(0).to_string())))
 }
 
+/// Whether the person currently holds the resolved unit. Returns None without PostgreSQL.
+pub async fn is_current_user_unit(
+    pool: Option<&Pool>,
+    site: i64,
+    person_id: Option<i64>,
+    unit: i64,
+) -> Result<Option<bool>, String> {
+    let Some(mut conn) = crate::db::security_connection(pool)
+        .await
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(None);
+    };
+    let client = crate::db::begin_tenant_read(&mut conn, site)
+        .await
+        .map_err(|_| "Identity storage unavailable".to_string())?;
+    let row = client.query_one(
+        "SELECT EXISTS(SELECT 1 FROM units u WHERE u.id=$1 AND u.site_id=$2 \
+         AND u.deleted_at IS NULL AND (u.owner_person_id=$3 OR u.tenant_person_id=$3 \
+         OR EXISTS(SELECT 1 FROM occupancy_members m JOIN unit_occupancies o ON o.id=m.occupancy_id \
+         WHERE o.unit_id=u.id AND o.is_active AND o.end_date IS NULL AND m.person_id=$3)))",
+        &[&unit, &site, &person_id],
+    ).await.map_err(|_| "Identity storage unavailable".to_string())?;
+    Ok(Some(row.get(0)))
+}
+
 /// Finds an active user id by Google `sub`.
 pub async fn find_user_id_by_google_sub(pool: &Pool, sub: &str) -> Result<Option<String>, String> {
     let client = pool

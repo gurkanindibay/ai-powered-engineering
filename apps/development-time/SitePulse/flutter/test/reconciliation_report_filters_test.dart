@@ -8,6 +8,38 @@ import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_repo
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 void main() {
+  // covers: SC-07-02-19
+  testWidgets('approved rows do not inflate the current match summary', (tester) async {
+    ReconciliationQueueItem row(String id, String amount, String status) =>
+        ReconciliationQueueItem(
+          matchId: id,
+          transaction: BankStatementParsedItem(
+            transactionId: id,
+            date: DateTime(2026, 11, 19),
+            amount: Decimal.parse(amount),
+            currency: 'TRY',
+            description: 'Transfer',
+          ),
+          matchedUnitId: '1',
+          confidenceScore: 100,
+          amountMatchesBalance: true,
+          status: status,
+        );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      child: ReconciliationReportSection(
+        queue: [
+          row('new-1', '150', 'ONAY_BEKLIYOR'),
+          row('new-2', '200', 'ONAY_BEKLIYOR'),
+          row('old', '9750', 'ONAYLANDI'),
+        ],
+        filterStatus: 'ALL',
+        onFilterChanged: (_) {},
+      ),
+    ))));
+    expect(find.text('Eşleşenler (2)'), findsOneWidget);
+    expect(find.text('2 İşlem'), findsOneWidget);
+  });
+
   // covers: SC-07-02-18
   testWidgets('report filters wrap and remain selectable within the card', (
     tester,

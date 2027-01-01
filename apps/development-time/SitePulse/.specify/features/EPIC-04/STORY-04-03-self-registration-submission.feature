@@ -122,3 +122,10 @@ Feature: Resident public self-registration submission API
     Given an applicant has submitted incomplete registration details
     When the applicant corrects a field
     Then that field's error clears while other invalid fields remain marked
+
+  @SC-04-03-19 @layer:flutter @linked @edge @role_applicant
+  Scenario: Registration roles are mutually exclusive radio choices
+    Given an applicant opens a site registration
+    When the applicant selects the resident role
+    Then the owner role is unselected
+    And both roles are exposed as radio choices

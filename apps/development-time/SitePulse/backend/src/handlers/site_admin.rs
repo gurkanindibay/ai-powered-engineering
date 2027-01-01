@@ -904,6 +904,9 @@ pub async fn search_people(
         .search(site, &search)
         .await
         .map_err(person_api_error)?;
+    for item in &mut res.items {
+        item.card.restrict_actions(&ctx.permissions);
+    }
     if ctx.claims.role == Role::Accountant {
         for item in &mut res.items {
             item.card.email = None;
@@ -944,6 +947,7 @@ pub async fn get_person_card(
         .card(site, id)
         .await
         .map_err(person_api_error)?;
+    res.card.restrict_actions(&ctx.permissions);
     if ctx.claims.role == Role::Accountant {
         let mut allowed = false;
         if let Some(cid) = q.case_id {

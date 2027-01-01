@@ -1437,6 +1437,10 @@ class DashboardController extends ChangeNotifier {
     final effectiveUnitId =
         unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : null);
     if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
+    if (residentDashboardLoad.isHistoricalUnit && _activeUnit.id == effectiveUnitId) {
+      await fetchResidentHistoricalDashboard();
+      return;
+    }
     try {
       final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/dashboard');
       final response = await ApiClient.get(url)
@@ -1462,26 +1466,7 @@ class DashboardController extends ChangeNotifier {
         _restoreResidentDashboardCache(effectiveUnitId);
       } else if (response.statusCode < 500) {
         if (_activeUnit.id == effectiveUnitId) {
-          final fb = await residentDashboardLoad.fetchHistoricalFallback(_activeUnit, (id) async {
-            final r = await ApiClient.get(ApiClient.uri('/api/v1/residents/$id/statement')).timeout(ResidentDashboardLoad.requestTimeout);
-            return r.statusCode == 200 ? json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic> : null;
-          });
-          if (_activeUnit.id != requestedActiveUnitId) return;
-          if (fb != null) {
-            _activeUnit = fb.unit;
-            _duesList = fb.dues;
-            _accountTransactions = fb.transactions;
-            _capitalDues = [];
-            if ((_userSession.role == UserRole.homeOwner || isHomeResident) &&
-                _activeUnit.displayLabel.isNotEmpty) {
-              _userSession = _userSession.copyWith(unitName: _activeUnit.displayLabel);
-            }
-          } else if (!isTestMode && (response.statusCode == 404 || response.statusCode == 403)) {
-            _activeUnit = ApartmentUnit.empty;
-            _duesList = [];
-            _accountTransactions = [];
-            _capitalDues = [];
-          }
+          await fetchResidentHistoricalDashboard();
         }
         residentDashboardLoad.markAnswered(effectiveUnitId);
         notifyListeners();
@@ -1495,6 +1480,34 @@ class DashboardController extends ChangeNotifier {
         _restoreResidentDashboardCache(effectiveUnitId);
       }
     }
+  }
+
+  /// Load a former occupant's statement directly, without a current dashboard request.
+  Future<void> fetchResidentHistoricalDashboard() async {
+    final requestedUnitId = _activeUnit.id;
+    if (requestedUnitId.isEmpty) return;
+    final fb = await residentDashboardLoad.fetchHistoricalFallback(_activeUnit, (id) async {
+      final r = await ApiClient.get(ApiClient.uri('/api/v1/residents/$id/statement')).timeout(ResidentDashboardLoad.requestTimeout);
+      return r.statusCode == 200 ? json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic> : null;
+    });
+    if (_activeUnit.id != requestedUnitId) return;
+    if (fb != null) {
+      _activeUnit = fb.unit;
+      _duesList = fb.dues;
+      _accountTransactions = fb.transactions;
+      _capitalDues = [];
+      if ((_userSession.role == UserRole.homeOwner || isHomeResident) &&
+          _activeUnit.displayLabel.isNotEmpty) {
+        _userSession = _userSession.copyWith(unitName: _activeUnit.displayLabel);
+      }
+    } else if (!isTestMode) {
+      _activeUnit = ApartmentUnit.empty;
+      _duesList = [];
+      _accountTransactions = [];
+      _capitalDues = [];
+    }
+    residentDashboardLoad.markAnswered(requestedUnitId);
+    notify();
   }
 
   void _restoreResidentDashboardCache(String unitId) {
@@ -1532,18 +1545,9 @@ class DashboardController extends ChangeNotifier {
 
   /// Pristine zero-debt manager figures.
   void _zeroFlatLedger() {
-    _flatsList = _flatsList.map((f) => f.copyWith(
-      amountDue: Decimal.zero,
-      billedAmount: Decimal.zero,
-      collectedAmount: Decimal.zero,
-      isPaid: true,
-      daysOverdue: 0,
-      paidDateStr: null,
-    )).toList();
+    _flatsList = zeroFlatLedger(_flatsList);
     _monthlyFlats.clear();
-    _collectionSummary = ComplexCollectionSummary.zero(
-      totalUnitsCount: _flatsList.length,
-    );
+    _collectionSummary = ComplexCollectionSummary.zero(totalUnitsCount: _flatsList.length);
   }
 
   Future<void> fetchReconciliationQueue([String? siteId, int? requestGeneration]) async {
@@ -1737,18 +1741,7 @@ class DashboardController extends ChangeNotifier {
       final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(utf8.decode(response.bodyBytes));
-        _devUsers = data
-            .whereType<Map<String, dynamic>>()
-            .map((item) {
-              try {
-                return DevQuickUser.fromJson(item);
-              } catch (_) {
-                return null;
-              }
-            })
-            .whereType<DevQuickUser>()
-            .where((u) => u.email.isNotEmpty)
-            .toList(growable: false);
+        _devUsers = parseDevQuickUsers(data);
       }
     } catch (e) {
       AppLogger.warn('fetchDevUsers error: $e', tag: 'Auth');

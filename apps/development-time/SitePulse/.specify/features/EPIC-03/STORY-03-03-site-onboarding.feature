@@ -55,3 +55,9 @@ Feature: New site onboarding and tenant provisioning workflow
     Given a platform administrator creates or edits a site
     When the manager email is "kotu@"
     Then the server refuses the change before saving any data
+
+  @SC-03-03-09 @layer:backend @layer:flutter @linked @edge @role_saas
+  Scenario: Manager email with consecutive local dots is refused
+    Given a SaaS administrator is registering a site
+    When the manager email contains consecutive dots before the at sign
+    Then the form and server reject the email

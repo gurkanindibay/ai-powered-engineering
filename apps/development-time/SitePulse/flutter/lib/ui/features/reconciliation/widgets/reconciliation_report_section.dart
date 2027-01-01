@@ -24,7 +24,6 @@ class ReconciliationReportSection extends StatelessWidget {
     final isDark = AppColors.isDark(context);
     final matchedItems = queue.where((q) => q.isApprovable).toList();
     final unmatchedItems = queue.where((q) => q.isUnmatched).toList();
-    final approvedItems = queue.where((q) => q.status == 'ONAYLANDI').toList();
     final expenseItems = queue.where((q) => q.status == 'GIDER').toList();
     final alreadyUploadedItems = queue
         .where((q) => q.isAlreadyUploaded)
@@ -32,13 +31,13 @@ class ReconciliationReportSection extends StatelessWidget {
 
     final rejectedCount = queue.where((q) => q.isRejected).length;
 
-    final matchedCount = matchedItems.length + approvedItems.length;
+    final matchedCount = matchedItems.length;
     final unmatchedCount = unmatchedItems.length;
     final expenseCount = expenseItems.length;
     final alreadyUploadedCount = alreadyUploadedItems.length;
 
     final matchedTotal = queue
-        .where((q) => q.isApprovable || q.status == 'ONAYLANDI')
+        .where((q) => q.isApprovable)
         .fold<Decimal>(Decimal.zero, (sum, i) => sum + i.transaction.amount);
 
     final alreadyUploadedTotal = alreadyUploadedItems.fold<Decimal>(

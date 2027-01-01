@@ -129,6 +129,38 @@ ResidentStatement _formerDebtStatement() => ResidentStatement.fromJson({
 });
 
 void main() {
+  test('a former occupant without a unit does not request a dashboard', () async {
+    final previousTransport = ApiClient.transport;
+    addTearDown(() {
+      ApiClient.transport = previousTransport;
+      ApiClient.clearSession();
+      resetDataRepositoriesForTest();
+    });
+    final unitRequests = <String>[];
+    ApiClient.transport = MockClient((request) async {
+      final path = request.url.path;
+      if (path.startsWith('/api/v1/residents/')) unitRequests.add(path);
+      if (path == '/api/v1/auth/login') {
+        return http.Response(jsonEncode({
+          'access_token': 'token', 'refresh_token': 'refresh',
+          'user': {
+            'id': '12', 'email': 'former@example.com', 'full_name': 'Former Tenant',
+            'role': 'HOME_RESIDENT', 'site_id': '1', 'unit_id': '',
+            'permissions': ['UNIT_READ', 'UNIT_PAY'],
+          },
+        }), 200, headers: {'content-type': 'application/json'});
+      }
+      return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+    });
+    registerDataRepositories();
+    final controller = DashboardController(startAuthenticated: false);
+    addTearDown(controller.dispose);
+    expect(await controller.loginWithPassword('former@example.com', 'SecretPass123!'), isTrue);
+    expect(controller.activeUnit.id, isEmpty);
+    expect(unitRequests, isEmpty);
+  });
+
+  // covers: SC-08-04-10
   testWidgets(
     'moved-out tenant sees open debt on home without Blok D:0 and no zero-debt banner at 375px',
     (tester) async {
@@ -208,6 +240,7 @@ void main() {
         ],
       };
 
+      var dashboardRequests = 0;
       ApiClient.transport = MockClient((request) async {
         final path = request.url.path;
         if (path == '/api/v1/auth/login') {
@@ -224,6 +257,7 @@ void main() {
                 'site_id': '1',
                 'site_name': 'Güneş Sitesi',
                 'unit_id': '2',
+                'unit_is_historical': true,
                 'permissions': ['UNIT_READ', 'UNIT_PAY'],
                 'must_change_password': false,
               },
@@ -233,6 +267,7 @@ void main() {
           );
         }
         if (path == '/api/v1/residents/2/dashboard') {
+          dashboardRequests++;
           return http.Response(
             jsonEncode({'error': {'code': 'NOT_FOUND', 'message': 'Resource not found'}}),
             404,
@@ -274,6 +309,9 @@ void main() {
         'SecretPass123!',
       );
       expect(loggedIn, isTrue);
+      expect(dashboardRequests, 0);
+      await controller.fetchResidentDashboard();
+      expect(dashboardRequests, 0);
       expect(controller.activeUnitIsHistorical, isTrue);
       expect(controller.activeUnit.displayLabel, 'A Blok D:2');
       expect(controller.primaryDues.totalAmount, Decimal.parse('3122.50'));

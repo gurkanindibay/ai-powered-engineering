@@ -65,3 +65,9 @@ Feature: Email and password registration and authentication
     Given a signed-in user named "Deniz Kaya"
     When the user changes the password to "deniz kaya"
     Then the change is refused
+
+  @SC-06-02-11 @layer:flutter @linked @edge @role_auditor
+  Scenario: An expired session does not carry its page into the next login
+    Given a manager's session has expired on a manager page
+    When an auditor signs in on the same browser
+    Then the auditor sees their home without a restricted-page banner
