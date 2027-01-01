@@ -77,3 +77,10 @@ Feature: Forced password change gate before any operation
     Given a signed-in user on the change password screen
     When the current password is wrong
     Then the current password field is marked and the session stays
+
+  @SC-06-06-08 @layer:flutter @linked @edge @role_resident
+  Scenario: Password rules and errors are shown at the field
+    Given a signed-in user opens the password change form
+    When the new password matches the account identity or is predictable
+    Then the form explains the rule beside the new password
+    And it does not submit the invalid password
