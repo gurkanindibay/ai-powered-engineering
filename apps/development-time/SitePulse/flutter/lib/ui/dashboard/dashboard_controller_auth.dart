@@ -904,7 +904,11 @@ extension DashboardControllerAuth on DashboardController {
         return false;
       } catch (e) {
         AppLogger.warn('updateSite remote sync error: $e');
-        _rollBackSiteUpdate(index, currentSite, null);
+        _rollBackSiteUpdate(
+          index,
+          currentSite,
+          'Bağlantı hatası: site bilgileri kaydedilemedi.',
+        );
         return false;
       }
     }

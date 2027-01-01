@@ -614,7 +614,6 @@ void main() {
     expect(find.text('2026 · Denetlendi'), findsOneWidget);
   });
 
-
   // covers: SC-07-26-93
   testWidgets('assembly decision labels use plain Turkish without state codes', (
     tester,
@@ -646,5 +645,4 @@ class _ForbiddenYears extends _FakeYears {
   @override
   Future<CloseEvaluation> yearCloseChecks(int year) =>
       _inner.yearCloseChecks(year);
-
 }

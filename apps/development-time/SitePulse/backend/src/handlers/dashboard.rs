@@ -1098,8 +1098,6 @@ fn resolve_overview_block_code(
     }
 }
 
-/// The history wording of one open charge: only its own due day makes it late,
-/// never another charge of the flat (#2084).
 /// The ledger row title of a charge: capital installments already name their
 /// project and installment, so "Aidatı" is only appended to monthly dues.
 fn due_transaction_title(period: &str, expense_type: crate::models::ExpenseType) -> String {
@@ -1109,6 +1107,8 @@ fn due_transaction_title(period: &str, expense_type: crate::models::ExpenseType)
     }
 }
 
+/// The history wording of one open charge: only its own due day makes it late,
+/// never another charge of the flat (#2084).
 fn due_subtitle(due_day: chrono::NaiveDate, today: chrono::NaiveDate) -> String {
     if due_day < today {
         "Gecikmeli Aidat Borcu"
