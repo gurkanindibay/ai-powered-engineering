@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from playwright.sync_api import Page
 
-from support.flutter import by_id, text_of
+from support.flutter import by_id, scroll_into_view, text_of
 from support.money import parse_try
 
 
@@ -41,4 +41,7 @@ class ResidentHome:
         return text_of(by_id(self.page, "virtual_iban_text"))
 
     def copy_iban(self) -> None:
-        by_id(self.page, "btn_copy_iban").click()
+        button = by_id(self.page, "btn_copy_iban")
+        button.wait_for(timeout=10_000)
+        scroll_into_view(self.page, button)
+        button.click()

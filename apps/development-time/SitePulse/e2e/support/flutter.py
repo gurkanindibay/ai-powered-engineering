@@ -65,6 +65,31 @@ def by_id_prefix(page: Page, prefix: str) -> Locator:
     return page.locator(f'[{ID_ATTR}^="{prefix}"]')
 
 
+def scroll_into_view(page: Page, target: Locator, steps: int = 12) -> None:
+    """Scroll Flutter's canvas until `target` is inside the viewport.
+
+    Flutter web paints inside a canvas, so DOM scrollIntoView does not move the
+    app; a wheel event over the viewport does.
+    """
+    viewport = page.viewport_size or page.evaluate(
+        "() => ({width: window.innerWidth, height: window.innerHeight})"
+    )
+    page.mouse.move(viewport["width"] / 2, viewport["height"] / 2)
+    box = None
+    for _ in range(steps):
+        box = target.bounding_box()
+        if box is None:
+            return
+        if box["y"] >= 0 and box["y"] + box["height"] <= viewport["height"]:
+            return
+        page.mouse.wheel(0, -400 if box["y"] < 0 else 400)
+        wait_for_frames(page)
+    raise AssertionError(
+        f"{target} remained outside viewport {viewport} after {steps} wheel steps "
+        f"(last bounding_box={box})"
+    )
+
+
 def wait_for_clipboard(page: Page, expected: str, timeout_ms: int = 5_000) -> str:
     """Read the clipboard until it holds `expected`, returning the last value seen.
 
