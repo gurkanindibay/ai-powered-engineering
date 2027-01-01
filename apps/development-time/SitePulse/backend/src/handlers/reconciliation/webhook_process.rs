@@ -219,7 +219,7 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
                 site_id: bank_site_id.clone(),
                 transaction: BankTransactionItem {
                     transaction_id: payload.transaction_id.clone(),
-                    date: crate::services::finance_common::site_today(&inner, &bank_site_id),
+                    date: crate::services::finance_common::site_today_at(&inner, &bank_site_id, state.now()),
                     amount: payload.amount,
                     currency: payload.currency.clone().unwrap_or_else(|| "TRY".to_string()),
                     description: txn_desc,
@@ -302,7 +302,11 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
             site_id: unit.site_id.clone(),
             transaction: BankTransactionItem {
                 transaction_id: payload.transaction_id.clone(),
-                date: crate::services::finance_common::site_today(&inner, &unit.site_id),
+                date: crate::services::finance_common::site_today_at(
+                    &inner,
+                    &unit.site_id,
+                    state.now(),
+                ),
                 amount: payload.amount,
                 currency: payload
                     .currency
@@ -386,7 +390,7 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
             site_id: unit.site_id.clone(),
             transaction: BankTransactionItem {
                 transaction_id: payload.transaction_id.clone(),
-                date: crate::services::finance_common::site_today(&inner, &unit.site_id),
+                date: crate::services::finance_common::site_today_at(&inner, &unit.site_id, state.now()),
                 amount: payload.amount,
                 currency: payload.currency.clone().unwrap_or_else(|| "TRY".to_string()),
                 description: txn_desc,
@@ -573,7 +577,7 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
     };
 
     let match_seq = inner.reconciliation_queue.len() + 1;
-    let today = crate::services::finance_common::site_today(&inner, &unit.site_id);
+    let today = crate::services::finance_common::site_today_at(&inner, &unit.site_id, state.now());
     inner.reconciliation_queue.push(ReconciliationMatch {
         match_id: format!("MATCH-{}", match_seq),
         site_id: unit.site_id.clone(),

@@ -151,3 +151,9 @@ Feature: Vendors, invoices, ledger and yearly account report
     When the manager opens the home screen
     Then the waiting approvals card appears before the finance desk entry
     And selecting a queue opens the corresponding decision section
+
+  @SC-11-07-15 @layer:flutter @linked @core @role_accountant
+  Scenario: The ledger account report can be run for the previous year
+    Given the ledger tab is open in a new calendar year
+    When the accountant picks the previous year and downloads the KMK 35 report
+    Then the account report request carries the chosen year

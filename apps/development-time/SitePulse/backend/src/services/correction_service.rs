@@ -341,7 +341,7 @@ impl CorrectionService {
             new_debtor_type,
             reason,
             requested_by: caller.actor(),
-            requested_at: Utc::now(),
+            requested_at: self.state.now(),
             status: REQUEST_PENDING.to_string(),
             decided_by: None,
             decided_at: None,
@@ -438,7 +438,7 @@ impl CorrectionService {
             })
             .await?;
         correction.decided_by = Some(caller.actor());
-        correction.decided_at = Some(Utc::now());
+        correction.decided_at = Some(self.state.now());
         correction.decision_note = opt_text(&decision.note);
         correction.self_approved = self_approved;
         if !decision.approve {
@@ -493,7 +493,7 @@ impl CorrectionService {
         let plan = plan_correction(&due, &correction.kind, correction.amount)?;
         let (approved_on, owner_id, posting_period_key, source_period_key, posting_label) = {
             let inner = self.state.inner.read().await;
-            let approved_on = site_today(&inner, &correction.site_id);
+            let approved_on = site_today_at(&inner, &correction.site_id, self.state.now());
             let owner_id = inner
                 .units
                 .iter()
@@ -610,11 +610,13 @@ impl CorrectionService {
                     if correction.kind == CORRECTION_SPLIT_REISSUE
                         && share.debtor_type == due.debtor_type
                         && share.amount < due.principal_amount
+                        && (due.liable_person_id.is_none()
+                            || next.liable_person_id == due.liable_person_id)
                         && correction.new_due_date.is_none()
                         && share.due_date.is_none()
                     {
-                        // A reduced share keeps its effective due date; its late fee is the
-                        // original's, recalculated on the reduced principal.
+                        // The original debtor's reduced share keeps its effective due date
+                        // and late fee; a new person's share starts on the approval day.
                         next.effective_due_date = Some(due.fee_due_date());
                         next.delay_penalty =
                             round2(due.delay_penalty * share.amount / due.principal_amount);
@@ -719,7 +721,7 @@ impl CorrectionService {
         {
             return Err(already_decided(correction.id));
         }
-        let today = site_today(&inner, &correction.site_id);
+        let today = site_today_at(&inner, &correction.site_id, self.state.now());
         if let Some(stored) = inner.dues.iter_mut().find(|d| d.id == due.id) {
             apply_plan(stored, &plan, today);
         }

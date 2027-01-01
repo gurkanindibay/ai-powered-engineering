@@ -194,7 +194,7 @@ class _PastUnitsReceiptsFallbackState
               ),
               const SizedBox(height: 12),
               Text(
-                'Henüz onaylanmış bir ödeme dekontu bulunmuyor.',
+                'Henüz onaylanmış bir ödeme makbuzu bulunmuyor.',
                 style: TextStyle(
                   color: AppColors.textSecondary(context),
                   fontSize: 13,

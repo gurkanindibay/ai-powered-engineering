@@ -1,9 +1,29 @@
+use chrono::{DateTime, TimeZone, Utc};
+use std::sync::Arc;
+
 use sitepulse_backend::{
     auth,
+    domain::clock::Clock,
     models::{AuthProvider, Role, User},
     security,
     state::AppState,
 };
+
+/// A clock stopped at one instant, for tests whose data names fixed months.
+#[derive(Debug)]
+pub struct FixedClock(pub DateTime<Utc>);
+
+impl Clock for FixedClock {
+    fn now(&self) -> DateTime<Utc> {
+        self.0
+    }
+}
+
+/// The process clock replaced by one stopped at noon UTC on the given date.
+pub fn clock_at(year: i32, month: u32, day: u32) -> Arc<dyn Clock> {
+    let instant = Utc.with_ymd_and_hms(year, month, day, 12, 0, 0);
+    Arc::new(FixedClock(instant.single().expect("valid fixture date")))
+}
 
 /// Real sessions for HTTP tests. Credentials without a stored session are invalid.
 pub async fn token(

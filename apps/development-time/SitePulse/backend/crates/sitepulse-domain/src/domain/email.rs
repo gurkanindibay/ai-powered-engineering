@@ -79,13 +79,21 @@ pub fn same_email(a: &str, b: &str) -> bool {
     NormalizedEmail::normalize(a) == NormalizedEmail::normalize(b)
 }
 
-/// An address as it may be written to an audit entry: first letter and domain only.
+/// An address as it may be written to an audit entry: first and last local
+/// letters and domain when the local part is long enough (three or more
+/// characters), otherwise only the first letter and domain. This keeps
+/// addresses masked while before/after addresses stay distinguishable.
 pub fn mask_email(address: &str) -> String {
     let address = address.trim();
     match address.split_once('@') {
         Some((local, domain)) => {
-            let first: String = local.chars().take(1).collect();
-            format!("{first}***@{domain}")
+            let letters: Vec<char> = local.chars().collect();
+            match letters.as_slice() {
+                [] => format!("***@{domain}"),
+                [only] => format!("{only}***@{domain}"),
+                [first, _] => format!("{first}***@{domain}"),
+                [first, .., last] => format!("{first}***{last}@{domain}"),
+            }
         }
         None => "***".to_string(),
     }

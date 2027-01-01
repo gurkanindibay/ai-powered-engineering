@@ -552,7 +552,8 @@ async fn dues_scheduler_trigger_still_rejects_non_offset_writes() {
 
 #[tokio::test]
 async fn when_scheduled_accrual_runs_under_dues_scheduler_then_owner_advance_is_applied() {
-    let state = AppState::new_with_test_fixtures();
+    // The advance is offset as of "today", which is the day of the scheduled run.
+    let state = AppState::new_with_test_fixtures().with_clock(crate::support::clock_at(2031, 1, 2));
     {
         let mut inner = state.inner.write().await;
         inner.dues.clear();

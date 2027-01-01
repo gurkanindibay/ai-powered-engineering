@@ -37,6 +37,7 @@ import 'year_close_wizard.dart';
 
 part 'fiscal_year_month_badges.dart';
 part 'fiscal_year_close_authority.dart';
+part 'fiscal_year_assembly_guard.dart';
 
 /// Year page (UX-9): the month strip, the year state, YC1–YC6 and the
 /// year-end figures once the year is closed.
@@ -109,7 +110,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   bool _permissionDenied = false;
   SiteModeStatus? _siteMode;
   bool _submittingDecision = false;
-  String _decisionOutcome = 'APPROVED';
+  String _decisionOutcome = '';
   int _callNumber = 1;
   int? _handoverDays;
   String? _decisionError;
@@ -264,6 +265,10 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
 
   Future<void> _submitAssemblyDecision(int year) async {
     if (_submittingDecision) return;
+    if (_decisionOutcome.isEmpty) {
+      setState(() => _decisionError = 'Genel kurul kararını seçin.');
+      return;
+    }
     if (_managers.any(
       (manager) => !_managerReleases.containsKey(manager.userId),
     )) {
@@ -316,6 +321,11 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       );
       if (confirmed != true || !mounted) return;
     }
+    if (_decisionOutcome == 'APPROVED' &&
+        !await confirmAssemblyYearLock(context, year)) {
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _submittingDecision = true;
       _decisionError = null;

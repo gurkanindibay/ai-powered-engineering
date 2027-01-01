@@ -104,7 +104,7 @@ impl PaymentTrackingService {
 
     /// Next sequential receipt number for a given site (e.g., #TAH-2026-000001)
     pub async fn next_receipt_number(&self, site_id: &str) -> (String, i64) {
-        let year = Utc::now().format("%Y").to_string();
+        let year = self.state.now().format("%Y").to_string();
         if let Some(ref pool) = self.state.pool {
             if let Ok(next_seq) = crate::db::get_next_receipt_sequence(pool, site_id).await {
                 let receipt_no = format!("TAH-{}-{:06}", year, next_seq);

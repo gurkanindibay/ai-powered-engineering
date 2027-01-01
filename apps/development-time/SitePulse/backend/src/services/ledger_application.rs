@@ -10,6 +10,7 @@
 //! so a stale copy could overwrite a committed payment or re-credit a spent
 //! advance.
 
+use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 
 use crate::models::{
@@ -121,18 +122,20 @@ pub fn record_offset_match(
 pub fn apply_advance_payments_offset(
     inner: &mut crate::state::AppStateInner,
     target_unit_id: Option<&str>,
+    now: DateTime<Utc>,
 ) -> (usize, Decimal) {
     let unit_ids: Vec<String> = match target_unit_id {
         Some(u) => vec![u.to_string()],
         None => inner.units.iter().map(|u| u.id.clone()).collect(),
     };
-    offset_units(inner, unit_ids)
+    offset_units(inner, unit_ids, now)
 }
 
 /// Offsets every unit of one site, and only that site.
 pub fn apply_advance_payments_offset_for_site(
     inner: &mut crate::state::AppStateInner,
     site_id: &str,
+    now: DateTime<Utc>,
 ) -> (usize, Decimal) {
     let unit_ids: Vec<String> = inner
         .units
@@ -140,12 +143,13 @@ pub fn apply_advance_payments_offset_for_site(
         .filter(|u| crate::auth::same_id(&u.site_id, site_id))
         .map(|u| u.id.clone())
         .collect();
-    offset_units(inner, unit_ids)
+    offset_units(inner, unit_ids, now)
 }
 
 fn offset_units(
     inner: &mut crate::state::AppStateInner,
     unit_ids: Vec<String>,
+    now: DateTime<Utc>,
 ) -> (usize, Decimal) {
     let mut auto_settled_count = 0;
     let mut total_offset_amount = Decimal::ZERO;
@@ -172,7 +176,7 @@ fn offset_units(
             Some(u) => u.site_id.clone(),
             None => continue,
         };
-        let today = crate::services::finance_common::site_today(inner, &unit_site_id);
+        let today = crate::services::finance_common::site_today_at(inner, &unit_site_id, now);
 
         let mut unpaid_indices: Vec<usize> = inner
             .dues

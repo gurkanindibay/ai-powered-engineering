@@ -417,6 +417,9 @@ pub struct StatementPeriodEntry {
     pub outstanding: Decimal,
     /// Outstanding balance after this and every earlier entry.
     pub running_balance: Decimal,
+    /// A cancelled liability stays visible but adds nothing to the balance.
+    #[serde(default)]
+    pub cancelled: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -547,6 +550,19 @@ pub struct ResidentStatement {
     /// Approved accrual corrections (cancel, re-issue, credit note) of this unit.
     #[serde(default)]
     pub corrections: Vec<StatementCorrection>,
+    /// Advance credits created by approved corrections (no receipt document).
+    #[serde(default)]
+    pub advance_credits: Vec<StatementAdvanceCredit>,
+}
+
+/// An advance credit from an approved correction (e.g. cancelling a paid charge).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StatementAdvanceCredit {
+    pub reference: String,
+    pub period: String,
+    pub debtor_type: String,
+    pub amount: Decimal,
+    pub credited_at: Option<DateTime<Utc>>,
 }
 
 /// One approved correction of a liability, as the statement shows it (STORY-07-11).

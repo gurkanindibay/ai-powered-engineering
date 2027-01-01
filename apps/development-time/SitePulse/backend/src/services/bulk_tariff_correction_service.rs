@@ -54,7 +54,7 @@ pub async fn request_bulk_tariff_correction(
 
         // Align precheck with apply(): the current open month (of site_today)
         // must not be closed, and an open period must exist.
-        let today = site_today(&inner, &caller.site_id);
+        let today = site_today_at(&inner, &caller.site_id, state.now());
         let current_month = crate::domain::billing_period::BillingPeriod::of_date(today);
         let current_month_closed = inner.dues_periods.iter().any(|p| {
             crate::auth::same_id(&p.site_id, &caller.site_id)

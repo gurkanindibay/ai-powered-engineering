@@ -448,8 +448,11 @@ async fn when_advances_are_offset_then_each_due_is_paid_only_from_its_own_debtor
     .await;
     let mut inner = state.inner.write().await;
     inner.adjust_advance(UNIT, "OWNER", d("250.00"));
-    let (settled, offset) =
-        sitepulse_backend::handlers::apply_advance_payments_offset(&mut inner, Some(UNIT));
+    let (settled, offset) = sitepulse_backend::handlers::apply_advance_payments_offset(
+        &mut inner,
+        Some(UNIT),
+        state.now(),
+    );
     assert_eq!((settled, offset), (1, d("200.00")));
     assert_eq!(
         inner.dues.iter().find(|x| x.id == "cap-1").unwrap().status,

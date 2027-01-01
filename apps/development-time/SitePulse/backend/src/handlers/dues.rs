@@ -669,6 +669,9 @@ pub async fn accrue_monthly_dues(
                     already_accrued,
                     0,
                     0,
+                    0,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
                     proration_enabled,
                     &units_without_owner,
                     &skipped,
@@ -691,7 +694,26 @@ pub async fn accrue_monthly_dues(
                 crate::error::sanitized("Internal error", &e),
             )
         })?;
-    let (auto_settled_count, total_offset) = (offset.fully_settled_dues, offset.total_offset);
+    let total_offset = offset.total_offset;
+    let auto_settled_count = offset
+        .lines
+        .iter()
+        .filter(|line| line.remaining_open <= Decimal::ZERO)
+        .map(|line| line.unit_id.as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    let partial_lines: Vec<_> = offset
+        .lines
+        .iter()
+        .filter(|line| line.remaining_open > Decimal::ZERO)
+        .collect();
+    let partial_units_count = partial_lines
+        .iter()
+        .map(|line| line.unit_id.as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    let partial_offset: Decimal = partial_lines.iter().map(|line| line.amount).sum();
+    let partial_remaining: Decimal = partial_lines.iter().map(|line| line.remaining_open).sum();
 
     Ok((
         StatusCode::OK,
@@ -710,6 +732,9 @@ pub async fn accrue_monthly_dues(
                 false,
                 newly_accrued_units_count,
                 auto_settled_count,
+                partial_units_count,
+                partial_offset,
+                partial_remaining,
                 proration_enabled,
                 &units_without_owner,
                 &skipped,

@@ -4552,7 +4552,7 @@ async fn when_calculating_debt_aging_then_categorizes_into_current_30_60_and_90_
 #[tokio::test]
 async fn when_tenant_payment_is_explicitly_designated_for_capital_dues_then_rent_offset_is_eligible(
 ) {
-    let state = AppState::new();
+    let state = AppState::new().with_clock(crate::support::clock_at(2026, 11, 15));
     let service = PaymentTrackingService::new(state.clone());
     state
         .inner
@@ -4571,7 +4571,7 @@ async fn when_tenant_payment_is_explicitly_designated_for_capital_dues_then_rent
         description: Some("Daire 14 Asansör ve Demirbaş Harcaması Payı".to_string()),
         settles_owner_capital_dues: true,
         settles_tenant_joint_liability: false,
-        payment_date: Some(Utc::now()),
+        payment_date: Some(state.now()),
         idempotency_key: None,
         ..Default::default()
     };
@@ -4722,7 +4722,7 @@ async fn when_payment_is_allocated_then_amount_owed_is_preserved_and_penalty_is_
 #[tokio::test]
 async fn when_inter_ledger_transfer_executed_then_deducts_advance_credits_capital_and_issues_receipt(
 ) {
-    let state = AppState::new();
+    let state = AppState::new().with_clock(crate::support::clock_at(2026, 11, 15));
     let service = PaymentTrackingService::new(state.clone());
     // The services decide "today" in the site's time zone; a UTC calendar date would be a
     // day behind it between 21:00 and 24:00 UTC and the due below would already be overdue.

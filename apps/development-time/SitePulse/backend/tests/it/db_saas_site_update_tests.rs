@@ -73,8 +73,8 @@ async fn manager_email_and_site_audit_survive_reload_and_failed_update() {
         .await
         .expect("manager e-mail audit entry")
         .get(0);
-    assert_eq!(changed["before"]["email"], "o***@example.com");
-    assert_eq!(changed["after"]["email"], "n***@example.com");
+    assert_eq!(changed["before"]["email"], "o***r@example.com");
+    assert_eq!(changed["after"]["email"], "n***r@example.com");
 
     let audit = client.query_one(
         "SELECT changes->'before'->>'address', changes->'after'->>'address' FROM audit_events WHERE resource_type='sites' AND resource_id=$1 AND changes->'after'->>'address'='New address' ORDER BY event_id DESC LIMIT 1",
@@ -160,8 +160,14 @@ async fn manager_email_and_site_audit_survive_reload_and_failed_update() {
 
 // covers: SC-01-01-90
 #[test]
-fn audit_addresses_keep_only_the_first_letter_and_domain() {
+fn audit_addresses_keep_only_the_first_and_last_letters_and_domain() {
     use sitepulse_backend::domain::email::mask_email;
-    assert_eq!(mask_email(" ayse@ornek.com "), "a***@ornek.com");
+    assert_eq!(mask_email(" ayse@ornek.com "), "a***e@ornek.com");
+    assert_eq!(mask_email("jo@ornek.com"), "j***@ornek.com");
+    assert_eq!(mask_email("a@ornek.com"), "a***@ornek.com");
     assert_eq!(mask_email("broken"), "***");
+    assert_ne!(
+        mask_email("platform.one@sitepulse.test"),
+        mask_email("platform.two@sitepulse.test")
+    );
 }

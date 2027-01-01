@@ -725,7 +725,7 @@ impl OccupancyService {
 
     async fn today(&self, site_id: &str) -> NaiveDate {
         let inner = self.state.inner.read().await;
-        crate::services::finance_common::site_today(&inner, site_id)
+        crate::services::finance_common::site_today_at(&inner, site_id, self.state.now())
     }
 
     /// Runs one occupancy command atomically. Closed-month effective dates

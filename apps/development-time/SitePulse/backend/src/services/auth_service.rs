@@ -343,7 +343,7 @@ impl AuthService {
                 .map_err(|e| crate::error::AppError::internal(e.to_string())),
             None => {
                 let inner = self.state.inner.read().await;
-                let now = crate::e2e_clock::now_utc();
+                let now = self.state.now();
                 let mut items: Vec<crate::models::DevQuickUserItem> = inner
                     .users
                     .iter()

@@ -37,6 +37,7 @@ fn statement(owed: Decimal) -> ResidentStatement {
         advance_payouts: Vec::new(),
         receipts_truncated: false,
         corrections: Vec::new(),
+        advance_credits: Vec::new(),
     }
 }
 

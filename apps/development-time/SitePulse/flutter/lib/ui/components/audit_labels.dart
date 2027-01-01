@@ -34,6 +34,7 @@ const Map<String, String> auditActionLabels = {
   'BANK_ACCOUNT_CHANGED': 'Banka hesabı değiştirildi',
   'BANK_INTEGRATION_CONFIGURED': 'Banka entegrasyonu yapılandırıldı',
   'SITE_CREATED': 'Site oluşturuldu',
+  'SITE_MANAGER_EMAIL_CHANGED': 'Yönetici e-postası değiştirildi',
   'SITE_SUSPENDED': 'Site askıya alındı',
   'SUBSCRIPTION_CHANGED': 'Abonelik değiştirildi',
   'SUPPORT_GRANT_CREATED': 'Destek erişimi verildi',

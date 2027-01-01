@@ -1820,3 +1820,120 @@ async fn when_a_written_off_and_waived_liability_is_cancelled_then_the_books_kee
         assert_eq!(balance, d(expected), "account {code}");
     }
 }
+
+#[tokio::test]
+// covers: SC-07-11-02
+async fn when_a_tenant_change_is_split_then_the_new_share_starts_at_approval_without_late_fee() {
+    let state = fixture().await;
+    let due_date = today() - Days::new(10);
+    let mut due = liability("split-tenant", "1500.00", due_date);
+    due.debtor_type = DebtorType::Tenant;
+    due.liable_person_id = Some(2);
+    due.delay_penalty = d("22.50");
+    due.total_amount = d("1522.50");
+    push_due(&state, due).await;
+
+    let corrections = CorrectionService::new(&state);
+    let requested = corrections
+        .request(
+            &first_manager(),
+            RequestCorrectionRequest {
+                due_id: "split-tenant".into(),
+                kind: CORRECTION_SPLIT_REISSUE.into(),
+                amount: None,
+                due_date: None,
+                debtor_type: None,
+                replacement_shares: vec![
+                    CorrectionReplacementShare {
+                        debtor_type: DebtorType::Tenant,
+                        amount: d("900.00"),
+                        liable_person_id: Some(2),
+                        due_date: None,
+                    },
+                    CorrectionReplacementShare {
+                        debtor_type: DebtorType::Tenant,
+                        amount: d("600.00"),
+                        liable_person_id: Some(3),
+                        due_date: None,
+                    },
+                ],
+                reason: "Tenant changed mid-month".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let approved = corrections
+        .decide(&second_manager(), requested.id, approve())
+        .await
+        .unwrap();
+    assert_eq!(approved.replacement_due_ids.len(), 2);
+    let mut old_share = None;
+    let mut new_share = None;
+    for id in &approved.replacement_due_ids {
+        let share = due_of(&state, id).await;
+        if share.liable_person_id == Some(2) {
+            old_share = Some(share);
+        } else if share.liable_person_id == Some(3) {
+            new_share = Some(share);
+        }
+    }
+    let old_share = old_share.expect("old tenant share");
+    let new_share = new_share.expect("new tenant share");
+    assert_eq!(old_share.principal_amount, d("900.00"));
+    assert_eq!(old_share.due_date, due_date);
+    assert_eq!(old_share.effective_due_date, Some(due_date));
+    assert_eq!(old_share.delay_penalty, d("13.50"));
+    assert_eq!(new_share.principal_amount, d("600.00"));
+    assert_eq!(new_share.due_date, due_date);
+    assert_eq!(new_share.effective_due_date, Some(today()));
+    assert_eq!(new_share.delay_penalty, Decimal::ZERO);
+    assert_eq!(new_share.status, DebtStatus::Pending);
+}
+
+#[tokio::test]
+// covers: SC-07-11-01
+async fn when_a_paid_charge_is_cancelled_then_statement_keeps_it_and_shows_the_advance_credit() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability("cancel-stmt", "1250.50", today() - Days::new(20)),
+    )
+    .await;
+    pay(&state, "500.00").await;
+    let corrections = CorrectionService::new(&state);
+    let requested = corrections
+        .request(
+            &first_manager(),
+            request("cancel-stmt", "CANCEL", None, "charge cancelled"),
+        )
+        .await
+        .unwrap();
+    corrections
+        .decide(&second_manager(), requested.id, approve())
+        .await
+        .unwrap();
+    let inner = state.inner.read().await;
+    let unit = inner
+        .units
+        .iter()
+        .find(|u| u.id == UNIT)
+        .expect("fixture unit")
+        .clone();
+    let statement = build_statement(&inner, &unit, None, today());
+    let entry = statement.debtors[0]
+        .timeline
+        .iter()
+        .find(|entry| entry.due_id == "cancel-stmt")
+        .expect("cancelled charge stays in the timeline");
+    assert!(entry.cancelled);
+    assert_eq!(entry.outstanding, Decimal::ZERO);
+    assert_eq!(entry.paid, d("500.00"));
+    assert!(
+        statement
+            .advance_credits
+            .iter()
+            .any(|credit| credit.amount == d("500.00") && credit.reference.starts_with("KOR-")),
+        "{:?}",
+        statement.advance_credits
+    );
+}

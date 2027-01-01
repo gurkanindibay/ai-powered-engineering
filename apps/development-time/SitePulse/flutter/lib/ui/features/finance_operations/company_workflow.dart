@@ -516,6 +516,13 @@ String _invoiceStatusLabel(FinanceRecord invoice) =>
       _ => 'Durum bilinmiyor',
     };
 
+String _invoiceDayLabel(String issuedAt) {
+  final parsed = DateTime.tryParse(issuedAt);
+  if (parsed == null) return trDay(issuedAt);
+  final turkey = parsed.toUtc().add(const Duration(hours: 3));
+  return trDay(turkey.toIso8601String());
+}
+
 Future<void> _showInvoice(
   BuildContext context,
   FinanceRecord invoice,
@@ -529,7 +536,7 @@ Future<void> _showInvoice(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Belge numarası (ETTN): ${invoice.text('integrator_uuid')}'),
-        Text('Düzenleme tarihi: ${trDay(invoice.text('issued_at'))}'),
+        Text('Düzenleme tarihi: ${_invoiceDayLabel(invoice.text('issued_at'))}'),
         Text('Matrah: ${invoice.money('net_amount')}'),
         Text('KDV: ${invoice.money('vat_amount')}'),
         Text('Toplam: ${invoice.money('total_amount')}'),

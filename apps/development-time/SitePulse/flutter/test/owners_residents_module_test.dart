@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -115,6 +117,58 @@ class _RetryDateController extends _ServerDateController {
   final retryPayments = _RetryPaymentsController();
   @override
   PaymentsController get paymentsController => retryPayments;
+}
+
+class _ReplaceTenantController extends DashboardController {
+  _ReplaceTenantController() : super(isTestMode: true);
+  int attempts = 0;
+
+  @override
+  Future<UnitOccupancyState?> fetchOccupancyState(String unitId) async =>
+      UnitOccupancyState(
+        today: DateTime(2020, 1, 2),
+        ownership: 'OWNED',
+        occupancy: OccupancyStatus.tenantOccupied,
+        owners: const [],
+        allowedCommands: const [OccupancyCommand.replaceTenant],
+      );
+
+  @override
+  Future<OccupancyTransitionResult> applyOccupancyTransition(
+    String unitId, {
+    required OccupancyCommand command,
+    int? personId,
+    String? fullName,
+    String? email,
+    String? phone,
+    int? ownerPersonId,
+    PersonRef? person,
+    String? notes,
+    DateTime? effectiveDate,
+  }) async {
+    attempts++;
+    return const OccupancyTransitionResult.success();
+  }
+}
+
+class _AdvanceStatementRepository implements PaymentsPhase2Repository {
+  @override
+  Future<ResidentStatement> statement(String unitId) async =>
+      ResidentStatement.fromJson(const {
+        'unit_id': 'unit-rented-kpi',
+        'unit_label': 'B Blok D:24',
+        'debtors': [
+          {
+            'debtor_type': 'TENANT',
+            'name': 'Ayşe Kiracı',
+            'advance_balance': '377.50',
+          },
+        ],
+        'receipts': [],
+      });
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -717,7 +771,14 @@ void main() {
           ).controller!.text,
           '100,00',
         );
+        await tester.enterText(amountField, '150');
+        await tester.pumpAndSettle();
+        expect(find.text('Tutar avans bakiyesini aşamaz'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
+        await tester.pumpAndSettle();
+        expect(datedController.attempts, 0);
         await tester.enterText(amountField, '25');
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
         await tester.pumpAndSettle();
         expect(datedController.attempts, 1);
@@ -1054,6 +1115,54 @@ void main() {
       expect(find.textContaining('02.01.2020 tarihi için'), findsOneWidget);
       expect(find.textContaining('Tahakkuk etmiş demirbaş taksitleri satıcıda kalır.'), findsOneWidget);
     });
+    // covers: SC-08-03-07, SC-08-03-09
+    testWidgets(
+      'tenant replacement blocks refund above advance before saving',
+      (tester) async {
+        final replaceController = _ReplaceTenantController();
+        replaceController.loadTestFixtures();
+        replaceController.switchSessionRole(UserRole.siteManager);
+        await replaceController.fetchHomeOwners(siteId: 'site-1');
+        replaceController.homeOwners.insert(0, controller.homeOwners.first);
+        addTearDown(replaceController.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: OwnersResidentsModulePage(
+                  controller: replaceController,
+                  personRepository: people,
+                  paymentsRepository: _AdvanceStatementRepository(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _openUnitActions(tester, 'unit-rented-kpi');
+        final row = find.byKey(
+          const Key('workspace_action_replace_tenant_unit-rented-kpi'),
+        );
+        await tester.scrollUntilVisible(
+          row,
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        await pickPerson(tester, 'module_move_in_pick_existing_btn', 2);
+        await tester.tap(find.byKey(const Key('exit_advance_payout')));
+        await tester.pumpAndSettle();
+        final amountField = find.byKey(const Key('exit_advance_amount'));
+        await tester.enterText(amountField, '500');
+        await tester.pumpAndSettle();
+        expect(find.text('Tutar avans bakiyesini aşamaz'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('module_confirm_move_in_btn')));
+        await tester.pumpAndSettle();
+        expect(replaceController.attempts, 0);
+        expect(find.text('Kiracı girişi tamamlandı'), findsNothing);
+      },
+    );
   });
 }
 

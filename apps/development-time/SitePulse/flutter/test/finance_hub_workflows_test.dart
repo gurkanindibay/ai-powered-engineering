@@ -592,6 +592,42 @@ void main() {
     expect(find.textContaining('onayla eşleştirildiği'), findsOneWidget);
   });
 
+  // covers: SC-11-07-15
+  testWidgets('the ledger offers the previous year account report', (
+    tester,
+  ) async {
+    final currentYear = DateTime.now().year;
+    final previousYear = currentYear - 1;
+    final requestedYears = <String>[];
+    await _hub(tester, FinanceSection.ledger, (request) async {
+      if (request.url.path == '/api/v1/accounting/account-report') {
+        requestedYears.add(request.url.queryParameters['year'] ?? '');
+        return http.Response.bytes(
+          [1, 2, 3],
+          200,
+          headers: {'content-type': 'application/pdf'},
+        );
+      }
+      return _json({
+        'rows': <Object>[],
+        'total_debit': '0',
+        'total_credit': '0',
+        'balanced': true,
+      });
+    });
+    expect(
+      find.byKey(Key('finance_account_report_year_$previousYear')),
+      findsOneWidget,
+    );
+    await _tap(tester, _id('finance_account_report_year_$previousYear'));
+    expect(
+      find.text('$previousYear hesap raporu (KMK 35)'),
+      findsOneWidget,
+    );
+    await _tap(tester, _id('finance_account_report_pdf'));
+    expect(requestedYears, ['$previousYear']);
+  });
+
   testWidgets('a trial balance row opens the movements of that account', (
     tester,
   ) async {

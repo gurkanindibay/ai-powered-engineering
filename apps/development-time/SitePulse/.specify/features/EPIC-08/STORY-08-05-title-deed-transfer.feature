@@ -111,3 +111,10 @@ Feature: Title deed transfer and ownership sale handover
     Given the device date differs from the site's current date
     When the manager opens the title transfer form
     Then the date field displays the site's current date
+
+  @SC-08-05-17 @layer:flutter @linked @core @role_manager
+  Scenario: Title transfer asks for a confirmation naming flat, seller, buyer and date
+    Given the manager filled the title transfer form
+    When the manager presses Devri Onayla
+    Then a confirmation summarises the flat, seller, buyer and date
+    And the transfer is sent only after the manager confirms

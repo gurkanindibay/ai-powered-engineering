@@ -71,6 +71,113 @@ void main() {
     expect(find.textContaining('+₺4.500,00'), findsOneWidget);
   });
 
+  testWidgets('the statement shows a cancelled month and correction advance credit', (
+    tester,
+  ) async {
+    ApiClient.transport = MockClient(
+      (request) async => _json({
+        'unit_id': '14',
+        'unit_label': 'A Blok D:14',
+        'as_of': '2027-01-02',
+        'debtors': [
+          {
+            'debtor_type': 'OWNER',
+            'name': 'Deniz Yılmaz',
+            'total_outstanding': '0',
+            'open_items': <Object?>[],
+            'timeline': [
+              {
+                'due_id': 'dec-cancelled',
+                'period': 'Aralık 2026',
+                'expense_type': 'OPERATIONAL_DUES',
+                'due_date': '2026-12-10',
+                'principal_charged': '1250.50',
+                'penalty_charged': '22.52',
+                'paid': '500.00',
+                'outstanding': '0',
+                'running_balance': '0',
+                'cancelled': true,
+              },
+            ],
+          },
+        ],
+        'receipts': [_receipt('TAH-2026-000012', 'INTER_LEDGER', '-500.00')],
+        'advance_credits': [
+          {
+            'reference': 'KOR-4',
+            'period': 'Aralık 2026',
+            'debtor_type': 'OWNER',
+            'amount': '500.00',
+            'credited_at': '2027-01-02T09:00:00Z',
+          },
+        ],
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const ResidentStatementPage(
+          unitId: '14',
+          subtitle: 'A Blok D:14',
+          staffView: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Aralık 2026'), findsOneWidget);
+    expect(find.text('İptal'), findsOneWidget);
+    expect(find.text('Düzeltme alacağı'), findsOneWidget);
+    expect(find.textContaining('+₺500,00'), findsOneWidget);
+    expect(find.textContaining('-₺500,00'), findsOneWidget);
+  });
+
+  testWidgets('the open item shows the effective due date after approval', (
+    tester,
+  ) async {
+    ApiClient.transport = MockClient(
+      (request) async => _json({
+        'unit_id': '14',
+        'unit_label': 'A Blok D:14',
+        'as_of': '2026-11-19',
+        'debtors': [
+          {
+            'debtor_type': 'TENANT',
+            'name': 'Yeni Kiracı',
+            'total_outstanding': '600.00',
+            'open_items': [
+              {
+                'due_id': 'nov-new',
+                'period': 'Kasım 2026',
+                'expense_type': 'OPERATIONAL_DUES',
+                'due_date': '2026-11-10',
+                'effective_due_date': '2026-11-19',
+                'charge_created_late': true,
+                'days_overdue': 0,
+                'principal_outstanding': '600.00',
+                'penalty_outstanding': '0.00',
+                'total_outstanding': '600.00',
+              },
+            ],
+          },
+        ],
+        'receipts': <Object?>[],
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const ResidentStatementPage(
+          unitId: '14',
+          subtitle: 'A Blok D:14',
+          staffView: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('vade 19.11.2026'), findsOneWidget);
+    expect(find.textContaining('vade 10.11.2026'), findsNothing);
+  });
+
   testWidgets('the statement lists a paid exit refund', (tester) async {
     // covers: SC-11-05-99
     ApiClient.transport = MockClient(

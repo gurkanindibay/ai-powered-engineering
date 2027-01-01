@@ -215,11 +215,13 @@ void main() {
     expect(inferToastKind(controller.authMessage!), ToastKind.success);
   });
 
+  // covers: SC-08-05-17
   testWidgets(
     'title transfer clears validation error before step-up and shows success toast without errors',
     (tester) async {
       ensureDataRepositoriesRegistered();
       var stepUpVerified = false;
+      var transferCalls = 0;
       final unit = HomeOwnerItem(
         unitId: 'u2',
         siteId: 's1',
@@ -270,6 +272,7 @@ void main() {
           return http.Response(jsonEncode({'verified': true}), 200);
         }
         if (path.endsWith('/transfer-ownership')) {
+          transferCalls++;
           if (!stepUpVerified) {
             return http.Response(
               jsonEncode({
@@ -375,6 +378,17 @@ void main() {
 
       await tester.tap(confirmBtn);
       await tester.pumpAndSettle();
+      expect(find.textContaining('Bu işlem mülkiyeti değiştirir'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('cancel_transfer_ownership')));
+      await tester.pumpAndSettle();
+      expect(transferCalls, 0);
+      expect(find.byType(StepUpPromptPage), findsNothing);
+      expect(find.text('Mülk Tapu Devri & Satış İşlemi'), findsOneWidget);
+
+      await tester.tap(confirmBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm_transfer_ownership')));
+      await tester.pumpAndSettle();
 
       // Step-up prompt opened and the old validation toast is gone.
       expect(find.byType(StepUpPromptPage), findsOneWidget);
@@ -400,6 +414,123 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('title transfer blocks a payout above the owner advance', (
+    tester,
+  ) async {
+    ensureDataRepositoriesRegistered();
+    var transferCalls = 0;
+    final unit = HomeOwnerItem(
+      unitId: 'u2',
+      siteId: 's1',
+      block: 'A',
+      unitNo: 2,
+      floor: 1,
+      ownerFullName: 'Eski Malik',
+      email: 'eski@example.test',
+      phone: '05320000001',
+      occupancyStatus: 'OWNER_OCCUPIED',
+      landShare: '1/10',
+      monthlyDues: Decimal.parse('1000.00'),
+      advanceBalance: Decimal.parse('100.00'),
+      isResident: true,
+      mustChangePassword: false,
+      createdAt: DateTime(2026, 1, 1),
+    );
+    ApiClient.transport = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/occupancy-state')) {
+        return http.Response(
+          jsonEncode({
+            'today': '2026-11-19',
+            'ownership': 'OWNED',
+            'occupancy': 'OWNER_OCCUPIED',
+            'owners': const [],
+            'allowed_commands': const [],
+          }),
+          200,
+        );
+      }
+      if (path == '/api/v1/units/u2/sale-clearance') {
+        return http.Response(
+          jsonEncode({
+            'unit_id': 'u2',
+            'seller_name': 'Eski Malik',
+            'open_debt_principal': '0.00',
+            'open_debt_fee': '0.00',
+            'open_debt_total': '0.00',
+            'advance': '100.00',
+            'debts': const [],
+            'upcoming_installments': const [],
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/transfer-ownership')) transferCalls++;
+      return http.Response('[]', 200);
+    });
+    final controller = DashboardController(startAuthenticated: true);
+    addTearDown(controller.dispose);
+    controller.setManagedSitesForTesting(
+      TenantSiteItem(
+        id: 's1',
+        name: 'Site',
+        city: 'İstanbul',
+        address: 'Kadıköy',
+        status: 'ACTIVE',
+        planType: 'STANDARD',
+        totalUnits: 1,
+        monthlyCollectionVolume: Decimal.zero,
+        adminName: 'Manager',
+        adminEmail: 'manager@example.com',
+        adminPhone: '',
+        actionCount: 0,
+      ),
+      const [],
+    );
+    controller.residentsController.homeOwners = [unit];
+    final people = FakePersonRepository({7: 'Yeni Alıcı'});
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: OwnersResidentsModulePage(
+              controller: controller,
+              personRepository: people,
+              initialUnitId: 'u2',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final transferAction = find.byKey(const Key('module_transfer_ownership_u2'));
+    await tester.ensureVisible(transferAction);
+    await tester.tap(transferAction);
+    await tester.pumpAndSettle();
+    await pickPerson(tester, 'module_transfer_new_owner_name_input', 7);
+    final payout = find.byKey(const Key('exit_advance_payout'));
+    await tester.ensureVisible(payout);
+    await tester.tap(payout);
+    await tester.pumpAndSettle();
+    final amount = find.byKey(const Key('exit_advance_amount'));
+    await tester.ensureVisible(amount);
+    await tester.enterText(amount, '500');
+    await tester.pumpAndSettle();
+    final confirmBtn = find.byKey(
+      const Key('module_confirm_transfer_ownership_btn'),
+    );
+    await tester.ensureVisible(confirmBtn);
+    await tester.tap(confirmBtn);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Tutar avans bakiyesini aşamaz (₺100,00).'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('confirm_transfer_ownership')), findsNothing);
+    expect(find.byType(StepUpPromptPage), findsNothing);
+    expect(transferCalls, 0);
+  });
 
   testWidgets('backing out of transfer form dismisses its validation toast', (
     tester,

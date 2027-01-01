@@ -13,7 +13,7 @@ Feature: High-precision domain money and dues value objects
   Scenario: Audit entries keep a masked manager address
     Given a manager e-mail change
     When the address is written to the audit entry
-    Then only its first letter and domain are kept
+    Then only its first and last local letters and domain are kept
 
   @SC-01-01-91 @layer:backend @linked @edge @role_saas
   Scenario: A double dot in an e-mail domain is refused

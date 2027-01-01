@@ -22,7 +22,6 @@ pub(crate) fn period_timeline(
         .iter()
         .filter(|d| {
             crate::auth::same_id(&d.unit_id, &unit.id)
-                && d.status != crate::models::DebtStatus::Cancelled
                 && d.debtor_type.as_str() == section.debtor_type
                 && match d.liable_person_id {
                     Some(person) => section.liable_person_id == Some(person),
@@ -43,7 +42,12 @@ pub(crate) fn period_timeline(
     let mut running_balance = Decimal::ZERO;
     dues.into_iter()
         .map(|d| {
-            let outstanding = money(dues_ledger::outstanding(&d));
+            let cancelled = d.status == crate::models::DebtStatus::Cancelled;
+            let outstanding = if cancelled {
+                Decimal::ZERO
+            } else {
+                money(dues_ledger::outstanding(&d))
+            };
             running_balance += outstanding;
             StatementPeriodEntry {
                 outstanding,
@@ -55,6 +59,7 @@ pub(crate) fn period_timeline(
                 due_date: d.due_date,
                 due_id: d.id,
                 period: d.period,
+                cancelled,
             }
         })
         .collect()

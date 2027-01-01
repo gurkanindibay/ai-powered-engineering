@@ -98,6 +98,7 @@ class AdvanceExitSettlementFields extends StatelessWidget {
             SpMoneyFormField(
               key: const Key('exit_advance_amount'),
               controller: amountController,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               requiredMessage: 'İşlem tutarını girin',
               invalidMessage: 'Geçerli bir tutar girin',
               decoration: const InputDecoration(

@@ -141,6 +141,14 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 );
                                 return;
                               }
+                              if (await _blockTenantAdvanceOverBalance(
+                                ctx,
+                                choice: settlementChoice,
+                                amount: settlementAmount,
+                                statement: statementFuture,
+                              )) {
+                                return;
+                              }
                               setMoveOutState(() => isSubmitting = true);
                               if (!moveOutCompleted) {
                                 final result = await widget.controller
@@ -293,31 +301,6 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     );
   }
 
-  /// Refund or transfer of the departing tenant's credit, from their own
-  /// statement section, never the flat's total.
-  Widget _tenantAdvanceFields(
-    Future<ResidentStatement> statement, {
-    required AdvanceExitSettlementChoice choice,
-    required ValueChanged<AdvanceExitSettlementChoice> onChoiceChanged,
-    required TextEditingController amountController,
-    required ValueChanged<Decimal?> onAmountChanged,
-  }) => FutureBuilder<ResidentStatement>(
-    future: statement,
-    builder: (context, snapshot) => AdvanceExitSettlementFields(
-      advanceBalance:
-          snapshot.data?.debtors
-              .where((d) => d.debtorType == 'TENANT' && !d.isFormer)
-              .firstOrNull
-              ?.advanceBalance ??
-          Decimal.zero,
-      choice: choice,
-      onChoiceChanged: onChoiceChanged,
-      sourceDebtor: 'TENANT',
-      amountController: amountController,
-      onAmountChanged: onAmountChanged,
-    ),
-  );
-
   Future<String?> _requestTenantSettlement(
     HomeOwnerItem ho, {
     required AdvanceExitSettlementChoice choice,
@@ -460,6 +443,14 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                   ctx,
                                   'İade veya aktarım için geçerli bir tutar girin.',
                                 );
+                                return;
+                              }
+                              if (await _blockTenantAdvanceOverBalance(
+                                ctx,
+                                choice: settlementChoice,
+                                amount: settlementAmount,
+                                statement: statementFuture,
+                              )) {
                                 return;
                               }
                               setDlgState(() => isSaving = true);

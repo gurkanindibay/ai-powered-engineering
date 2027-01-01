@@ -39,3 +39,10 @@ Feature: People directory
     Given a tenant of a flat with open tenant debt and owner debt
     When the manager opens the people list and the person card
     Then both show the flat and only the tenant's debt
+
+  @SC-12-04-07 @layer:flutter @linked @core @role_manager
+  Scenario: A sold flat's debt stays with the person liable for each charge
+    Given a former owner and a buyer each have open debt on the same sold flat
+    When the manager opens the people list and both person cards
+    Then the buyer shows only their own debt on the flat
+    And the former owner shows their own open debt on the ended unit relation
