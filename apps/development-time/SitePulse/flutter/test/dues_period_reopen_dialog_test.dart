@@ -206,6 +206,21 @@ void main() {
 
     await tester.enterText(
       find.byKey(const Key('period_reopen_reason_p1')),
+      '  1234567890123456789  ',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('19 karakter'), findsOneWidget);
+    expect(find.textContaining('en az 20 karakterlik'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('period_reopen_reason_p1')),
+      '  12345678901234567890  ',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('20 karakter'), findsOneWidget);
+    expect(find.textContaining('en az 20 karakterlik'), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const Key('period_reopen_reason_p1')),
       '  On bir dairenin özeti düzeltilecek  ',
     );
     await tester.pumpAndSettle();
