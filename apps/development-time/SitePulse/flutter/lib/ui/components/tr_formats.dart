@@ -39,6 +39,10 @@ String trPercent(Decimal? value) => value == null
     ? '—'
     : '%${value.toStringAsFixed(1).replaceAll('.', ',')}';
 
+/// Exactly two decimals with a Turkish decimal comma, e.g. `%37,78`.
+String trPercentFixed(Decimal value) =>
+    '%${value.toStringAsFixed(2).replaceAll('.', ',')}';
+
 /// A collection rate as every screen writes it: `%17,6`, and `%80` when whole.
 String trRate(Decimal value) {
   final text = value.toStringAsFixed(1).replaceAll('.', ',');

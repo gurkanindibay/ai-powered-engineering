@@ -116,6 +116,7 @@ void main() {
           'baseline_annual_amount': '135000.00',
           'total_annual_amount': '84000.00',
           'increase_rate': '-37.7800',
+          'cap_rate': '50.00',
         }),
       ];
     await tester.binding.setSurfaceSize(const Size(1200, 1000));
@@ -132,6 +133,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('azalış %37,78'), findsOneWidget);
+    expect(find.textContaining('(sınır %50,00)'), findsOneWidget);
     expect(find.textContaining('artış %-'), findsNothing);
   });
 }

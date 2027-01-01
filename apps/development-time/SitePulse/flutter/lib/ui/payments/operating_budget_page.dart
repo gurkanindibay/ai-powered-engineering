@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import '../components/sp_dialog_pages.dart';
+import '../components/tr_formats.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:intl/intl.dart';
@@ -196,9 +197,8 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
     final change = switch (b.increaseRate) {
       null => 'artış -',
       final rate when rate < Decimal.zero =>
-        'azalış %${(-rate).toStringAsFixed(2).replaceAll('.', ',')}',
-      final rate =>
-        'artış %${rate.toStringAsFixed(2).replaceAll('.', ',')}',
+        'azalış ${trPercentFixed(-rate)}',
+      final rate => 'artış ${trPercentFixed(rate)}',
     };
     final openObjections = b.objections.where((o) => o.status == 'OPEN').toList();
     return testId('budget_card_${b.id}', Container(
@@ -223,7 +223,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
           const SizedBox(height: 6),
           Text(
             'Yıllık ${formatTry(b.totalAnnualAmount)} · önceki ${formatTry(b.baselineAnnualAmount)} · $change'
-            '${b.capRate == null ? '' : ' (sınır %${b.capRate!.toStringAsFixed(2).replaceAll('.', ',')})'}',
+            '${b.capRate == null ? '' : ' (sınır ${trPercentFixed(b.capRate!)})'}',
             style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption),
           ),
           if (b.assemblyDecisionRef != null)
