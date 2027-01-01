@@ -234,6 +234,21 @@ void main() {
   );
 
   // covers: SC-06-05-13
+  test('login rate-limit wait follows Retry-After seconds', () async {
+    final controller = DashboardController();
+    addTearDown(controller.dispose);
+    for (final (header, message) in [
+      ('60', 'Çok fazla deneme yapıldı. Lütfen 1 dakika sonra tekrar deneyin.'),
+      ('90', 'Çok fazla deneme yapıldı. Lütfen 90 saniye sonra tekrar deneyin.'),
+      ('bad', 'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.'),
+    ]) {
+      ApiClient.transport = MockClient((_) async => http.Response('', 429, headers: {'retry-after': header}));
+      expect(await controller.loginWithPassword('user@example.com', 'pass123'), isFalse);
+      expect(controller.authMessage, message);
+    }
+  });
+
+  // covers: SC-06-05-13
   test(
     'loginWithPassword localizes rate limits for empty and JSON responses',
     () async {
