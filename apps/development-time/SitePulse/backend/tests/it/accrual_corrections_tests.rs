@@ -321,6 +321,7 @@ async fn when_a_paid_month_is_split_then_approval_reissues_both_roles_and_credit
     paid_due.status = DebtStatus::Paid;
     paid_due.paid_principal = d("1400.00");
     paid_due.total_amount = Decimal::ZERO;
+    paid_due.liable_person_id = Some(12);
     let effective_date = NaiveDate::from_ymd_opt(2026, 10, 21).expect("fixture date");
     {
         let mut inner = state.inner.write().await;
@@ -410,10 +411,16 @@ async fn when_a_paid_month_is_split_then_approval_reissues_both_roles_and_credit
             inner.dues_budget_basis.get(id).map(String::as_str) == Some("budget-split")
         }));
     }
-    assert_eq!(
-        state.inner.read().await.advance_of(UNIT, "TENANT"),
-        d("496.77")
-    );
+    // The departed tenant's own share is settled by their payment; the rest is held
+    // for them, out of reach of whoever rents the unit next.
+    let inner = state.inner.read().await;
+    assert_eq!(inner.held_advance_of(UNIT, "12", "TENANT"), d("496.77"));
+    assert_eq!(inner.advance_of(UNIT, "TENANT"), Decimal::ZERO);
+    assert!(inner.dues.iter().any(|due| {
+        due.liable_person_id == Some(12)
+            && due.principal_amount == d("903.23")
+            && due.status == DebtStatus::Paid
+    }));
 }
 
 // covers: SC-13-05-18

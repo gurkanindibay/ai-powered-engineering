@@ -142,6 +142,26 @@ pub(super) async fn tx_reverse_payment(
         )
         .await
         .map_err(db_err)?;
+        // Money of a payer who has left the role goes back to their hold (#2254).
+        if let Some(payer) = original.payer_person_id {
+            let role = original.payer_role.as_str();
+            if !crate::db::tx_person_holds_role(tx, target.unit_id, payer, role)
+                .await
+                .map_err(db_err)?
+            {
+                crate::db::tx_hold_advance_for_person(
+                    tx,
+                    target.unit_id,
+                    payer,
+                    role,
+                    original.total_amount,
+                    &reversal.receipt_number,
+                    &format!("{} virman iptali: {}", original.receipt_number, reason),
+                )
+                .await
+                .map_err(db_err)?;
+            }
+        }
     }
     crate::db::tx_insert_receipt(tx, &mut reversal, site_num, target.unit_id)
         .await
@@ -186,11 +206,20 @@ pub(super) fn apply_reversal(
         );
     }
     if is_virman(&effects.original) {
-        inner.adjust_advance(
-            &effects.original.unit_id,
-            effects.original.payer_role.as_str(),
-            effects.original.total_amount,
-        );
+        let original = &effects.original;
+        let role = original.payer_role.as_str();
+        match original
+            .payer_person_id
+            .filter(|&payer| !inner.person_holds_unit_role(&original.unit_id, payer, role))
+        {
+            Some(payer) => inner.hold_advance(
+                &original.unit_id,
+                &payer.to_string(),
+                role,
+                original.total_amount,
+            ),
+            None => inner.adjust_advance(&original.unit_id, role, original.total_amount),
+        }
     }
     if let Some(e) = inner
         .payment_entries

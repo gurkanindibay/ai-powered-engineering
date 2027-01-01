@@ -25,6 +25,7 @@ pub mod management_term_repository;
 pub mod occupancy_repository;
 pub mod opening_balance_repository;
 pub mod opening_correction_repository;
+pub mod person_advance_repository;
 /// OB-11.
 pub const OPENING_AFTER_BILLING: &str =
     "Opening balances cannot be confirmed once a month has been billed";
@@ -63,6 +64,7 @@ pub use budget_repository::*;
 pub use dues_repository::*;
 pub use payment_intent_repository::*;
 pub use payment_repository::*;
+pub use person_advance_repository::*;
 pub use reconciliation_repository::*;
 pub use registration_repository::*;
 pub use site_repository::*;

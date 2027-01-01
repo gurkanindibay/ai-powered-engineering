@@ -8,6 +8,7 @@ use deadpool_postgres::Pool;
 use rust_decimal::Decimal;
 
 use super::payment_repository::tx_credit_advance;
+use super::person_advance_repository::{tx_hold_advance_for_person, tx_person_holds_role};
 use super::{require_id, DbResult};
 use crate::models::{AccrualCorrection, DuesLiability};
 
@@ -26,6 +27,9 @@ pub struct CorrectionWrite<'a> {
     pub paid_principal: Decimal,
     pub paid_penalty: Decimal,
     pub advance_credit: Decimal,
+    /// The person who owed (and paid) the corrected liability. Once they have left
+    /// the role, `advance_credit` is held in their name.
+    pub payer_person_id: Option<i64>,
     /// Reference stored on the advance ledger entry (`KOR-<id>`).
     pub reference: &'a str,
     pub description: &'a str,
@@ -41,8 +45,12 @@ pub struct CorrectionWrite<'a> {
 
 /// How an approval ended.
 pub enum Approval {
-    /// Applied; replacement liability ids and their persisted accrual timestamps, if any.
-    Applied(Vec<(i64, Option<DateTime<Utc>>)>),
+    /// Applied. `replacements` are the new liability ids with their persisted accrual
+    /// timestamps; `held_for_payer` says the advance credit went to the payer's hold.
+    Applied {
+        replacements: Vec<(i64, Option<DateTime<Utc>>)>,
+        held_for_payer: bool,
+    },
     /// Another approval or rejection won; nothing was changed.
     AlreadyDecided,
 }
@@ -161,6 +169,7 @@ pub async fn apply_accrual_correction(
         .into());
     }
 
+    let mut held_for_payer = false;
     if write.advance_credit > Decimal::ZERO {
         tx_credit_advance(
             &tx,
@@ -172,6 +181,22 @@ pub async fn apply_accrual_correction(
             Some(write.description),
         )
         .await?;
+        // The payer's money never passes to the role's next holder (#2254).
+        if let Some(payer) = write.payer_person_id {
+            if !tx_person_holds_role(&tx, unit, payer, write.debtor_type).await? {
+                tx_hold_advance_for_person(
+                    &tx,
+                    unit,
+                    payer,
+                    write.debtor_type,
+                    write.advance_credit,
+                    write.reference,
+                    write.description,
+                )
+                .await?;
+                held_for_payer = true;
+            }
+        }
     }
 
     let mut replacements_applied = Vec::with_capacity(write.replacements.len());
@@ -294,5 +319,8 @@ pub async fn apply_accrual_correction(
         .await?;
     }
     tx.commit().await?;
-    Ok(Approval::Applied(replacements_applied))
+    Ok(Approval::Applied {
+        replacements: replacements_applied,
+        held_for_payer,
+    })
 }

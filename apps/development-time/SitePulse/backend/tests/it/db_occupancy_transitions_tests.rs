@@ -18,6 +18,12 @@ use axum::http::{Request, StatusCode};
 use axum::Router;
 use deadpool_postgres::Pool;
 use serde_json::{json, Value};
+use sitepulse_backend::authorization::AuthzContext;
+use sitepulse_backend::models::*;
+use sitepulse_backend::services::advance_exit_settlement_service::AdvanceExitSettlementService;
+use sitepulse_backend::services::correction_service::CorrectionService;
+use sitepulse_backend::services::finance_common::{Caller, FinanceError};
+use sitepulse_backend::services::PaymentTrackingService;
 use sitepulse_backend::{app::build_router, auth, state::AppState};
 use tower::ServiceExt;
 
@@ -1393,5 +1399,200 @@ async fn when_a_move_creates_a_tenant_then_the_read_model_names_them_at_once() {
         .map(|u| u.full_name.clone());
     assert_eq!(name.as_deref(), Some("Yeni Kiraci"));
     drop(inner);
+    t.drop_db().await;
+}
+
+// covers: SC-07-09-03, SC-07-09-13, SC-08-03-05
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_a_paid_month_is_split_after_a_tenant_change_then_each_persons_money_stays_theirs() {
+    let t = TestDb::create("split_payer").await;
+    let site = t.site().await;
+    let (unit, _) = t.unit_and_owner().await;
+    let (app, token) = t.app().await;
+    vacate(&app, &token, site, unit).await;
+    let opened = tenant_move_in(&app, &token, site, unit, "Deniz Ak", "deniz@x.test").await;
+    let departed = opened["person_id"].as_i64().expect("tenant");
+    let session = opened["id"].as_i64().expect("session");
+    t.exec(&format!(
+        "UPDATE unit_occupancies SET start_date = CURRENT_DATE - 60 WHERE id = {session};
+         DELETE FROM dues_liabilities WHERE unit_id = {unit};
+         INSERT INTO dues_liabilities (unit_id, period, debtor_type, expense_type, liable_person_id, occupancy_id, principal_amount, due_date, status)
+         VALUES ({unit}, 'Kasım 2026', 'TENANT', 'OPERATIONAL_DUES', {departed}, {session}, 1522.50, CURRENT_DATE + 5, 'PENDING');"
+    ))
+    .await;
+    let (_, token) = t.app().await;
+    let state = AppState::with_pool(Some(t.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let app = build_router(state.clone());
+    let (status, body) = send(
+        &app,
+        "POST",
+        &format!("/api/v1/payments/record-manual?site_id={site}"),
+        Some(&token),
+        Some(json!({
+            "unit_id": unit.to_string(), "amount": "1522.50", "payer_name": "Deniz Ak",
+            "payer_role": "TENANT", "payer_person_id": departed, "payment_channel": "MANUAL_CASH"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, body) = command(
+        &app,
+        &token,
+        site,
+        unit,
+        json!({
+            "command": "REPLACE_TENANT", "full_name": "Can Er", "email": "can@x.test"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let incoming = body["opened"]["person_id"].as_i64().expect("incoming");
+
+    let due = t
+        .int(&format!(
+            "SELECT id FROM dues_liabilities WHERE unit_id = {unit} AND principal_amount = 1522.50"
+        ))
+        .await;
+    let first = Caller {
+        site_id: site.to_string(),
+        user_id: "1".into(),
+        email: "m@pg".into(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let second = Caller {
+        user_id: "990001".into(),
+        email: "m2@pg".into(),
+        ..first.clone()
+    };
+    let corrections = CorrectionService::new(&state);
+    let share = |person: i64, amount: &str| CorrectionReplacementShare {
+        debtor_type: DebtorType::Tenant,
+        amount: amount.parse().expect("amount"),
+        liable_person_id: Some(person),
+        due_date: None,
+    };
+    let requested = corrections
+        .request(
+            &first,
+            RequestCorrectionRequest {
+                due_id: due.to_string(),
+                kind: CORRECTION_SPLIT_REISSUE.to_string(),
+                amount: None,
+                due_date: None,
+                debtor_type: None,
+                replacement_shares: vec![share(departed, "913.50"), share(incoming, "609.00")],
+                reason: "tenant change".to_string(),
+            },
+        )
+        .await
+        .expect("request");
+    corrections
+        .decide(
+            &second,
+            requested.id,
+            DecideRequest {
+                approve: true,
+                note: None,
+            },
+        )
+        .await
+        .expect("approve");
+
+    let money = format!(
+        "SELECT (SELECT status || ' ' || paid_amount::text FROM dues_liabilities
+                  WHERE unit_id = {unit} AND liable_person_id = {departed} AND principal_amount = 913.50)
+             || '|' || (SELECT status || ' ' || paid_amount::text FROM dues_liabilities
+                  WHERE unit_id = {unit} AND liable_person_id = {incoming} AND principal_amount = 609.00)
+             || '|' || COALESCE((SELECT balance::text FROM advance_balances
+                  WHERE unit_id = {unit} AND debtor_type = 'TENANT'), '0.00')
+             || '|' || COALESCE((SELECT balance::text FROM person_advance_holds
+                  WHERE unit_id = {unit} AND person_id = {departed} AND debtor_type = 'TENANT'), '0.00')"
+    );
+    assert_eq!(t.text(&money).await, "PAID 913.50|PENDING 0.00|0.00|609.00");
+    assert_eq!(
+        t.int("SELECT COUNT(*) FROM v_integrity_violations").await,
+        0
+    );
+
+    // Refund: only the person who paid can take the excess back.
+    let settlements = AdvanceExitSettlementService::new(&state);
+    let claim = |person: i64, key: &str| CreateAdvanceExitSettlementRequest {
+        request_key: key.to_string(),
+        kind: "PAYOUT".to_string(),
+        source_debtor: "TENANT".to_string(),
+        beneficiary_name: "Tenant".to_string(),
+        beneficiary_person_id: Some(person.to_string()),
+        target_debtor: None,
+        amount: "609.00".parse().expect("amount"),
+        note: None,
+    };
+    assert!(matches!(
+        settlements
+            .create(&first, &unit.to_string(), claim(incoming, "newcomer"))
+            .await,
+        Err(FinanceError::Conflict(_))
+    ));
+    let refund = settlements
+        .create(&first, &unit.to_string(), claim(departed, "departed"))
+        .await
+        .expect("the departed tenant claims the excess");
+    settlements
+        .decide(
+            &second,
+            refund.id,
+            DecideAdvanceExitSettlementRequest {
+                approve: true,
+                payment_reference: Some("EFT-1".to_string()),
+                note: None,
+            },
+        )
+        .await
+        .expect("payout");
+
+    // Reversing the automatic mahsup returns the money to the person, not the role.
+    let virman = t
+        .text(&format!(
+            "SELECT receipt_number FROM payment_receipts
+              WHERE unit_id = {unit} AND payment_channel = 'INTER_LEDGER'"
+        ))
+        .await;
+    let auth = auth::issue_token(
+        "usr-test-manager",
+        "",
+        Role::SiteManager,
+        &site.to_string(),
+        None,
+    )
+    .expect("token");
+    let mut claims = auth::verify_token(&auth).expect("claims");
+    claims.site_id = site.to_string();
+    state.reload_from_db().await.expect("reload state");
+    PaymentTrackingService::new(state.clone())
+        .reverse_payment(
+            ReversePaymentRequest {
+                site_id: Some(site.to_string()),
+                receipt: virman,
+                reason: "test reversal".to_string(),
+            },
+            &AuthzContext {
+                claims,
+                permissions: Permission::permissions_for_role(Role::SiteManager),
+                request_id: "split-payer-test".to_string(),
+                stepped_up: true,
+            },
+        )
+        .await
+        .expect("reverse");
+    assert_eq!(
+        t.text(&money).await,
+        "PENDING 0.00|PENDING 0.00|0.00|913.50"
+    );
+    assert_eq!(
+        t.int("SELECT COUNT(*) FROM v_integrity_violations").await,
+        0
+    );
     t.drop_db().await;
 }
