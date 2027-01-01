@@ -5,6 +5,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 
 import '../../../testing/test_id.dart';
+import '../tr_formats.dart';
 
 class AutoCloseAttentionCard extends StatelessWidget {
   const AutoCloseAttentionCard({
@@ -15,6 +16,7 @@ class AutoCloseAttentionCard extends StatelessWidget {
     required this.closeInFlight,
     this.onReview,
     this.viewerIsAccountant = false,
+    this.retryDate,
   });
   final AutoCloseAttention attention;
   final DuesPeriodItem period;
@@ -25,18 +27,24 @@ class AutoCloseAttentionCard extends StatelessWidget {
   /// The accountant closes from the month card below, so no hand-off text.
   final bool viewerIsAccountant;
 
+  /// ISO local date of the next automatic close retry, when one is scheduled.
+  final String? retryDate;
+
   @override
   Widget build(BuildContext context) {
     final reason = switch (attention) {
       AutoCloseAttention.reminderPending =>
-        'Kapanış hatırlatması gönderildikten 3 gün sonra otomatik kapanış '
-            'yeniden denenir. Beklemeden dönemi elle kapatabilirsiniz.',
+        retryDate == null
+            ? 'Kapanış hatırlatması 3 günlük bekleme süresini tamamlamadı; '
+                  'otomatik kapanış bekliyor. Beklemeden dönemi elle kapatabilirsiniz.'
+            : 'Kapanış hatırlatması 3 günlük bekleme süresini tamamlamadı; '
+                  'otomatik kapanış ${trDay(retryDate!)} tarihinde yeniden '
+                  'denenecek. Beklemeden dönemi elle kapatabilirsiniz.',
       AutoCloseAttention.reopenedPeriod =>
         'Yeniden açıldı, düzeltmeden sonra elle kapatın.',
       AutoCloseAttention.earlierPeriodStillOpen =>
         'Daha eski bir dönem açık kaldı. Kapanışa en eski dönemden başlayın.',
-      AutoCloseAttention.reviewChecks =>
-        check ?? 'Kapanış durumunu ve kontrolleri inceleyin.',
+      AutoCloseAttention.reviewChecks => check ?? 'Kapanış kontrolleri tamamlanmadığı için otomatik kapanış yapılmadı.',
     };
     final handOff = period.accountantCloses && !viewerIsAccountant;
     final message = handOff

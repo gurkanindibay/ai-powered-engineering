@@ -78,3 +78,10 @@ Feature: Audit report signature for the year (Y3)
     Given a signed audit report for a closed fiscal year
     When the auditor reads the report
     Then it shows income, expense, reserve and receivables with a Turkish status and the signer by name
+
+  @SC-07-24-13 @layer:backend @linked @core @role_auditor
+  Scenario: The audit report PDF drops internal state codes and titles accepted warnings
+    Given a signed audit report with accepted close warnings
+    When the audit report PDF is rendered
+    Then the title carries no internal state code
+    And accepted warnings sit under Kabul edilen uyarılar

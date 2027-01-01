@@ -78,3 +78,23 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     Given a debtor row has a pending installment plan
     When the manager opens the collections workspace
     Then the row shows that the plan awaits approval
+
+  @SC-09-03-10 @layer:flutter @linked @core @role_homeowner
+  Scenario: Overdue money names the statutory late fee in plain Turkish
+    Given an overdue debt with a delay penalty
+    When the resident reads the balance and aging screens
+    Then the penalty is called Yasal gecikme tazminatı, aylık %5
+    And the law article stays a secondary reference
+
+  @SC-09-03-11 @layer:flutter @linked @core @role_homeowner
+  Scenario: Tenant debts explain joint liability under the tenant section
+    Given a tenant debt the owner is jointly liable for
+    When the resident opens the statement
+    Then the tenant debt section explains müşterek sorumluluk and KMK 22
+
+  @SC-09-03-12 @layer:flutter @linked @core @role_auditor
+  Scenario: Post-close collections use one word on the list and the pack
+    Given a closed month with money collected after closing
+    When the auditor reads the closed month figures
+    Then the post-close money is headed Kapanıştan sonra tahsil edilen
+    And collected money is labelled Tahsilat as in the closing pack

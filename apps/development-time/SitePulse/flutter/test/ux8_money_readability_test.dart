@@ -81,54 +81,57 @@ class _PendingStatements implements PaymentsPhase2Repository {
 
 void main() {
   // covers: SC-03-06-04
-  testWidgets('platform admin opens overdue money per site and labels zero cards', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(1000, 1400);
-    addTearDown(tester.view.reset);
-    final controller = DashboardController(isTestMode: true);
-    addTearDown(controller.dispose);
-    controller.setSaasSitesForTesting([
-      _tenantSite(
-        id: '1',
-        name: 'Gecikmiş Sitesi',
-        city: 'İstanbul',
-        adminName: 'Ayşe',
-        adminEmail: 'a@example.com',
-        empty: false,
-      ),
-      _tenantSite(
-        id: '2',
-        name: 'Yeni Sitesi',
-        city: 'İzmir',
-        adminName: 'Deniz',
-        adminEmail: 'd@example.com',
-        empty: true,
-      ),
-    ]);
+  testWidgets(
+    'platform admin opens overdue money per site and labels zero cards',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1000, 1400);
+      addTearDown(tester.view.reset);
+      final controller = DashboardController(isTestMode: true);
+      addTearDown(controller.dispose);
+      controller.setSaasSitesForTesting([
+        _tenantSite(
+          id: '1',
+          name: 'Gecikmiş Sitesi',
+          city: 'İstanbul',
+          adminName: 'Ayşe',
+          adminEmail: 'a@example.com',
+          empty: false,
+        ),
+        _tenantSite(
+          id: '2',
+          name: 'Yeni Sitesi',
+          city: 'İzmir',
+          adminName: 'Deniz',
+          adminEmail: 'd@example.com',
+          empty: true,
+        ),
+      ]);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: SaasAdminView(controller: controller, onAddSiteTap: () {}),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SaasAdminView(controller: controller, onAddSiteTap: () {}),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Henüz tahakkuk yok'), findsOneWidget);
-    expect(
-      find.textContaining('Tahakkuk ₺5.000,00 • Tahsilat ₺2.000,00 • Gecikmiş ₺10.500,00'),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const Key('saas_overdue_kpi')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('saas_overdue_site_1')), findsOneWidget);
-    expect(find.textContaining('Açık alacak: ₺10.500,00'), findsOneWidget);
-  });
+      expect(find.text('Henüz tahakkuk yok'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Tahakkuk ₺5.000,00 • Tahsilat ₺2.000,00 • Gecikmiş ₺10.500,00',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('saas_overdue_kpi')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('saas_overdue_site_1')), findsOneWidget);
+      expect(find.textContaining('Açık alacak: ₺10.500,00'), findsOneWidget);
+    },
+  );
 
   // covers: SC-03-06-04
   testWidgets('site edit header repeats the site totals', (tester) async {
@@ -168,53 +171,61 @@ void main() {
   });
 
   // covers: SC-07-25-29
-  testWidgets('auditor finding form shows the month totals to confirm against', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: AuditorFindingPage(
-          periodName: 'Ekim 2026',
-          totals: 'Tahakkuk: ₺1.500,00 · Tahsil: ₺500,00 · Açık: ₺1.000,00',
+  testWidgets(
+    'auditor finding form shows the month totals to confirm against',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: AuditorFindingPage(
+            periodName: 'Ekim 2026',
+            totals: 'Tahakkuk: ₺1.500,00 · Tahsilat: ₺500,00 · Açık: ₺1.000,00',
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text('Tahakkuk: ₺1.500,00 · Tahsil: ₺500,00 · Açık: ₺1.000,00'),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.text('Tahakkuk: ₺1.500,00 · Tahsilat: ₺500,00 · Açık: ₺1.000,00'),
+        findsOneWidget,
+      );
+    },
+  );
 
   // covers: SC-09-03-92
-  testWidgets('flat statement lists pending changes and the total after approval', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ResidentStatementPage(
-          unitId: '5',
-          subtitle: 'A Blok D:5',
-          repository: _PendingStatements(),
-          staffView: true,
-          readOnlyRole: true,
+  testWidgets(
+    'flat statement lists pending changes and the total after approval',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentStatementPage(
+            unitId: '5',
+            subtitle: 'A Blok D:5',
+            repository: _PendingStatements(),
+            staffView: true,
+            readOnlyRole: true,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('statement_pending_changes')), findsOneWidget);
-    expect(
-      find.textContaining('Gecikme muafiyeti · 2026-10: ₺40,00'),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('Alacak dekontu · 2026-10: ₺20,00'),
-      findsOneWidget,
-    );
-    expect(find.text('Onay sonrası toplam (en fazla): ₺60,00'), findsOneWidget);
-  });
+      expect(
+        find.byKey(const Key('statement_pending_changes')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Gecikme muafiyeti · 2026-10: ₺40,00'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Alacak dekontu · 2026-10: ₺20,00'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Onay sonrası toplam (en fazla): ₺60,00'),
+        findsOneWidget,
+      );
+    },
+  );
 
   // covers: SC-11-10-02
   testWidgets('pending payment plan flags a changed debt before approval', (
@@ -247,10 +258,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('plan_debt_changed_7')), findsOneWidget);
-    expect(
-      find.textContaining('güncel açık borç ₺3.022,50'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('güncel açık borç ₺3.022,50'), findsOneWidget);
   });
 
   // covers: SC-07-18-30

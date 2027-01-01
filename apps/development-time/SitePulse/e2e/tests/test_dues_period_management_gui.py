@@ -74,8 +74,8 @@ def test_open_period_is_closed_then_a_reopen_request_is_filed(login_as, page, ap
     by_id(page, f"period_close_done_{period_id}").click()
     by_id(page, f"period_status_{period_id}").wait_for(timeout=15_000)
     page.wait_for_function(
-        "id => document.querySelector(`[flt-semantics-identifier=\"${id}\"]`)?.textContent.includes('KAPALI')"
-        " || document.querySelector(`[flt-semantics-identifier=\"${id}\"]`)?.getAttribute('aria-label')?.includes('KAPALI')",
+        "id => document.querySelector(`[flt-semantics-identifier=\"${id}\"]`)?.textContent.includes('Ay kapalı')"
+        " || document.querySelector(`[flt-semantics-identifier=\"${id}\"]`)?.getAttribute('aria-label')?.includes('Ay kapalı')",
         arg=f"period_status_{period_id}",
         timeout=15_000,
     )

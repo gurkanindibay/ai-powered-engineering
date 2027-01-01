@@ -276,7 +276,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     // The row shows the status, the month totals and a pack shortcut.
-    expect(find.textContaining('Tahsil:'), findsOneWidget);
+    expect(find.textContaining('Tahsilat:'), findsOneWidget);
     expect(find.byKey(const Key('auditor_pack_p1')), findsOneWidget);
     expect(find.text('Kapanış paketi (PDF)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('auditor_finding_p1')));
@@ -529,7 +529,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Kapanışta (sabit)'), findsOneWidget);
-      expect(find.text('Kapanıştan sonra tahsil edilen (güncel)'), findsOneWidget);
+      // covers: SC-09-03-12
+      expect(
+        find.text('Kapanıştan sonra tahsil edilen (güncel)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Tahsilat:'), findsWidgets);
       expect(find.text('İncelendi'), findsOneWidget);
       final closedAt = DateFormat('dd.MM.yyyy HH:mm')
           .format(DateTime.utc(2026, 2).toLocal());
@@ -538,7 +543,7 @@ void main() {
       expect(find.textContaining('v1 farkı: Tahakkuk ₺25,00'), findsOneWidget);
       expect(find.textContaining('Tahakkuk: ₺100,00'), findsOneWidget);
       expect(find.textContaining('Tahakkuk: ₺125,00'), findsWidgets);
-      expect(find.textContaining('Tahsil: ₺7,00'), findsOneWidget);
+      expect(find.textContaining('Tahsilat: ₺7,00'), findsOneWidget);
     },
   );
 
@@ -691,7 +696,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Tahakkuk: ₺6.288,05 · Tahsil: ₺5.470,80 · Açık: ₺817,25'),
+        find.text('Tahakkuk: ₺6.288,05 · Tahsilat: ₺5.470,80 · Açık: ₺817,25'),
         findsOneWidget,
       );
       expect(find.textContaining('842,67'), findsNothing);

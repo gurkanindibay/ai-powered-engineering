@@ -170,6 +170,7 @@ void main() {
         canSwitch: true,
         autoCloseEnabled: true,
         autoCloseAttention: AutoCloseAttention.reminderPending,
+        autoCloseRetryDate: '2026-11-12',
       );
     await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -190,7 +191,11 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('hatırlatması gönderildikten 3 gün sonra'),
+      find.textContaining('3 günlük bekleme süresini tamamlamadı'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('12.11.2026 tarihinde yeniden denenecek'),
       findsOneWidget,
     );
     expect(

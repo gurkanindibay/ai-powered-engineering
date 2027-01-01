@@ -2,6 +2,7 @@
 library;
 
 import 'package:sitepulse/l10n/handoff_strings.dart';
+
 import 'dart:convert';
 
 import 'package:archive/archive.dart';
@@ -13,17 +14,18 @@ import 'package:sitepulse/ui/components/registration/pending_registration_warnin
 import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
-FlatPaymentStatus _ownedFlat({required String residentName}) => FlatPaymentStatus(
-  id: 'u-7',
-  block: 'A Blok',
-  unitNo: 7,
-  residentName: residentName,
-  hasOwner: true,
-  ownerName: 'Ayşe Kaya',
-  amountDue: Decimal.zero,
-  daysOverdue: 0,
-  isPaid: false,
-);
+FlatPaymentStatus _ownedFlat({required String residentName}) =>
+    FlatPaymentStatus(
+      id: 'u-7',
+      block: 'A Blok',
+      unitNo: 7,
+      residentName: residentName,
+      hasOwner: true,
+      ownerName: 'Ayşe Kaya',
+      amountDue: Decimal.zero,
+      daysOverdue: 0,
+      isPaid: false,
+    );
 
 String _warningFor(FlatPaymentStatus flat) => registrationQueueWarnings(
   request: RegistrationRequestItem(
@@ -45,34 +47,42 @@ String _warningFor(FlatPaymentStatus flat) => registrationQueueWarnings(
 void main() {
   // covers: SC-04-04-08
   test('a flat known only by its owner is reported as owned, not occupied', () {
-    expect(
-      _warningFor(_ownedFlat(residentName: 'Ayşe Kaya')),
-      HandoffStrings.registrationWarningRegisteredOwner('Ayşe Kaya'),
+    // covers: SC-04-04-11
+    final ownerWarning = HandoffStrings.registrationWarningRegisteredOwner(
+      'Ayşe Kaya',
     );
-    expect(
-      _warningFor(_ownedFlat(residentName: 'Can Demir')),
-      AppStrings.registrationWarningOccupiedUnit('Can Demir'),
+    expect(ownerWarning, contains('kiracısı olarak kaydedilecek'));
+    expect(ownerWarning, contains('malik kaydı değişmez'));
+    expect(_warningFor(_ownedFlat(residentName: 'Ayşe Kaya')), ownerWarning);
+    // covers: SC-04-04-12
+    final residentWarning = AppStrings.registrationWarningOccupiedUnit(
+      'Can Demir',
     );
+    expect(residentWarning, contains('giriş hesabı verir'));
+    expect(_warningFor(_ownedFlat(residentName: 'Can Demir')), residentWarning);
   });
 
   // covers: SC-07-07-08
-  test('the proposed due date is not past while the period still accepts one', () {
-    final now = DateTime(2026, 12, 24);
-    expect(
-      defaultAccrualDueDate(DateTime(2026, 12), now),
-      DateTime(2027, 1, 15),
-    );
-    expect(
-      defaultAccrualDueDate(DateTime(2027, 2), now),
-      DateTime(2027, 2, 15),
-    );
-    expect(
-      defaultAccrualDueDate(DateTime(2026, 6), now),
-      DateTime(2026, 6, 15),
-    );
-    expect(isPastDueDate(DateTime(2026, 12, 15), now), isTrue);
-    expect(isPastDueDate(DateTime(2026, 12, 24), now), isFalse);
-  });
+  test(
+    'the proposed due date is not past while the period still accepts one',
+    () {
+      final now = DateTime(2026, 12, 24);
+      expect(
+        defaultAccrualDueDate(DateTime(2026, 12), now),
+        DateTime(2027, 1, 15),
+      );
+      expect(
+        defaultAccrualDueDate(DateTime(2027, 2), now),
+        DateTime(2027, 2, 15),
+      );
+      expect(
+        defaultAccrualDueDate(DateTime(2026, 6), now),
+        DateTime(2026, 6, 15),
+      );
+      expect(isPastDueDate(DateTime(2026, 12, 15), now), isTrue);
+      expect(isPastDueDate(DateTime(2026, 12, 24), now), isFalse);
+    },
+  );
 
   // covers: SC-07-02-99
   test('inline string cells of a workbook are read', () {
@@ -87,7 +97,9 @@ void main() {
     final archive = Archive()
       ..addFile(ArchiveFile('xl/worksheets/sheet1.xml', bytes.length, bytes));
 
-    final rows = BankFileParser.parseXlsxBytes(ZipEncoder().encodeBytes(archive));
+    final rows = BankFileParser.parseXlsxBytes(
+      ZipEncoder().encodeBytes(archive),
+    );
 
     expect(rows.single.description, 'Aidat');
     expect(rows.single.amount, Decimal.parse('1423.33'));

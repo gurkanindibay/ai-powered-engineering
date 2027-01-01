@@ -71,3 +71,15 @@ Feature: Site manager real-time approval queue
     When the Site Manager opens the dashboard
     Then a banner near the top states how many applications wait
     And the queue names each flat as "A Blok D:4" whatever the applicant typed
+
+  @SC-04-04-11 @layer:flutter @linked @core @role_manager
+  Scenario: The application warning says what approval will change
+    Given a tenant application for a flat with a registered owner
+    When the manager reads the application warning
+    Then it says the person will be recorded as the tenant and the owner stays
+
+  @SC-04-04-12 @layer:flutter @linked @core @role_manager
+  Scenario: An application for a flat with a resident says approval grants a login
+    Given an application for a flat with a registered resident
+    When the manager reads the application warning
+    Then it says approval gives this person a login account

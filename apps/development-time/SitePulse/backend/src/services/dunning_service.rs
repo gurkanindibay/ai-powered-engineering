@@ -277,7 +277,7 @@ impl DunningService {
                     "DEBT_NOTICE",
                     format!("Yazılı uyarı: {} borcu", due.period),
                     format!(
-                        "{} için {} dönemine ait ₺{} borç {} gündür ödenmemiştir. KMK 20 uyarınca aylık %5 gecikme tazminatı işlemektedir. Ödeme yapılmazsa yasal yollara başvurulacaktır.",
+                        "{} için {} dönemine ait ₺{} borç {} gündür ödenmemiştir. Yasal gecikme tazminatı, aylık %5 işlemektedir (KMK m.20). Ödeme yapılmazsa yasal yollara başvurulacaktır.",
                         label, due.period, crate::services::receipt_document::format_try(outstanding), (as_of - due.fee_due_date()).num_days()
                     ),
                 ),

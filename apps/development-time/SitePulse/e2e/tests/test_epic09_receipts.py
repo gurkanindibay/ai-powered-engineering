@@ -13,7 +13,7 @@ NULL_TAX_ID_MARKER = "__SITE_TAX_ID_IS_NULL__"
 
 
 def _amount(text: str) -> Decimal:
-    """'Gecikme Zammı (KMK %5):₺53,67' -> Decimal('53.67')."""
+    """'Yasal gecikme tazminatı (aylık %5):₺53,67' -> Decimal('53.67')."""
     return last_amount(text)
 
 

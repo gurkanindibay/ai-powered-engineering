@@ -522,6 +522,23 @@ async fn fiscal_year_pack_and_statement_http_endpoints_enforce_snapshot_and_auth
         .unwrap();
     assert_eq!(stmt_res.status(), StatusCode::OK);
 
+    let all_stats_pdf_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/fiscal-years/2026/unit-statements/pdf")
+                .header("Authorization", &auth)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(all_stats_pdf_res.status(), StatusCode::OK);
+    assert_eq!(
+        all_stats_pdf_res.headers().get("content-type").unwrap(),
+        "application/pdf"
+    );
+
     let stmt_pdf_res = app
         .oneshot(
             Request::builder()

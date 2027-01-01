@@ -410,8 +410,8 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
             by_id(page, f"period_close_next_{sep_id}").click()
             by_id(page, f"period_close_confirm_{sep_id}").click()
             by_id(page, f"period_close_done_{sep_id}").click()
-            _wait_for_id_text(page, f"period_status_{sep_id}", "KAPALI")
-            assert text_of(by_id(page, f"period_status_{sep_id}")) == "KAPALI"
+            _wait_for_id_text(page, f"period_status_{sep_id}", "Ay kapalı")
+            assert text_of(by_id(page, f"period_status_{sep_id}")) == "Ay kapalı"
             assert not by_id(page, f"period_action_accrue_{sep_id}").is_enabled()
             assert not by_id(page, f"period_action_close_{sep_id}").is_enabled()
             assert by_id(page, f"period_action_reopen_{sep_id}").is_enabled()
@@ -565,7 +565,7 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
             remaining = amount_of(page, "cockpit_remaining_debt")
             assert remaining == money(after["summary"]["total_overdue_with_interest"]), remaining
             dues = open_dues_segment(page, 0).open_periods()
-            assert text_of(by_id(page, f"period_status_{sep_id}")) == "KAPALI"
+            assert text_of(by_id(page, f"period_status_{sep_id}")) == "Ay kapalı"
             dues.close_periods()
 
             # Each resident session sees only its own unit.

@@ -57,6 +57,12 @@ class _Documents extends Fake implements FiscalYearDocumentRepository {
   }
 
   @override
+  Future<List<int>> annualUnitStatementsPdf(int year) async {
+    requests.add('list-pdf:$year');
+    return [6, 7];
+  }
+
+  @override
   Future<FiscalYearUnitStatement> annualUnitStatement(
     int year,
     String unitId,
@@ -155,6 +161,12 @@ class _DecisionDocuments extends _Documents {
       [decisionStatement];
 
   @override
+  Future<List<int>> annualUnitStatementsPdf(int year) async {
+    requests.add('list-pdf:$year');
+    return [6, 7];
+  }
+
+  @override
   Future<FiscalYearUnitStatement> annualUnitStatement(
     int year,
     String unitId,
@@ -205,8 +217,10 @@ void main() {
 
     expect(find.text('Toplam kapanış bakiyesi'), findsOneWidget);
     expect(find.textContaining('Güncel malik: Zeynep Ak'), findsOneWidget);
+    // covers: SC-07-20-26
     await tap(tester, 'fiscal_year_unit_statements_download');
-    expect(saved.single.$1, 'yil-sonu-2025.pdf');
+    expect(repository.requests, contains('list-pdf:2025'));
+    expect(saved.single.$1, 'yil-sonu-daire-ekstreleri-2025.pdf');
   });
 
   // covers: SC-07-20-12

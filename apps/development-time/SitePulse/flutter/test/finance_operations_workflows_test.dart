@@ -594,6 +594,56 @@ void main() {
     expect(find.text('A Blok D:2'), findsWidgets);
   });
 
+  // covers: SC-11-11-10
+  testWidgets(
+    'heating approval titles the action once and tucks law behind Mevzuat',
+    (tester) async {
+      final repo = _FinanceRepository()
+        ..heatShares = [
+          {
+            'unit_id': 'unit-1',
+            'unit_label': 'A Blok D:1',
+            'fixed_amount': '2.00',
+            'consumption_amount': '3.00',
+            'total_amount': '5.00',
+            'reading_missing': false,
+          },
+        ]
+        ..heatDetails[11] = {
+          'id': 11,
+          'status': 'DRAFT',
+          'total_cost': '10.99',
+          'due_date': '2026-02-01',
+          'legal_note': 'Yönetmelik metni',
+          'shares': [
+            {
+              'unit_id': 'unit-1',
+              'unit_label': 'A Blok D:1',
+              'fixed_amount': '2.00',
+              'consumption_amount': '3.00',
+              'total_amount': '5.00',
+              'reading_missing': false,
+            },
+          ],
+          'readings': <Object?>[],
+        };
+      await _open(tester, (context) => showHeatPeriods(context, repo));
+      await _tap(tester, 'finance_ops_heat_11');
+      expect(
+        find.textContaining('Tüketim payı sayaç okumalarına'),
+        findsOneWidget,
+      );
+      expect(find.text('Yönetmelik metni'), findsNothing);
+      await tester.tap(find.text('Mevzuat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yönetmelik metni'), findsOneWidget);
+      await _tap(tester, 'finance_ops_heat_approve');
+      expect(find.text('Isınma gideri onayı'), findsOneWidget);
+      expect(find.text('Isınma giderini tahakkuk ettir'), findsNothing);
+      expect(find.text('Tahakkuk ettir (₺10,99)'), findsOneWidget);
+    },
+  );
+
   // covers: SC-11-11-05
   testWidgets('heating form rejects a share above 100 and previews the split', (
     tester,

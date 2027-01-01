@@ -496,6 +496,7 @@ async fn the_only_auditors_signature_completes_beside_their_person_card() {
 }
 
 #[tokio::test]
+// covers: SC-07-24-13
 async fn signed_audit_report_and_pdf_keep_close_warnings_and_accepted_reasons() {
     let state = closed_year_fixture(&["auditor-1"]).await;
     {
@@ -576,11 +577,12 @@ async fn signed_audit_report_and_pdf_keep_close_warnings_and_accepted_reasons() 
     assert!(!view.open_findings.iter().any(|f| f.contains("[Uyarı]")));
 
     let pdf_doc = audit_report_pdf(&state, SITE, 2026).await.unwrap();
+    assert!(!pdf_doc.document.title.contains("(Y3)"));
     let findings_section = pdf_doc
         .document
         .sections
         .iter()
-        .find(|s| s.heading.as_deref() == Some("Açık bulgular"))
+        .find(|s| s.heading.as_deref() == Some("Kabul edilen uyarılar"))
         .expect("signed PDF retains open warnings section");
     assert!(findings_section
         .paragraphs

@@ -283,6 +283,7 @@ def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
     for path in (
         "/api/v1/fiscal-years/2026/year-end-pack",
         "/api/v1/fiscal-years/2026/unit-statements",
+        "/api/v1/fiscal-years/2026/unit-statements/pdf",
         f"/api/v1/fiscal-years/2026/units/{unit}/statement",
         f"/api/v1/fiscal-years/2026/units/{unit}/statement/pdf",
         f"/api/v1/residents/{unit}/year-statements/2026/pdf",

@@ -280,7 +280,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
     final live = controller.collection;
     if (live == null) return null;
     return 'Tahakkuk: ${formatTry(live.accrued)} · '
-        'Tahsil: ${formatTry(live.collectedByClose + live.collectedAfterClose)} · '
+        'Tahsilat: ${formatTry(live.collectedByClose + live.collectedAfterClose)} · '
         'Açık: ${formatTry(live.currentOutstanding)}';
   }
 
@@ -438,12 +438,12 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
                   'Aidat: ${formatTry(latest.accrued - latest.lateFees!)}',
                   'Gecikme bedeli: ${formatTry(latest.lateFees!)}',
                 ],
-                'Tahsil: ${formatTry(latest.collected)}',
+                'Tahsilat: ${formatTry(latest.collected)}',
                 'Açık: ${formatTry(latest.outstanding)}',
                 'Düzeltme: ${formatTry(latest.corrections)}',
               ]),
               _figures('Kapanıştan sonra tahsil edilen (güncel)', [
-                'Tahsil: ${formatTry(live.collectedAfterClose)}',
+                'Tahsilat: ${formatTry(live.collectedAfterClose)}',
                 'Tahsil edilen gecikme bedeli: ${formatTry(live.lateFeesAfterClose)}',
                 'Tahakkuk eden gecikme bedeli (net): ${formatTry(live.chargedLateFeesAfterClose)}',
                 'Düzeltme: ${formatTry(live.correctionsAfterClose)}',

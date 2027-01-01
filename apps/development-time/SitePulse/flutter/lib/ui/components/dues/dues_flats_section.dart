@@ -325,7 +325,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
             ),
           ),
         ),
-        tip: 'KMK Madde 20 uyarınca vadesinde ödenmeyen aidatlara aylık %5 gecikme tazminatı uygulanır.',
+        tip: 'Yasal gecikme tazminatı: vadesinde ödenmeyen aidatlara aylık %5 uygulanır (KMK m.20).',
       );
     }
 

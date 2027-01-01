@@ -68,6 +68,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     repository: widget.periodRepository,
   );
   AutoCloseAttention? _attention;
+  String? _attentionRetryDate;
   String? _attentionCheck;
 
   DuesPeriodItem? get _oldestOpen =>
@@ -81,8 +82,8 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
 
   /// Why the automatic close did not run (#1718).
   Future<void> _loadAttention() async {
-    final attention =
-        (await _closeController.loadSiteMode())?.autoCloseAttention;
+    final mode = await _closeController.loadSiteMode();
+    final attention = mode?.autoCloseAttention;
     final period = _oldestOpen;
     CloseEvaluation? evaluation;
     if (attention == AutoCloseAttention.reviewChecks && period != null) {
@@ -92,6 +93,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     final blocked = evaluation?.checks.where((c) => c.isBlocked).firstOrNull;
     setState(() {
       _attention = attention;
+      _attentionRetryDate = mode?.autoCloseRetryDate;
       _attentionCheck = blocked == null
           ? null
           : monthCheckWording(blocked.checkId).$2;
@@ -315,6 +317,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
             child: AutoCloseAttentionCard(
               attention: attention,
               period: open,
+              retryDate: _attentionRetryDate,
               check: _attentionCheck,
               closeInFlight: false,
               viewerIsAccountant: true,

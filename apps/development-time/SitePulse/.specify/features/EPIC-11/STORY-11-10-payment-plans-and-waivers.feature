@@ -70,3 +70,10 @@ Feature: Payment plans, waivers and write-offs
     Given a pending plan total differs from the current open debt
     When the manager views the plan card
     Then the card flags the current open debt and asks for a new plan before approval
+
+  @SC-11-10-09 @layer:flutter @linked @core @role_manager
+  Scenario: The requester's own pending waiver says Geri çek and who approves
+    Given the requester's own pending penalty waiver
+    When the manager reads the waiver card
+    Then the action says Geri çek and the confirmation uses the same word
+    And the card names who approves it

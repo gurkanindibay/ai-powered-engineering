@@ -83,6 +83,20 @@ pub(crate) fn has_reopened_period(
     })
 }
 
+/// Local date on which the pending close reminder's three-day wait ends.
+pub(crate) fn automatic_close_retry_date(
+    inner: &AppStateInner,
+    site: &Site,
+    now: chrono::DateTime<Utc>,
+) -> Option<NaiveDate> {
+    let today = crate::domain::clock::local_date(&site.timezone, now);
+    let target = crate::domain::accrual_schedule::previous_period(BillingPeriod::of_date(today));
+    let notices = CloseDeadlineNotices::new(&site.id, target);
+    let sent = notices.latest_sent(inner)?;
+    let retry = crate::domain::clock::local_date(&site.timezone, sent) + chrono::Days::new(3);
+    (retry > today).then_some(retry)
+}
+
 /// Read-only view of the same prerequisites the scheduler uses.
 pub(crate) fn automatic_close_attention(
     inner: &AppStateInner,

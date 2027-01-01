@@ -177,24 +177,23 @@ class _ResidentCapitalProjectDetailsPageState
     final anchor = _accruedShareAnchor();
     if (anchor != null && project.totalBudget > Decimal.zero) {
       final (due, inst) = anchor;
-      final share = (due.principalAmount *
-              project.totalBudget /
-              inst.installmentBudget)
-          .toDecimal(scaleOnInfinitePrecision: 12)
-          .round(scale: 2);
+      final share =
+          (due.principalAmount * project.totalBudget / inst.installmentBudget)
+              .toDecimal(scaleOnInfinitePrecision: 12)
+              .round(scale: 2);
       return (
         share,
-        'Dairenizin toplam payı, tahakkuk eden '
-            '${formatTry(due.principalAmount)} taksitten hesaplandı.',
+        'Dairenizin toplam payı, tahakkuk eden taksit borcu '
+            '(${formatTry(due.principalAmount)}) üzerinden hesaplandı.',
       );
     }
     if (project.allocationBasis != 'BY_LAND_SHARE' &&
         project.totalUnitsCount > 0 &&
         project.totalBudget > Decimal.zero) {
-      final share = (project.totalBudget /
-              Decimal.fromInt(project.totalUnitsCount))
-          .toDecimal(scaleOnInfinitePrecision: 12)
-          .round(scale: 2);
+      final share =
+          (project.totalBudget / Decimal.fromInt(project.totalUnitsCount))
+              .toDecimal(scaleOnInfinitePrecision: 12)
+              .round(scale: 2);
       return (share, 'Eşit paylaşım (${project.totalUnitsCount} daire)');
     }
     return null;
@@ -267,7 +266,11 @@ class _ResidentCapitalProjectDetailsPageState
         SpTone.neutral,
         Icons.schedule,
       ),
-      null => ('Dairenize borç yok', SpTone.neutral, Icons.remove_circle_outline),
+      null => (
+        'Dairenize borç yok',
+        SpTone.neutral,
+        Icons.remove_circle_outline,
+      ),
       _ => ('Ödeme bekliyor', SpTone.warning, Icons.schedule),
     };
     final estimated = due == null && !installment.isAccrued
@@ -278,34 +281,37 @@ class _ResidentCapitalProjectDetailsPageState
         due.status != DebtStatus.paid &&
         due.id.isNotEmpty &&
         widget.onPayInstallment != null;
-    return ListTile(
-      key: Key(
-        'resident_capital_installment_${installment.installmentNumber}',
-      ),
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: tone.accent(context)),
-      title: Text('${installment.installmentNumber}. Taksit'),
-      subtitle: Text(
-        'Son ödeme: ${trDay(installment.dueDate.toIso8601String())}',
-      ),
-      onTap: canPayThis ? () => _pay(due.id) : null,
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (due != null)
-            // A settled due has nothing left to pay; show what was charged.
-            Text(
-              formatTry(
-                due.status == DebtStatus.paid
-                    ? due.principalAmount
-                    : due.totalAmount,
-              ),
-            )
-          else if (estimated != null)
-            Text('Tahmini ${formatTry(estimated)}'),
-          SpStatusBadge(label: label, tone: tone),
-        ],
+    return testId(
+      'resident_capital_installment_${installment.installmentNumber}',
+      ListTile(
+        key: Key(
+          'resident_capital_installment_${installment.installmentNumber}',
+        ),
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(icon, color: tone.accent(context)),
+        title: Text('${installment.installmentNumber}. Taksit'),
+        subtitle: Text(
+          'Son ödeme: ${trDay(installment.dueDate.toIso8601String())}',
+        ),
+        onTap: canPayThis ? () => _pay(due.id) : null,
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (due != null)
+              // A settled due has nothing left to pay; show what was charged.
+              Text(
+                formatTry(
+                  due.status == DebtStatus.paid
+                      ? due.principalAmount
+                      : due.totalAmount,
+                ),
+              )
+            else if (estimated != null)
+              Text('Tahmini ${formatTry(estimated)}'),
+            SpStatusBadge(label: label, tone: tone),
+          ],
+        ),
       ),
     );
   }

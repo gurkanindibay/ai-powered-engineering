@@ -531,6 +531,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // covers: SC-07-18-31
+    expect(find.textContaining('Denetim bulgusu'), findsOneWidget);
     expect(find.text('2026-10 · 1 kontrol engelliyor'), findsOneWidget);
     expect(
       find.text('2026-10 kapanışı 10 gün gecikti (son gün 10.11.2026)'),

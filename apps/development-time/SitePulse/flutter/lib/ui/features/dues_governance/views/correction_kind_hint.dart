@@ -7,7 +7,7 @@ Widget correctionKindHint(AccrualCorrectionKind kind) =>
     ? const Padding(
         padding: EdgeInsets.only(top: 4),
         child: Text(
-          'Kira dönemine göre paylaştır: borç, gün sayısına göre paylara bölünür.',
+          'Kira dönemine göre paylaştır: borç, gün sayısına göre bölünür.',
           style: TextStyle(fontSize: 12),
         ),
       )

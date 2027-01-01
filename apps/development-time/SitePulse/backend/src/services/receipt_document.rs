@@ -648,7 +648,7 @@ mod tests {
 
     #[test]
     fn long_642_income_label_fits_in_label_column_without_crossing_value_column() {
-        let label = "Gelir · 642 Gecikme tazminatı gelirleri (KMK 20)";
+        let label = "Gelir · 642 Gecikme tazminatı gelirleri (KMK m.20)";
         let value = "₺1.150,00";
         let (label_lines, value_lines) = layout_document_row(label, value);
         assert_eq!(label_lines, vec![label]);
@@ -677,7 +677,7 @@ mod tests {
                 heading: Some("1. Gelir ve gider raporu".to_string()),
                 rows: vec![
                     (
-                        "Gelir · 642 Gecikme tazminatı gelirleri (KMK 20)".to_string(),
+                        "Gelir · 642 Gecikme tazminatı gelirleri (KMK m.20)".to_string(),
                         "₺1.150,00".to_string(),
                     ),
                     (label.to_string(), value.to_string()),

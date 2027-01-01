@@ -124,7 +124,8 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
     final isOwner = widget.isOwner;
     final dues = controller.primaryDues;
     final isHistorical = controller.activeUnitIsHistorical;
-    final hasNoActiveView = controller.activeUnit.id.isEmpty ||
+    final hasNoActiveView =
+        controller.activeUnit.id.isEmpty ||
         (isHistorical && dues.totalAmount <= Decimal.zero);
     if (hasNoActiveView) {
       return Column(
@@ -148,11 +149,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         ? unit.siteName
         : '${unit.siteName} • ${unit.displayLabel}';
     final primary = <Widget>[
-      _buildStatementEntryCard(
-        context,
-        unit.id,
-        statementSubtitle,
-      ),
+      _buildStatementEntryCard(context, unit.id, statementSubtitle),
       const SizedBox(height: 16),
       if (isHistorical) ...[
         SpGuidanceCard(
@@ -162,8 +159,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
           title: unit.displayLabel.isEmpty
               ? 'Geçmiş Dönem Borcu'
               : 'Geçmiş Daire Borcu (${unit.displayLabel})',
-          message:
-              'Bu dairedeki ikametiniz sona ermiş olsa da adınıza tahakkuk eden ödenmemiş borçlar bulunmaktadır. Hesap Ekstresi üzerinden borçlarınızı seçip ödeyebilirsiniz.',
+          message: 'Bu dairedeki ikametiniz sona ermiş olsa da adınıza tahakkuk eden ödenmemiş borçlar bulunmaktadır. Hesap Ekstresi üzerinden borçlarınızı seçip ödeyebilirsiniz.',
         ),
         const SizedBox(height: 12),
       ],
@@ -180,7 +176,9 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
       HeroBalanceCard(
         dues: dues,
         showOwnerBadge: isOwner && !isHistorical,
-        jointlyLiableTotal: isOwner && !isHistorical ? unit.jointlyLiableTotal : null,
+        jointlyLiableTotal: isOwner && !isHistorical
+            ? unit.jointlyLiableTotal
+            : null,
         myUnits: isHistorical ? const [] : controller.myUnits,
         unitId: unit.id,
         onSwitchUnit: _switchUnit,
@@ -190,8 +188,12 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         advancePayment: isHistorical ? Decimal.zero : unit.advancePayment,
         virtualIban: isHistorical ? null : unit.virtualIban,
         isHistoricalUnit: isHistorical,
-        capitalDues: isOwner && !isHistorical ? controller.capitalDues : const [],
-        onCapitalProjectPressed: isOwner && !isHistorical ? _openCapitalProjectDetails : null,
+        capitalDues: isOwner && !isHistorical
+            ? controller.capitalDues
+            : const [],
+        onCapitalProjectPressed: isOwner && !isHistorical
+            ? _openCapitalProjectDetails
+            : null,
         isLoadingCapitalProjectDetails: _isLoadingCapitalProjectDetails,
         onPayPressed: isHistorical
             ? () => _openStatementToPay()
@@ -332,7 +334,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
                         if (jointlyLiable > Decimal.zero) ...[
                           const SizedBox(height: 4),
                           Text(
-                            'Kiracı borcundan müteselsil sorumluluk (KMK 22): '
+                            'Kiracı borcundan müşterek sorumluluk (KMK 22): '
                             '${formatTry(jointlyLiable)}',
                             style: TextStyle(
                               color: AppColors.textPrimary(context),

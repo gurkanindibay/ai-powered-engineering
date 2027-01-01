@@ -267,6 +267,13 @@ void main() {
       // covers: SC-10-06-09
       expect(find.text('Ödenmemiş taksit borcu'), findsOneWidget);
       expect(find.text('Tahakkuk Eden Borç'), findsOneWidget);
+      // covers: SC-10-06-10
+      expect(
+        find.textContaining(
+          'tahakkuk eden taksit borcu (₺5.000,00) üzerinden hesaplandı',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('₺10.000,00'), findsNWidgets(2));
       expect(find.text('Tahmini ₺5.000,00'), findsOneWidget);
 

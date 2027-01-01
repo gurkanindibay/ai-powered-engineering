@@ -63,3 +63,9 @@ Feature: Resident view separates operational and capital dues
     When the breakdown figures render
     Then the remaining share is labelled as unpaid installment debt
     And the total share explains which accrued installment it was calculated from
+
+  @SC-10-06-10 @layer:flutter @linked @core @role_homeowner
+  Scenario: The capital share note names the accrued installment debt figure
+    Given an accrued capital installment
+    When the resident opens the project detail
+    Then the note says the flat share is calculated from the accrued installment debt

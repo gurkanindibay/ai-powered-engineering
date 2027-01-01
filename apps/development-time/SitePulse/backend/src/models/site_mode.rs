@@ -47,11 +47,15 @@ pub struct SiteModeResponse {
     /// Why an enabled automatic close still needs attention, if overdue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_close_attention: Option<AutoCloseAttention>,
+    /// Local date (YYYY-MM-DD) of the next automatic close retry while a
+    /// close reminder waits out its three-day notice window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_close_retry_date: Option<String>,
     /// The caller may switch the mode (PM-1).
     pub can_switch: bool,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum AutoCloseAttention {
     ReminderPending,

@@ -173,3 +173,9 @@ Feature: Official digital payment receipt and voucher export
     When a card payment for three months is captured as an advance
     Then the receipt shows the credited amount and resulting advance balance
     And it shows the estimated months covered
+
+  @SC-09-04-22 @layer:flutter @linked @core @role_homeowner
+  Scenario: An advance receipt matches the advance movement name
+    Given a receipt that only loaded the advance balance
+    When the resident reads the account statement
+    Then its title reads Avans yükleme followed by the amount

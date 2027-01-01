@@ -131,7 +131,7 @@ pub fn apply_period_reopen(
                     today,
                     reference_key: &ref_key,
                     subject: &format!("{} yeniden açıldı", year_num),
-                    body: "Dönem yeniden açıldığı için mali yıl yeniden açıldı (Y5).",
+                    body: "Dönem yeniden açıldığı için mali yıl yeniden açıldı.",
                     requester_ref: None,
                     closer_ref: None,
                 },

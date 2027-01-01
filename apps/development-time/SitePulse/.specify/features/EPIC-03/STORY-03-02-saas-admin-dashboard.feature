@@ -91,3 +91,9 @@ Feature: SaaS super admin management dashboard
     When the platform administrator changes its address
     Then the site audit contains the previous and new addresses
     And unrelated personal addresses remain excluded
+
+  @SC-03-02-07 @layer:flutter @linked @core @role_saas
+  Scenario: The site attention KPI omits parenthetical list wording
+    Given a SaaS admin dashboard with a site needing attention
+    When the dashboard KPI is shown
+    Then its label reads Dikkat gerektiren site without Listede

@@ -37,7 +37,9 @@ class StatementReceiptRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final months = _months.isEmpty ? 'Avans' : _months;
+    final months = _months.isEmpty
+        ? (receipt.isAdvanceOffset ? 'Avanstan mahsup' : 'Avans yükleme')
+        : _months;
     final subtitle = [
       receipt.receiptNumber,
       ?_day,
@@ -74,8 +76,7 @@ class StatementReceiptRow extends StatelessWidget {
           IconButton(
             tooltip: 'PDF indir',
             icon: const Icon(Icons.picture_as_pdf_outlined),
-            onPressed: () =>
-                downloadReceiptPdf(context, receipt.receiptNumber),
+            onPressed: () => downloadReceiptPdf(context, receipt.receiptNumber),
           ),
         ),
       ),
@@ -99,7 +100,14 @@ class StatementReceiptRow extends StatelessWidget {
             children: [
               for (final (label, value) in [
                 ('Tutar', formatTry(receipt.totalAmount)),
-                ('Ödenen ay', _months.isEmpty ? 'Avans' : _months),
+                (
+                  'Ödenen ay',
+                  _months.isEmpty
+                      ? (receipt.isAdvanceOffset
+                            ? 'Avanstan mahsup'
+                            : 'Avans yükleme')
+                      : _months,
+                ),
                 ('Tarih', _day ?? '—'),
                 if (_payerLabel != null) ('Ödeyen', _payerLabel!),
                 if (_notes.isNotEmpty) ('Durum', _notes.join(' · ')),
@@ -111,11 +119,10 @@ class StatementReceiptRow extends StatelessWidget {
                 ),
               const SizedBox(height: 12),
               FilledButton.icon(
-                  onPressed: () =>
-                      downloadReceiptPdf(ctx, receipt.receiptNumber),
-                  icon: const Icon(Icons.picture_as_pdf_outlined),
-                  label: const Text('Makbuz PDF indir'),
-                ),
+                onPressed: () => downloadReceiptPdf(ctx, receipt.receiptNumber),
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Makbuz PDF indir'),
+              ),
             ],
           ),
         ),

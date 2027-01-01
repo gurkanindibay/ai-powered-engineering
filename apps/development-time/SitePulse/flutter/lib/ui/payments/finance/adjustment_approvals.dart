@@ -54,11 +54,12 @@ class AdjustmentApprovals extends StatelessWidget {
   }
 
   Future<void> _reject(BuildContext context, AdjustmentItem a) async {
+    final own = a.isOwnRequest;
     final note = await showSpTextPrompt(
       context: context,
-      title: 'Talebi reddet',
-      label: 'Gerekçe',
-      submitLabel: 'Reddet',
+      title: own ? 'Talebi geri çek' : 'Talebi reddet',
+      label: own ? 'Geri çekme gerekçesi' : 'Gerekçe',
+      submitLabel: own ? 'Geri çek' : 'Reddet',
     );
     if (note != null) await onDecide(a, false, note);
   }

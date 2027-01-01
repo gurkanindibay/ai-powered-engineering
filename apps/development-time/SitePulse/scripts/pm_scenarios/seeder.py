@@ -256,7 +256,7 @@ PM_CHECKLISTS: dict[str, list[str]] = {
         "Test period re-open request and audit trail",
     ],
     "F8": [
-        "Verify capital project 'Exterior Facade Insulation' with ₺105,000.00 total budget",
+        "Verify capital project 'Dış Cephe Mantolama' with ₺105,000.00 total budget",
         "Verify 1st installment accrued (₺35,000.00) across 7 units (₺5,000.00 per unit)",
         "Verify unit A-6 holds ₺1,250.00 operational advance ready for inter-ledger virman",
         "Verify contractor 'Özkan Yalıtım İnşaat A.Ş.' record ready for milestone disbursement",
@@ -711,16 +711,16 @@ def build_f8_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
     statements = [
         "BEGIN;",
         f"INSERT INTO capital_projects (site_id, title, category, description, total_budget, allocation_basis, target_start_date, target_completion_date, contractor_name, contractor_tax_no, contractor_iban, contract_amount, status) "
-        f"VALUES ({site}, 'Exterior Facade Insulation', 'FACADE_INSULATION', 'Comprehensive exterior insulation and thermal wrapping project', 105000.00, 'BY_LAND_SHARE', DATE '2026-11-01', DATE '2027-02-28', 'Özkan Yalıtım İnşaat A.Ş.', '1234567890', 'TR330006100519786457841326', 105000.00, 'ACTIVE');",
+        f"VALUES ({site}, 'Dış Cephe Mantolama', 'FACADE_INSULATION', 'Kapsamlı dış cephe yalıtımı ve ısı kaplama projesi', 105000.00, 'BY_LAND_SHARE', DATE '2026-11-01', DATE '2027-02-28', 'Özkan Yalıtım İnşaat A.Ş.', '1234567890', 'TR330006100519786457841326', 105000.00, 'ACTIVE');",
         f"INSERT INTO capital_project_installments (project_id, installment_number, total_installments, due_date, installment_budget, percentage, is_accrued, accrued_at) "
         f"SELECT id, 1, 3, DATE '2026-11-30', 35000.00, 33.34, TRUE, TIMESTAMPTZ '2026-11-19 10:00:00+03' "
-        f"FROM capital_projects WHERE site_id = {site} AND title = 'Exterior Facade Insulation';",
+        f"FROM capital_projects WHERE site_id = {site} AND title = 'Dış Cephe Mantolama';",
         f"INSERT INTO capital_project_installments (project_id, installment_number, total_installments, due_date, installment_budget, percentage, is_accrued) "
         f"SELECT id, 2, 3, DATE '2026-12-31', 35000.00, 33.33, FALSE "
-        f"FROM capital_projects WHERE site_id = {site} AND title = 'Exterior Facade Insulation';",
+        f"FROM capital_projects WHERE site_id = {site} AND title = 'Dış Cephe Mantolama';",
         f"INSERT INTO capital_project_installments (project_id, installment_number, total_installments, due_date, installment_budget, percentage, is_accrued) "
         f"SELECT id, 3, 3, DATE '2027-01-31', 35000.00, 33.33, FALSE "
-        f"FROM capital_projects WHERE site_id = {site} AND title = 'Exterior Facade Insulation';",
+        f"FROM capital_projects WHERE site_id = {site} AND title = 'Dış Cephe Mantolama';",
     ]
     u7 = u_ids[6] if len(u_ids) > 6 else None
     if u7 is not None:
@@ -736,7 +736,7 @@ def build_f8_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
         statements.append(
             f"INSERT INTO dues_liabilities (unit_id, period, debtor_type, expense_type, liable_person_id, principal_amount, due_date, effective_due_date, status, delay_penalty, paid_principal, paid_penalty, paid_amount, capital_project_id, installment_number, created_at) "
             f"SELECT {uid}, cp.title || ': Taksit 1/3', 'OWNER', 'CAPITAL_DUES', COALESCE(u.owner_person_id, (SELECT owner_person_id FROM units WHERE site_id = {site} AND owner_person_id IS NOT NULL ORDER BY unit_number LIMIT 1)), 5000.00, DATE '2026-11-30', DATE '2026-11-30', 'PENDING', 0.00, 0.00, 0.00, 0.00, cp.id, 1, TIMESTAMPTZ '2026-11-19 10:00:00+03' "
-            f"FROM units u, capital_projects cp WHERE u.id = {uid} AND cp.site_id = {site} AND cp.title = 'Exterior Facade Insulation';"
+            f"FROM units u, capital_projects cp WHERE u.id = {uid} AND cp.site_id = {site} AND cp.title = 'Dış Cephe Mantolama';"
         )
     statements.append("COMMIT;")
     return " ".join(statements)

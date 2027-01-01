@@ -486,8 +486,8 @@ pub async fn get_resident_dashboard(
             // Itemized KMK delay penalty row
             transactions.push(AccountTransactionDto {
                 id: format!("{}-penalty", due.id),
-                title: "KMK Gecikme Tazminatı".to_string(),
-                subtitle: format!("{} Gecikme Zammı", due.period),
+                title: "Yasal gecikme tazminatı".to_string(),
+                subtitle: format!("{} · aylık %5 (KMK m.20)", due.period),
                 amount: due.delay_penalty,
                 date: today.format("%d.%m.%Y").to_string(),
                 is_credit: false,

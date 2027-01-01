@@ -22,6 +22,17 @@ pub const HEAT_NOTE: &str = "Paylaşım: toplam giderin tüketim payı ısı pay
 
 pub const HEAT_ALLOCATION_KEYS: [&str; 3] = ["AREA_M2", "LAND_SHARE", "EQUAL"];
 
+/// The due period of a heating share: prefixed once with the debt type, never
+/// repeated when the period label already names it (UX11-6).
+fn heating_period_label(label: &str) -> String {
+    let trimmed = label.trim();
+    if crate::services::dues_ledger::fold_turkish(trimmed).contains("isinma") {
+        trimmed.to_string()
+    } else {
+        format!("Isınma {trimmed}")
+    }
+}
+
 fn parse_key(key: Option<&str>) -> FinanceResult<String> {
     let key = key.unwrap_or("AREA_M2").trim().to_uppercase();
     if !HEAT_ALLOCATION_KEYS.contains(&key.as_str()) {
@@ -649,7 +660,7 @@ impl HeatShareService {
                 let due = DuesLiability {
                     id: String::new(),
                     unit_id: s.unit_id.clone(),
-                    period: format!("Isınma {}", period.label),
+                    period: heating_period_label(&period.label),
                     principal_amount: s.total_amount,
                     delay_penalty: Decimal::ZERO,
                     total_amount: s.total_amount,
@@ -689,6 +700,19 @@ impl HeatShareService {
 mod unit_inventory_tests {
     use super::{missing_reading_labels, HeatShareView};
     use rust_decimal::Decimal;
+
+    #[test]
+    fn heating_period_label_prefixes_the_debt_type_once() {
+        assert_eq!(super::heating_period_label("Ocak 2026"), "Isınma Ocak 2026");
+        assert_eq!(
+            super::heating_period_label("Isınma Ekim 2026"),
+            "Isınma Ekim 2026"
+        );
+        assert_eq!(
+            super::heating_period_label("Ekim 2026 isinma"),
+            "Ekim 2026 isinma"
+        );
+    }
 
     #[test]
     fn approval_ignores_stale_memory_unit_when_database_inventory_is_canonical() {

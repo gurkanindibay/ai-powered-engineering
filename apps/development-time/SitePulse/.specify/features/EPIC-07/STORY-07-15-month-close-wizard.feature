@@ -76,3 +76,16 @@ Feature: Month close wizard
     Given a reopened month has a previous closing snapshot
     When the accountant reaches the re-close confirmation
     Then the card shows the previous version and the new accrued, collected and open amounts
+
+  @SC-07-15-13 @layer:flutter @linked @edge @role_accountant
+  Scenario: The automatic close card names the retry date and the reason
+    Given an automatic close waiting out the three-day reminder notice
+    When the accountant reads the automatic close card
+    Then the card says the waiting period is the reason
+    And it names the date the automatic close will be retried
+
+  @SC-07-15-14 @layer:flutter @linked @core @role_manager
+  Scenario: The close confirmation lists its rules as short bullets
+    Given the manager reaches the close confirmation step
+    When the reopening rules are shown
+    Then each rule is a separate bullet line

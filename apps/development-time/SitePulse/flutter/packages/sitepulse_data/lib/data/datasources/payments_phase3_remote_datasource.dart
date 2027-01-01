@@ -116,6 +116,9 @@ class PaymentsPhase3RemoteDatasource {
           .map(FiscalYearUnitStatement.fromJson)
           .toList();
 
+  Future<List<int>> annualUnitStatementsPdf(int year) =>
+      _bytes('/api/v1/fiscal-years/$year/unit-statements/pdf');
+
   Future<FiscalYearUnitStatement> annualUnitStatement(
     int year,
     String unitId,
@@ -310,11 +313,10 @@ class PaymentsPhase3RemoteDatasource {
   Future<Map<String, dynamic>> requestBillingPeriodReopenWithLaterMonths(
     String periodId,
     String reason,
-  ) async =>
-      (await _post('/api/v1/dues/periods/$periodId/reopen-with-later-months', {
-            'reason': reason,
-          }))
-          as Map<String, dynamic>;
+  ) async => (await _post(
+    '/api/v1/dues/periods/$periodId/reopen-with-later-months',
+    {'reason': reason},
+  )) as Map<String, dynamic>;
 
   /// Units whose sent statements a reopen could change (RO-7).
   Future<ReopenImpact> reopenImpact(
@@ -322,9 +324,8 @@ class PaymentsPhase3RemoteDatasource {
     bool includeLaterMonths = false,
   }) async => ReopenImpact.fromJson(
     (await _get('/api/v1/dues/periods/$periodId/reopen-impact', {
-          'include_later_months': includeLaterMonths.toString(),
-        }))
-        as Map<String, dynamic>,
+      'include_later_months': includeLaterMonths.toString(),
+    })) as Map<String, dynamic>,
   );
 
   Future<List<PeriodReopenRequest>> periodReopenRequests({
@@ -575,12 +576,10 @@ class PaymentsPhase3RemoteDatasource {
     String unitId, {
     required String debtorType,
   }) async {
-    final result =
-        (await _post('/api/v1/collections/reminders', {
-              'unit_id': unitId,
-              'debtor_type': debtorType,
-            }))
-            as Map<String, dynamic>;
+    final result = (await _post('/api/v1/collections/reminders', {
+      'unit_id': unitId,
+      'debtor_type': debtorType,
+    })) as Map<String, dynamic>;
     final status = result['status'].toString();
     if (status == 'SENT' && (result['failed_recipients'] as num? ?? 0) > 0) {
       return 'PARTIAL';
@@ -668,11 +667,10 @@ class PaymentsPhase3RemoteDatasource {
           .map(AdjustmentItem.fromJson)
           .toList();
 
-  Future<void> decideAdjustment(int id, bool approve, {String? note}) =>
-      _post('/api/v1/adjustments/$id/decide', {
-        'approve': approve,
-        if (note != null) 'note': note,
-      });
+  Future<void> decideAdjustment(int id, bool approve, {String? note}) => _post(
+    '/api/v1/adjustments/$id/decide',
+    {'approve': approve, if (note != null) 'note': note},
+  );
 
   Future<Map<String, dynamic>> runDunning({bool preview = false}) async =>
       (await _post('/api/v1/dunning/run', {'preview': preview}))
@@ -705,9 +703,8 @@ class PaymentsPhase3RemoteDatasource {
   Future<ManagementOverview> completeHandover({String? targetUserId}) async =>
       ManagementOverview.fromJson(
         (await _post('/api/v1/management-terms/handover-complete', {
-              if (targetUserId != null) 'target_user_id': targetUserId,
-            }))
-            as Map<String, dynamic>,
+          if (targetUserId != null) 'target_user_id': targetUserId,
+        })) as Map<String, dynamic>,
       );
 
   Future<void> setManagementTermYears(int years) async {

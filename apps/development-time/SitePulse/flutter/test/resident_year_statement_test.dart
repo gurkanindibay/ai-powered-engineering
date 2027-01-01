@@ -54,6 +54,9 @@ void main() {
     ]);
 
     expect(find.text('Yıllık ekstre'), findsOneWidget);
+    // covers: SC-07-20-27
+    expect(find.text('Açılış bakiyesi'), findsOneWidget);
+    expect(find.textContaining('Devreden bakiye'), findsNothing);
     expect(find.textContaining('Aşağıdaki güncel borç'), findsOneWidget);
     expect(find.text('2027 · Kat maliki · Kesinleşti'), findsOneWidget);
     expect(find.textContaining('462,50'), findsOneWidget);

@@ -318,14 +318,14 @@ pub async fn record_assembly_decision(
                 PeriodNotificationEvent::YearLocked,
                 format!("{fiscal_year} mali yılı kilitlendi"),
                 format!(
-                    "{fiscal_year} mali yılı genel kurul kararı (#{decision_number}) ile onaylandı ve kilitlendi (Y4)."
+                    "{fiscal_year} mali yılı genel kurul kararı (#{decision_number}) ile onaylandı ve kilitlendi."
                 ),
             ),
             AssemblyDecisionOutcome::Rejected => (
                 PeriodNotificationEvent::YearAssemblyRejected,
                 format!("{fiscal_year} genel kurul onaylamadı"),
                 format!(
-                    "{fiscal_year} mali yılı hesapları genel kurul kararı (#{decision_number}) ile reddedildi (Y6)."
+                    "{fiscal_year} mali yılı hesapları genel kurul kararı (#{decision_number}) ile reddedildi."
                 ),
             ),
         };
