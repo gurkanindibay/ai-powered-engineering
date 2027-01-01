@@ -155,7 +155,7 @@ void main() {
       );
       expect(find.byKey(const Key('change_password_error')), findsNothing);
       await tester.enterText(next, 'Better-passphrase-2026!');
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(
         find.text(
           'Şifre çok yaygın. Tahmin edilmesi daha zor bir şifre seçin.',
