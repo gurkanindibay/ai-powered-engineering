@@ -65,11 +65,14 @@ def by_id_prefix(page: Page, prefix: str) -> Locator:
     return page.locator(f'[{ID_ATTR}^="{prefix}"]')
 
 
-def scroll_into_view(page: Page, target: Locator, steps: int = 12) -> None:
-    """Scroll Flutter's canvas until `target` is inside the viewport.
+def scroll_into_view(
+    page: Page, target: Locator, steps: int = 12, margin: int = 120
+) -> None:
+    """Scroll Flutter's canvas until `target` is clear of fixed header/footer bars.
 
     Flutter web paints inside a canvas, so DOM scrollIntoView does not move the
-    app; a wheel event over the viewport does.
+    app; a wheel event over the viewport does. A target merely inside the raw
+    viewport can still sit behind the bottom navigation, so keep a safe margin.
     """
     viewport = page.viewport_size or page.evaluate(
         "() => ({width: window.innerWidth, height: window.innerHeight})"
@@ -80,12 +83,12 @@ def scroll_into_view(page: Page, target: Locator, steps: int = 12) -> None:
         box = target.bounding_box()
         if box is None:
             return
-        if box["y"] >= 0 and box["y"] + box["height"] <= viewport["height"]:
+        if box["y"] >= margin and box["y"] + box["height"] <= viewport["height"] - margin:
             return
-        page.mouse.wheel(0, -400 if box["y"] < 0 else 400)
+        page.mouse.wheel(0, -400 if box["y"] < margin else 400)
         wait_for_frames(page)
     raise AssertionError(
-        f"{target} remained outside viewport {viewport} after {steps} wheel steps "
+        f"{target} remained behind fixed chrome in viewport {viewport} after {steps} wheel steps "
         f"(last bounding_box={box})"
     )
 
