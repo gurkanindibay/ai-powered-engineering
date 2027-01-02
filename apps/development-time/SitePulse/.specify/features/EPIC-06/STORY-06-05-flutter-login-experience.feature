@@ -84,3 +84,4 @@ Feature: Cross-platform Flutter login and registration experience
     Given the sign-in server returns HTTP 429
     When the user submits their credentials
     Then the sign-in screen displays the localized too-many-attempts message
+    And the message includes the server's retry delay when supplied

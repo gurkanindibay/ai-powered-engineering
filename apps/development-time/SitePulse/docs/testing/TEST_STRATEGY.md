@@ -11,8 +11,10 @@ Compact page-header widget tests cover inline action callbacks in both themes at
 
 Year-end PDF section tests verify Turkish budget and governance labels while
 preserving custom descriptions. Flutter session security tests verify localized
-HTTP 429 sign-in feedback for empty and JSON responses. These cover SC-07-20-24
+HTTP 429 sign-in feedback and server-provided retry delays for empty and JSON responses. These cover SC-07-20-24
 and SC-06-05-13.
+
+CORS router coverage checks that browsers can read the retry delay and request ID response headers.
 
 Navigation regression widget tests verify that resident privacy settings precede
 statement details and remain hidden from read-only staff, and that ownership
