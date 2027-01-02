@@ -63,8 +63,30 @@ extension _WaitingMonthsClose on _FiscalYearPageState {
     }
   }
 
-  Future<void> _startClose(int year) async {
-    await _pushYearCloseWizard(context, year, _repository, _periods);
-    if (mounted) await _load(year);
+  /// Whether an ended `OPEN` year can be moved to closing from this page.
+  bool _canStartOpenYear(FiscalYearOverview year) {
+    if (year.state != 'OPEN') return false;
+    final end = DateTime.tryParse(year.endDate ?? '');
+    if (end == null) return false;
+    final today = _siteToday ?? DateTime.now();
+    final day = DateTime(today.year, today.month, today.day);
+    return end.isBefore(day);
+  }
+
+  Future<void> _startYearClose(FiscalYearOverview year) async {
+    if (year.state == 'OPEN') {
+      try {
+        await _repository.startFiscalYearClose(year.year);
+      } catch (error) {
+        if (!mounted) return;
+        SpToast.error(context, AppStrings.userErrorMessage(error));
+        return;
+      }
+      if (!mounted) return;
+      await _load(year.year);
+      if (!mounted) return;
+    }
+    await _pushYearCloseWizard(context, year.year, _repository, _periods);
+    if (mounted) await _load(year.year);
   }
 }

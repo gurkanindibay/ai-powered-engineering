@@ -197,6 +197,10 @@ class PaymentsPhase3RemoteDatasource {
             as Map<String, dynamic>,
       );
 
+  Future<void> startFiscalYearClose(int year) async {
+    await _post('/api/v1/fiscal-years/$year/start', const <String, Object?>{});
+  }
+
   Future<void> closeFiscalYear(int year, Map<String, String> reasons) async {
     await _post('/api/v1/fiscal-years/$year/close', {
       'accepted_warnings': [

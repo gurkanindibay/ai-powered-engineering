@@ -423,6 +423,7 @@ routes! {
     get "/api/v1/fiscal-years" => handlers::list_fiscal_years, Require(FinanceRead);
     get "/api/v1/fiscal-years/{year}" => handlers::get_fiscal_year, Require(FinanceRead);
     get "/api/v1/fiscal-years/{year}/close-preview" => handlers::preview_fiscal_year_close, Require(PeriodClose);
+    post "/api/v1/fiscal-years/{year}/start" => handlers::start_fiscal_year_close, Require(PeriodClose);
     post "/api/v1/fiscal-years/{year}/close" => handlers::close_fiscal_year, Require(PeriodClose);
     get "/api/v1/fiscal-year-settings" => handlers::get_fiscal_year_settings, Require(FinanceRead);
     put "/api/v1/fiscal-year-settings" => handlers::update_fiscal_year_settings, Require(FinanceManage);

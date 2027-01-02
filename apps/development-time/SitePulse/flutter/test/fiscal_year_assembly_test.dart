@@ -81,6 +81,9 @@ class _FakeYears implements FiscalYearRepository {
       throw UnimplementedError();
 
   @override
+  Future<void> startFiscalYearClose(int year) => throw UnimplementedError();
+
+  @override
   Future<void> closeFiscalYear(int year, Map<String, String> reasons) =>
       throw UnimplementedError();
 

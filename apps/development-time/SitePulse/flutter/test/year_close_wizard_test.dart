@@ -39,6 +39,9 @@ class _Site {
   bool includeWarningDebtor = false;
   bool includeBeforeStart = false;
   Map<String, String>? yearReasons;
+  bool yearOpen = false;
+  bool yearStarted = false;
+  String? endDate;
 }
 
 class _Years implements FiscalYearRepository {
@@ -95,7 +98,12 @@ class _Years implements FiscalYearRepository {
   Future<List<FiscalYearOverview>> fiscalYears() async => [
     FiscalYearOverview(
       year: 2026,
-      state: site.yearClosed ? 'CLOSED' : 'CLOSING',
+      state: site.yearOpen
+          ? 'OPEN'
+          : site.yearClosed
+          ? 'CLOSED'
+          : 'CLOSING',
+      endDate: site.endDate,
       closedMonthCount: site.monthClosed ? 2 : 1,
       snapshotVersion: site.yearClosed ? 1 : null,
       months: [
@@ -148,6 +156,12 @@ class _Years implements FiscalYearRepository {
   @override
   Future<FiscalYearSnapshot?> fiscalYearSnapshot(int year) async =>
       site.yearClosed ? _figures : null;
+
+  @override
+  Future<void> startFiscalYearClose(int year) async {
+    site.yearStarted = true;
+    site.yearOpen = false;
+  }
 
   @override
   Future<void> closeFiscalYear(int year, Map<String, String> reasons) async {
@@ -304,6 +318,55 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('year_close_start')), findsOneWidget);
+  });
+
+  // covers: SC-07-17-28
+  testWidgets('the accountant starts an ended open year from the year page', (
+    tester,
+  ) async {
+    final site = _Site()
+      ..hasAccountant = true
+      ..monthClosed = true
+      ..yearOpen = true
+      ..endDate = '2020-12-31';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: _Years(site),
+          periods: _Periods(site),
+          role: UserRole.accountant,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('year_close_start')), findsOneWidget);
+
+    await _tap(tester, 'year_close_start');
+
+    expect(site.yearStarted, isTrue);
+    expect(site.yearOpen, isFalse);
+    expect(find.byType(YearCloseWizard), findsOneWidget);
+  });
+
+  // covers: SC-07-17-28
+  testWidgets('an open year that has not ended shows no start action', (
+    tester,
+  ) async {
+    final site = _Site()
+      ..hasAccountant = true
+      ..yearOpen = true
+      ..endDate = '2099-12-31';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: _Years(site),
+          periods: _Periods(site),
+          role: UserRole.accountant,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('year_close_start')), findsNothing);
   });
   // covers: SC-07-12-75
   test('a failed YC4 lists the ledger differences the server named', () {

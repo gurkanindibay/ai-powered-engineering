@@ -575,10 +575,10 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             onAuditChanged: () => _load(year.year),
           ),
         ..._yearCloseActions(
-          year.isClosing,
+          year.isClosing || _canStartOpenYear(year),
           widget.role,
           _siteMode,
-          () => _startClose(year.year),
+          () => _startYearClose(year),
           _reloadMode,
           waitingMonths: year.months.where((m) => m.isClosable).length,
           onCloseWaiting: () => _closeWaitingMonths(year),

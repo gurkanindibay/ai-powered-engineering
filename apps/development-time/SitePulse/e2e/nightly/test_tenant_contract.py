@@ -272,6 +272,7 @@ def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
     for path, method in (
         ("/api/v1/fiscal-years/2026", "GET"),
         ("/api/v1/fiscal-years/2026/close-preview", "GET"),
+        ("/api/v1/fiscal-years/2026/start", "POST"),
         ("/api/v1/fiscal-years/2026/close", "POST"),
     ):
         status, body = get_response(api, path, second.token, method=method)

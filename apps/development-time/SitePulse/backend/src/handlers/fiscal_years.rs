@@ -61,6 +61,18 @@ pub async fn get_fiscal_year(
         .map_err(|error| refusal(error, &ctx.claims.site_id))
 }
 
+pub async fn start_fiscal_year_close(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(year): Path<i32>,
+) -> Result<Json<FiscalYearOverview>, AppError> {
+    FiscalYearCloseService::new(&state)
+        .start_closing(&Caller::from_claims(&ctx.claims), year, &ctx.request_id)
+        .await
+        .map(Json)
+        .map_err(|error| refusal(error, &ctx.claims.site_id))
+}
+
 pub async fn preview_fiscal_year_close(
     State(state): State<AppState>,
     ctx: AuthzContext,

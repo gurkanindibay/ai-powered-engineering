@@ -55,7 +55,7 @@ class YearClosePrerequisitesCard extends StatelessWidget {
             '1. İlk aidat döneminden itibaren yılın bütün ayları kapatılmalı; '
             'sistem öncesi aylar sayılmaz.\n'
             '2. Mali yıl ${day(end)} tarihinde sona ermeli.\n'
-            '3. Kapanıştan sonra denetçi raporu imzalamalı.\n'
+            '3. Kapanıştan sonra denetçi atanmışsa raporu imzalar.\n'
             '4. Genel kurul kararı Karar defterine kaydedilmeli.\n'
             'Yıl sonu kapanışını muhasebeci (atanmamışsa yönetici) $opens '
             'tarihinden itibaren bu sayfadaki "Yıl sonu kapanışını başlat" '

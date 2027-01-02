@@ -401,6 +401,44 @@ async fn the_timeline_adds_the_running_year_that_has_no_record_yet() {
     assert_eq!(timeline[0].months.len(), 12);
 }
 
+// covers: SC-07-17-27
+#[tokio::test]
+async fn an_ended_open_year_starts_closing_on_request() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "40.00")
+        .await
+        .with_clock(crate::support::clock_at(2027, 1, 15));
+    state.inner.write().await.fiscal_years.clear();
+    let service = FiscalYearCloseService::new(&state);
+
+    let before = service.timeline(SITE).await;
+    assert_eq!(before[0].fiscal_year, 2026);
+    assert_eq!(before[0].state, FiscalYearState::Open);
+
+    let started = service
+        .start_closing(&manager("manager-start"), 2026, "start-year")
+        .await
+        .unwrap();
+    assert_eq!(started.state, FiscalYearState::Closing);
+    assert_eq!(year_state(&state).await, FiscalYearState::Closing);
+
+    let again = service
+        .start_closing(&manager("manager-start"), 2026, "start-year-again")
+        .await
+        .unwrap();
+    assert_eq!(again.state, FiscalYearState::Closing);
+
+    state
+        .inner
+        .write()
+        .await
+        .dues_periods
+        .push(closed_month(2027, 1));
+    let future = service
+        .start_closing(&manager("manager-start"), 2027, "start-future")
+        .await;
+    assert!(matches!(future, Err(FinanceError::Conflict(_))));
+}
+
 // covers: SC-07-25-07
 #[tokio::test]
 async fn review_interval_defaults_to_quarterly() {

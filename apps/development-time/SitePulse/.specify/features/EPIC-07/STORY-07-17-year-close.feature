@@ -161,3 +161,19 @@ Feature: Fiscal year close
     Given a fiscal year with eight months before the system start
     When the fiscal year page is shown on a phone
     Then those months are shown as one Sistem öncesi chip
+
+  @SC-07-17-27 @layer:backend @linked @core @role_accountant
+  Scenario: An ended open year starts closing on request
+    Given a fiscal year ended and is still open
+    When the accountant or fallback manager starts its year close
+    Then the year becomes closing
+    And starting it again changes nothing
+    And a year that has not ended cannot start closing
+
+  @SC-07-17-28 @layer:flutter @linked @core @role_accountant
+  Scenario: The year page starts an ended open year
+    Given a fiscal year ended and is still open
+    When the accountant opens the year page
+    Then the year close start action is shown
+    And starting it moves the year to closing and opens the wizard
+    And a year that has not ended shows no start action

@@ -52,13 +52,37 @@ impl FiscalYearRepository {
         year: FiscalYear,
         request_id: &str,
     ) -> Result<Option<FiscalYearStart>, Box<dyn std::error::Error + Send + Sync>> {
+        self.start_closing_as(
+            site_id,
+            year,
+            request_id,
+            "SERVICE",
+            "scheduler",
+            "scheduler",
+        )
+        .await
+    }
+
+    /// Y1 started by a named caller instead of the scheduler.
+    pub async fn start_closing_as(
+        &self,
+        site_id: &str,
+        year: FiscalYear,
+        request_id: &str,
+        actor_kind: &str,
+        actor_id: &str,
+        actor_role: &str,
+    ) -> Result<Option<FiscalYearStart>, Box<dyn std::error::Error + Send + Sync>> {
         let Self::Postgres(pool) = self else {
             return Ok(Some(FiscalYearStart {
                 id: format!("{}:{}", site_id, year.year),
                 year,
             }));
         };
-        start_closing_postgres(pool, site_id, year, request_id).await
+        start_closing_postgres(
+            pool, site_id, year, request_id, actor_kind, actor_id, actor_role,
+        )
+        .await
     }
 
     /// Clears a start-month effective date whose first year can never be
@@ -89,6 +113,9 @@ async fn start_closing_postgres(
     site_id: &str,
     year: FiscalYear,
     request_id: &str,
+    actor_kind: &str,
+    actor_id: &str,
+    actor_role: &str,
 ) -> Result<Option<FiscalYearStart>, Box<dyn std::error::Error + Send + Sync>> {
     let site = require_id("site", site_id)?;
     let mut client = pool.get().await?;
@@ -139,8 +166,18 @@ async fn start_closing_postgres(
         .await?;
         tx.execute(
             "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) \
-             VALUES ($1,'SERVICE','scheduler','scheduler',$2,'FISCAL_YEAR_CLOSING_STARTED','fiscal_year',$3,'SUCCESS',jsonb_build_object('fiscal_year',$4::int,'start_date',$5::date,'end_date',$6::date))",
-            &[&request_id, &site, &started.id, &year_number, &year.start, &year.end],
+             VALUES ($1,$2,$3,$4,$5,'FISCAL_YEAR_CLOSING_STARTED','fiscal_year',$6,'SUCCESS',jsonb_build_object('fiscal_year',$7::int,'start_date',$8::date,'end_date',$9::date))",
+            &[
+                &request_id,
+                &actor_kind,
+                &actor_id,
+                &actor_role,
+                &site,
+                &started.id,
+                &year_number,
+                &year.start,
+                &year.end,
+            ],
         )
         .await?;
     }
