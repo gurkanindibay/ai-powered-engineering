@@ -28,7 +28,7 @@ use crate::{
     services::finance_common::{conflict, invalid, not_found, Caller, FinanceError, FinanceResult},
     state::{AppState, AppStateInner},
 };
-use sitepulse_domain::domain::{FiscalYearTransition, PeriodRefusalCode};
+use sitepulse_domain::domain::{first_year_after_change, FiscalYearTransition, PeriodRefusalCode};
 
 /// First and last day of a fiscal year: the stored record wins, otherwise the
 /// site's start month decides (FY-7).
@@ -341,6 +341,159 @@ impl<'a> FiscalYearCloseService<'a> {
             .snapshot_version
             .and_then(|_| latest_snapshot(&inner, record).cloned());
         Ok(FiscalYearDetail { overview, snapshot })
+    }
+
+    /// Y1 on request: moves an ended `OPEN` year (including a billed year that
+    /// has no stored row yet) to `CLOSING` without waiting for the scheduler.
+    /// The accountant starts it; the manager is the fallback (CL-3, PM-1).
+    pub async fn start_closing(
+        &self,
+        caller: &Caller,
+        year: i32,
+        request_id: &str,
+    ) -> FinanceResult<FiscalYearOverview> {
+        authorize_fiscal_year_close(self.state, caller).await?;
+        let (fiscal_year, needs_start) = {
+            let inner = self.state.inner.read().await;
+            let timezone = super::finance_common::site_timezone(&inner, &caller.site_id);
+            let today = self.state.today_in(&timezone);
+            if let Some(record) = stored_year(&inner, &caller.site_id, year) {
+                let window = FiscalYear {
+                    year: record.year,
+                    start_month: record.start_month,
+                    start: record.start_date,
+                    end: record.end_date,
+                };
+                match record.state {
+                    FiscalYearState::Closing => (window, false),
+                    FiscalYearState::Open => {
+                        if record.end_date >= today {
+                            return Err(conflict("The fiscal year has not ended yet"));
+                        }
+                        (window, true)
+                    }
+                    _ => return Err(conflict("Only an open fiscal year can start closing")),
+                }
+            } else {
+                let (start_month, effective_start) = inner
+                    .sites
+                    .iter()
+                    .find(|site| crate::auth::same_id(&site.id, &caller.site_id))
+                    .map_or((1, None), |site| {
+                        (
+                            site.fiscal_year_start_month,
+                            site.fiscal_year_start_effective_on,
+                        )
+                    });
+                let effective_start = match effective_start {
+                    Some(effective)
+                        if inner.fiscal_years.iter().any(|record| {
+                            crate::auth::same_id(&record.site_id, &caller.site_id)
+                                && first_year_after_change(start_month, effective)
+                                    .is_some_and(|first| first.year == record.year)
+                        }) =>
+                    {
+                        None
+                    }
+                    other => other,
+                };
+                let window =
+                    FiscalYear::new_with_effective_start(year, start_month, effective_start)
+                        .ok_or_else(|| invalid("Invalid fiscal year"))?;
+                if inner.fiscal_years.iter().any(|record| {
+                    crate::auth::same_id(&record.site_id, &caller.site_id)
+                        && record.start_date <= window.end
+                        && record.end_date >= window.start
+                }) {
+                    return Err(conflict("The fiscal year overlaps an existing fiscal year"));
+                }
+                let months = FiscalYear::months_between(window.start, window.end);
+                let billed = inner.dues_periods.iter().any(|period| {
+                    crate::auth::same_id(&period.site_id, &caller.site_id)
+                        && BillingPeriod::parse(&period.period_name)
+                            .is_ok_and(|month| months.contains(&month))
+                });
+                if !billed {
+                    return Err(not_found("Fiscal year was not found"));
+                }
+                if window.end >= today {
+                    return Err(conflict("The fiscal year has not ended yet"));
+                }
+                (window, true)
+            }
+        };
+        if needs_start {
+            let repository = crate::db::fiscal_year_repository::FiscalYearRepository::for_pool(
+                self.state.db_pool(),
+            );
+            let persisted = repository
+                .start_closing_as(
+                    &caller.site_id,
+                    fiscal_year,
+                    request_id,
+                    "USER",
+                    &caller.user_id,
+                    caller.role.as_str(),
+                )
+                .await
+                .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+            let Some(persisted) = persisted else {
+                // Another request or the scheduler may have started it meanwhile.
+                if self.state.db_pool().is_some() {
+                    self.state
+                        .reload_from_db()
+                        .await
+                        .map_err(FinanceError::Unavailable)?;
+                    let inner = self.state.inner.read().await;
+                    if let Some(record) = stored_year(&inner, &caller.site_id, year) {
+                        if record.state == FiscalYearState::Closing {
+                            return Ok(overview(&inner, record));
+                        }
+                    }
+                }
+                return Err(conflict("The fiscal year can no longer start closing"));
+            };
+            let mut inner = self.state.inner.write().await;
+            if let Some(existing) = inner.fiscal_years.iter_mut().find(|record| {
+                crate::auth::same_id(&record.site_id, &caller.site_id)
+                    && record.year == persisted.year.year
+            }) {
+                existing.id = persisted.id.clone();
+                existing.start_month = persisted.year.start_month;
+                existing.start_date = persisted.year.start;
+                existing.end_date = persisted.year.end;
+                existing.state = FiscalYearState::Closing;
+            } else {
+                inner.fiscal_years.push(FiscalYearRecord {
+                    id: persisted.id.clone(),
+                    site_id: caller.site_id.clone(),
+                    year: persisted.year.year,
+                    start_month: persisted.year.start_month,
+                    start_date: persisted.year.start,
+                    end_date: persisted.year.end,
+                    state: FiscalYearState::Closing,
+                    snapshot_voided: false,
+                    audit_signature_voided: false,
+                    rejection_flag: false,
+                });
+            }
+            if let Some(site) = inner
+                .sites
+                .iter_mut()
+                .find(|site| crate::auth::same_id(&site.id, &caller.site_id))
+            {
+                if site
+                    .fiscal_year_start_effective_on
+                    .is_some_and(|effective| effective <= persisted.year.end)
+                {
+                    site.fiscal_year_start_effective_on = None;
+                }
+            }
+        }
+        let inner = self.state.inner.read().await;
+        let record = stored_year(&inner, &caller.site_id, year)
+            .ok_or_else(|| not_found("Fiscal year was not found"))?;
+        Ok(overview(&inner, record))
     }
 
     /// What Y2 would freeze if the year were closed now; nothing is stored.

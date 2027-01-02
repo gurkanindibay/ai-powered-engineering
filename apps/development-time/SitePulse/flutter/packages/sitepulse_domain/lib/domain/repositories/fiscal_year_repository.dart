@@ -20,6 +20,9 @@ abstract class FiscalYearRepository {
 
   Future<FiscalYearSnapshot> yearClosePreview(int year);
 
+  /// Y1: starts closing an ended `OPEN` year when the scheduler has not yet.
+  Future<void> startFiscalYearClose(int year);
+
   /// [reasons] maps each warning check id to the reason the closer wrote.
   Future<void> closeFiscalYear(int year, Map<String, String> reasons);
 

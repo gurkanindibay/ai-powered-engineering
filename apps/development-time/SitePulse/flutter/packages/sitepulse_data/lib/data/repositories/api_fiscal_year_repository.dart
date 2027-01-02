@@ -46,6 +46,10 @@ class ApiFiscalYearRepository
       _datasource.yearClosePreview(year);
 
   @override
+  Future<void> startFiscalYearClose(int year) =>
+      _datasource.startFiscalYearClose(year);
+
+  @override
   Future<void> closeFiscalYear(int year, Map<String, String> reasons) =>
       _datasource.closeFiscalYear(year, reasons);
 

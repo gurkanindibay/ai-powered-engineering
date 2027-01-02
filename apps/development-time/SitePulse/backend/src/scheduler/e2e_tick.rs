@@ -12,6 +12,7 @@ pub struct E2eTickReport {
     pub late_fee_liabilities: usize,
     pub aging_rows: usize,
     pub reminders_sent: usize,
+    pub years_started: usize,
 }
 
 /// Runs date-driven scheduled jobs once using the enabled E2E clock.
@@ -64,6 +65,8 @@ pub async fn run_e2e_tick(
             }
         };
     }
+
+    report.years_started = crate::scheduler::run_fiscal_year_start(state, now).await;
 
     report.aging_rows = crate::audit::CONTEXT
         .scope(

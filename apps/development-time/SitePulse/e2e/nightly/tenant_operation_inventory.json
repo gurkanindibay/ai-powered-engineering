@@ -1480,6 +1480,16 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/fiscal-years/{year}/start",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Starts closing the named year of the caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::start_fiscal_year_close (Require(PeriodClose))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/fiscal-years/{year}/close",
       "applicability": "implicit_tenant_scope",
       "reason": "Closes the named year of the caller's site only.",
