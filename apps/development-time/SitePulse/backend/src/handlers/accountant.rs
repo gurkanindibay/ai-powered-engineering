@@ -128,3 +128,34 @@ pub async fn revoke_accountant_contact_access(
     accountant_service::revoke_case_contact_access(&state, &caller, case_id, &grant_id).await?;
     Ok(Json(serde_json::json!({ "status": "SUCCESS" })))
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContactAccessRequestInput {
+    pub site_id: String,
+    #[serde(default)]
+    pub unit_id: Option<String>,
+    pub reason: String,
+}
+
+/// Lets an assigned accountant send an in-app contact access request to the
+/// site manager (UX10-11 / J-ACC-10).
+pub async fn request_accountant_contact_access(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(input): Json<ContactAccessRequestInput>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let caller = Caller::from_claims(&ctx.claims);
+    let notified = accountant_service::request_contact_access(
+        &state,
+        &caller,
+        &input.site_id,
+        input.unit_id.as_deref(),
+        &input.reason,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({
+        "status": "SENT",
+        "notified_managers": notified,
+    })))
+}

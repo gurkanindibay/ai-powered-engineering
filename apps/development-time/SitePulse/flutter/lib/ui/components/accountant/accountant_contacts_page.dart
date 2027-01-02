@@ -14,6 +14,7 @@ import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
+import '../../design_system/sp_feedback.dart';
 import '../../design_system/sp_filter_chip.dart';
 import '../../payments/resident_statement_page.dart';
 import '../app_fullscreen_page.dart';
@@ -158,15 +159,58 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
         ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
-          child: CollapsibleNote(
-            summary: 'Telefon ve e-posta yalnızca iletişim izniniz olduğunda görünür.',
-            details: AppStrings.accountantContactsPermissionNote,
-            expandLabel: 'Daha fazla',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CollapsibleNote(
+                summary:
+                    'Telefon ve e-posta yalnızca iletişim izniniz olduğunda görünür.',
+                details: AppStrings.accountantContactsPermissionNote,
+                expandLabel: 'Daha fazla',
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              testId(
+                'btn_request_contact_access',
+                TextButton.icon(
+                  key: const Key('btn_request_contact_access'),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => _requestContactAccess(context),
+                  icon: const Icon(Icons.mark_email_unread_outlined, size: 16),
+                  label: const Text('İletişim erişimi talep et'),
+                ),
+              ),
+            ],
           ),
         ),
       ],
     ),
   );
+
+  Future<void> _requestContactAccess(BuildContext context) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const _ContactAccessRequestDialog(),
+    );
+    if (reason == null || !context.mounted) return;
+    try {
+      await widget.repository.requestContactAccess(
+        siteId: widget.siteId,
+        reason: reason,
+      );
+      if (!context.mounted) return;
+      SpToast.success(
+        context,
+        'İletişim erişimi talebiniz site yöneticisine iletildi.',
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      SpToast.error(context, AppStrings.userErrorMessage(error));
+    }
+  }
 
   Widget _searchControls({required bool hasOpenDebt}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -308,4 +352,68 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
       ),
     );
   }
+}
+
+class _ContactAccessRequestDialog extends StatefulWidget {
+  const _ContactAccessRequestDialog();
+
+  @override
+  State<_ContactAccessRequestDialog> createState() =>
+      _ContactAccessRequestDialogState();
+}
+
+class _ContactAccessRequestDialogState
+    extends State<_ContactAccessRequestDialog> {
+  final _reasonController = TextEditingController();
+  final _formKey = GlobalKey<FormState>(); // testid-lint: ignore
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('İletişim erişimi talep et'),
+    content: Form(
+      key: _formKey,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      child: TextFormField(
+        key: const Key('contact_access_reason_field'),
+        controller: _reasonController,
+        maxLines: 3,
+        maxLength: 500,
+        decoration: const InputDecoration(
+          labelText: 'Gerekçe',
+          helperText: 'En az 5 karakter yazın.',
+        ),
+        validator: (value) {
+          final trimmed = value?.trim() ?? '';
+          if (trimmed.length < 5) {
+            return 'Gerekçe en az 5 karakter olmalıdır.';
+          }
+          return null;
+        },
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Vazgeç'),
+      ),
+      testId(
+        'btn_submit_contact_access_request',
+        FilledButton(
+          key: const Key('btn_submit_contact_access_request'),
+          onPressed: () {
+            if (_formKey.currentState?.validate() ?? false) {
+              Navigator.pop(context, _reasonController.text.trim());
+            }
+          },
+          child: const Text('Talep gönder'),
+        ),
+      ),
+    ],
+  );
 }

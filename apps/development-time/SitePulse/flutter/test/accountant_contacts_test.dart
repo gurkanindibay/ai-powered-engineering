@@ -73,6 +73,17 @@ class _Residents implements ResidentsRepository {
     }),
   ];
 
+  ({String siteId, String reason, String? unitId})? lastContactRequest;
+
+  @override
+  Future<void> requestContactAccess({
+    required String siteId,
+    required String reason,
+    String? unitId,
+  }) async {
+    lastContactRequest = (siteId: siteId, reason: reason, unitId: unitId);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -231,5 +242,57 @@ void main() {
     expect(find.text('A Blok D:5 · Deniz Yılmaz'), findsOneWidget);
     expect(find.text('A Blok D:7 · Kayıtlı kişi yok'), findsOneWidget);
     expect(find.text('B Blok D:12 · Çağrı Öztürk'), findsOneWidget);
+  });
+
+  // covers: SC-07-16-08
+  testWidgets('requests contact access in-app with reason validation', (
+    tester,
+  ) async {
+    final residents = _Residents();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountantContactsPage(
+          siteId: '13',
+          siteName: 'Akasya',
+          repository: residents,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('btn_request_contact_access')));
+    await tester.pumpAndSettle();
+
+    // Short reason is rejected inline without submitting.
+    await tester.enterText(
+      find.byKey(const Key('contact_access_reason_field')),
+      'kısa',
+    );
+    await tester.tap(
+      find.byKey(const Key('btn_submit_contact_access_request')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Gerekçe en az 5 karakter olmalıdır.'), findsOneWidget);
+    expect(residents.lastContactRequest, isNull);
+
+    // Valid reason submits and notifies the accountant.
+    await tester.enterText(
+      find.byKey(const Key('contact_access_reason_field')),
+      'Gecikmiş aidat takibi için iletişim gerekli',
+    );
+    await tester.tap(
+      find.byKey(const Key('btn_submit_contact_access_request')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(residents.lastContactRequest?.siteId, '13');
+    expect(
+      residents.lastContactRequest?.reason,
+      'Gecikmiş aidat takibi için iletişim gerekli',
+    );
+    expect(
+      find.text('İletişim erişimi talebiniz site yöneticisine iletildi.'),
+      findsOneWidget,
+    );
   });
 }
