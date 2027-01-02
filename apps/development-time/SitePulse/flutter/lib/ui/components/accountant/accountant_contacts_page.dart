@@ -191,9 +191,9 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
   );
 
   Future<void> _requestContactAccess(BuildContext context) async {
-    final reason = await showDialog<String>(
+    final reason = await AppFullscreenPage.push<String>(
       context: context,
-      builder: (_) => const _ContactAccessRequestDialog(),
+      builder: (_) => const _ContactAccessRequestPage(),
     );
     if (reason == null || !context.mounted) return;
     try {
@@ -354,16 +354,15 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
   }
 }
 
-class _ContactAccessRequestDialog extends StatefulWidget {
-  const _ContactAccessRequestDialog();
+class _ContactAccessRequestPage extends StatefulWidget {
+  const _ContactAccessRequestPage();
 
   @override
-  State<_ContactAccessRequestDialog> createState() =>
-      _ContactAccessRequestDialogState();
+  State<_ContactAccessRequestPage> createState() =>
+      _ContactAccessRequestPageState();
 }
 
-class _ContactAccessRequestDialogState
-    extends State<_ContactAccessRequestDialog> {
+class _ContactAccessRequestPageState extends State<_ContactAccessRequestPage> {
   final _reasonController = TextEditingController();
   final _formKey = GlobalKey<FormState>(); // testid-lint: ignore
 
@@ -373,47 +372,62 @@ class _ContactAccessRequestDialogState
     super.dispose();
   }
 
+  void _submit() {
+    if (_formKey.currentState?.validate() ?? false) {
+      Navigator.pop(context, _reasonController.text.trim());
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('İletişim erişimi talep et'),
-    content: Form(
+  Widget build(BuildContext context) => AppFullscreenPage(
+    title: 'İletişim erişimi talep et',
+    child: Form(
       key: _formKey,
       autovalidateMode: AutovalidateMode.onUserInteraction,
-      child: TextFormField(
-        key: const Key('contact_access_reason_field'),
-        controller: _reasonController,
-        maxLines: 3,
-        maxLength: 500,
-        decoration: const InputDecoration(
-          labelText: 'Gerekçe',
-          helperText: 'En az 5 karakter yazın.',
-        ),
-        validator: (value) {
-          final trimmed = value?.trim() ?? '';
-          if (trimmed.length < 5) {
-            return 'Gerekçe en az 5 karakter olmalıdır.';
-          }
-          return null;
-        },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          testId(
+            'contact_access_reason_field',
+            TextFormField(
+              key: const Key('contact_access_reason_field'),
+              controller: _reasonController,
+              maxLines: 4,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'Gerekçe',
+                helperText: 'En az 5 karakter yazın.',
+              ),
+              validator: (value) {
+                final trimmed = value?.trim() ?? '';
+                if (trimmed.length < 5) {
+                  return 'Gerekçe en az 5 karakter olmalıdır.';
+                }
+                return null;
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Vazgeç'),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              testId(
+                'btn_submit_contact_access_request',
+                FilledButton(
+                  key: const Key('btn_submit_contact_access_request'),
+                  onPressed: _submit,
+                  child: const Text('Talep gönder'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Vazgeç'),
-      ),
-      testId(
-        'btn_submit_contact_access_request',
-        FilledButton(
-          key: const Key('btn_submit_contact_access_request'),
-          onPressed: () {
-            if (_formKey.currentState?.validate() ?? false) {
-              Navigator.pop(context, _reasonController.text.trim());
-            }
-          },
-          child: const Text('Talep gönder'),
-        ),
-      ),
-    ],
   );
 }

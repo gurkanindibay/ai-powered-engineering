@@ -18,6 +18,13 @@ class _FakeResidentsRepository implements ResidentsRepository {
   @override
   Future<UnitTenant?> unitTenant(String unitId) async => null;
 
+  @override
+  Future<void> requestContactAccess({
+    required String siteId,
+    required String reason,
+    String? unitId,
+  }) async {}
+
   List<HomeOwnerItem> directory = [];
   String? requestedSiteId;
   List<UnitResidentMember> household = [];
