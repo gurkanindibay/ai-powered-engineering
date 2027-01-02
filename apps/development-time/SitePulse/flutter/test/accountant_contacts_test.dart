@@ -73,15 +73,14 @@ class _Residents implements ResidentsRepository {
     }),
   ];
 
-  ({String siteId, String reason, String? unitId})? lastContactRequest;
+  ({String siteId, String reason})? lastContactRequest;
 
   @override
   Future<void> requestContactAccess({
     required String siteId,
     required String reason,
-    String? unitId,
   }) async {
-    lastContactRequest = (siteId: siteId, reason: reason, unitId: unitId);
+    lastContactRequest = (siteId: siteId, reason: reason);
   }
 
   @override

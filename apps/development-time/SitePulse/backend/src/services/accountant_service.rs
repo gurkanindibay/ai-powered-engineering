@@ -373,7 +373,6 @@ pub async fn request_contact_access(
     state: &AppState,
     caller: &Caller,
     site_id: &str,
-    unit_id: Option<&str>,
     reason: &str,
 ) -> FinanceResult<usize> {
     if caller.role != Role::Accountant {
@@ -394,7 +393,7 @@ pub async fn request_contact_access(
         .as_i64()
         .to_string();
 
-    let (user_opt, unit_ok, requester_name) = {
+    let (user_opt, requester_name, notify_site) = {
         let inner = state.inner.read().await;
         let user = inner
             .users
@@ -406,14 +405,13 @@ pub async fn request_contact_access(
             .map(|u| u.full_name.trim().to_string())
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| "Muhasebeci".to_string());
-        let unit_ok = match unit_id.map(str::trim).filter(|u| !u.is_empty()) {
-            None => true,
-            Some(uid) => inner
-                .units
-                .iter()
-                .any(|u| crate::auth::same_id(&u.id, uid) && same_site(&u.site_id, &target_site)),
-        };
-        (user, unit_ok, name)
+        let canonical_site = inner
+            .sites
+            .iter()
+            .find(|s| same_site(&s.id, &target_site))
+            .map(|s| s.id.clone())
+            .unwrap_or_else(|| target_site.clone());
+        (user, name, canonical_site)
     };
 
     let assigned = if let Some(ref user) = user_opt {
@@ -427,39 +425,24 @@ pub async fn request_contact_access(
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?
             .unwrap_or_default()
     };
-    let refs: Vec<&str> = assigned.iter().map(String::as_str).collect();
-    if !may_access_site(&refs, &target_site) {
+    if !assigned.iter().any(|s| same_site(s, &target_site)) {
         return Err(FinanceError::Forbidden(
             "Accountant is not assigned to this site".to_string(),
         ));
     }
-    if !unit_ok && state.db_pool().is_none() {
-        return Err(not_found("Unit was not found in this site"));
-    }
 
     let today = Utc::now().format("%Y-%m-%d").to_string();
-    let scope = unit_id
-        .map(str::trim)
-        .filter(|u| !u.is_empty())
-        .unwrap_or("all");
     let dedupe_key = format!(
-        "accountant-contact-request:{}:{}:{}:{}",
-        target_site, caller.user_id, scope, today
+        "accountant-contact-request:{}:{}:{}",
+        target_site, caller.user_id, today
     );
     let subject = "Muhasebeci iletişim erişimi talebi";
-    let body = if scope == "all" {
-        format!(
-            "{} bu site için iletişim erişimi talep etti.\nGerekçe: {}",
-            requester_name, clean_reason
-        )
-    } else {
-        format!(
-            "{} {} numaralı daire için iletişim erişimi talep etti.\nGerekçe: {}",
-            requester_name, scope, clean_reason
-        )
-    };
+    let body = format!(
+        "{} bu site için iletişim erişimi talep etti.\nGerekçe: {}",
+        requester_name, clean_reason
+    );
     let delivered = crate::services::notification_service::NotificationService::new(state)
-        .notify_staff(&target_site, "SYSTEM", subject, &body, &dedupe_key)
+        .notify_staff(&notify_site, "SYSTEM", subject, &body, &dedupe_key)
         .await?;
     tracing::info!(
         site_id = %target_site,
@@ -488,7 +471,7 @@ mod tests {
     async fn request_contact_access_rejects_non_accountant() {
         let state = AppState::new();
         let manager = caller(Role::SiteManager, "mgr-1", "1");
-        let res = request_contact_access(&state, &manager, "1", None, "Gecikmiş borç takibi").await;
+        let res = request_contact_access(&state, &manager, "1", "Gecikmiş borç takibi").await;
         assert!(matches!(res, Err(FinanceError::Forbidden(_))));
     }
 
@@ -496,7 +479,7 @@ mod tests {
     async fn request_contact_access_rejects_short_reason() {
         let state = AppState::new();
         let acc = caller(Role::Accountant, "acc-1", "1");
-        let res = request_contact_access(&state, &acc, "1", None, "abc").await;
+        let res = request_contact_access(&state, &acc, "1", "abc").await;
         assert!(matches!(res, Err(FinanceError::Invalid(_))));
     }
 
@@ -504,7 +487,59 @@ mod tests {
     async fn request_contact_access_rejects_unassigned_site() {
         let state = AppState::new();
         let acc = caller(Role::Accountant, "acc-missing", "999");
-        let res = request_contact_access(&state, &acc, "999", None, "Gecikmiş borç takibi").await;
+        let res = request_contact_access(&state, &acc, "999", "Gecikmiş borç takibi").await;
         assert!(matches!(res, Err(FinanceError::Forbidden(_))));
+    }
+
+    #[tokio::test]
+    async fn request_contact_access_notifies_manager_and_deduplicates_same_day() {
+        let state = AppState::new();
+        let site_id = {
+            let mut inner = state.inner.write().await;
+            let site_id = inner
+                .users
+                .iter()
+                .find(|u| u.role == Role::SiteManager)
+                .map(|u| u.site_id.clone())
+                .unwrap_or_else(|| "1".to_string());
+            let mut acc = match inner.users.iter().find(|u| u.role == Role::SiteManager) {
+                Some(u) => u.clone(),
+                None => panic!("expected seeded site manager"),
+            };
+            acc.id = "acc-test-1".to_string();
+            acc.email = "acc-test-1@example.test".to_string();
+            acc.full_name = "Test Muhasebeci".to_string();
+            acc.role = Role::Accountant;
+            acc.site_id = site_id.clone();
+            inner.users.push(acc);
+            inner
+                .accountant_data_agreements
+                .push(crate::models::AccountantDataAgreement {
+                    user_id: "acc-test-1".to_string(),
+                    site_id: site_id.clone(),
+                    signed_on: Utc::now().date_naive(),
+                    reference: "TEST-KVKK-001".to_string(),
+                });
+            site_id
+        };
+        assign_accountant_site(&state, "acc-test-1", &site_id)
+            .await
+            .expect("assign accountant");
+        let acc = caller(Role::Accountant, "acc-test-1", &site_id);
+
+        let first = request_contact_access(&state, &acc, &site_id, "Gecikmiş borç takibi")
+            .await
+            .expect("first request succeeds");
+        assert!(first >= 1, "expected at least one manager notified");
+
+        let count_after_first = state.inner.read().await.finance.notifications.len();
+        let _second = request_contact_access(&state, &acc, &site_id, "Tekrar talep metni")
+            .await
+            .expect("second request succeeds");
+        let count_after_second = state.inner.read().await.finance.notifications.len();
+        assert_eq!(
+            count_after_first, count_after_second,
+            "same-day duplicate request must not insert a second notification"
+        );
     }
 }

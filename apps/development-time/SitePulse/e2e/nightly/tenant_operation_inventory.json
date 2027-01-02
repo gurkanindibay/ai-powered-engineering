@@ -3708,8 +3708,8 @@
       "method": "POST",
       "path": "/api/v1/accountant/contact-access-requests",
       "applicability": "tenant_reference",
-      "reason": "Body supplies site_id and optional unit_id; service verifies the caller is an accountant assigned to that site and that any unit belongs to it.",
-      "evidence": "backend/src/app.rs: handlers::request_accountant_contact_access (SelfOnly); services/accountant_service.rs verifies Role::Accountant, may_access_site, and same_site unit ownership",
+      "reason": "Body supplies site_id; service verifies the caller is an accountant assigned to that site.",
+      "evidence": "backend/src/app.rs: handlers::request_accountant_contact_access (SelfOnly); services/accountant_service.rs verifies Role::Accountant and may_access_site",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_accountant_access_and_grants_follow_tenant_scope"
       ]

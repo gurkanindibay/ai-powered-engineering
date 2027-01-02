@@ -22,7 +22,6 @@ class _FakeResidentsRepository implements ResidentsRepository {
   Future<void> requestContactAccess({
     required String siteId,
     required String reason,
-    String? unitId,
   }) async {}
 
   List<HomeOwnerItem> directory = [];

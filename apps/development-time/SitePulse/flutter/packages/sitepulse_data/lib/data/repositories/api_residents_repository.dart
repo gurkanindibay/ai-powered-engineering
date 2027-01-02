@@ -668,7 +668,6 @@ class ApiResidentsRepository implements ResidentsRepository {
   Future<void> requestContactAccess({
     required String siteId,
     required String reason,
-    String? unitId,
   }) async {
     final response = await _client
         .post(
@@ -677,13 +676,13 @@ class ApiResidentsRepository implements ResidentsRepository {
           body: jsonEncode({
             'site_id': siteId,
             'reason': reason,
-            if (unitId != null && unitId.isNotEmpty) 'unit_id': unitId,
           }),
         )
         .timeout(const Duration(seconds: 6));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError(
-        'Contact access request failed with status ${response.statusCode}',
+        _errorMessage(response.body) ??
+            'Contact access request failed with status ${response.statusCode}',
       );
     }
   }

@@ -219,11 +219,9 @@ abstract interface class ResidentsRepository {
     required String siteId,
   });
 
-  /// Requests contact access for [siteId] (optionally scoped to [unitId]) by
-  /// notifying active site managers.
+  /// Requests contact access for [siteId] by notifying active site managers.
   Future<void> requestContactAccess({
     required String siteId,
     required String reason,
-    String? unitId,
   });
 }
