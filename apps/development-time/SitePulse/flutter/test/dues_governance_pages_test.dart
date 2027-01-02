@@ -220,7 +220,7 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
           dueId: 'due-paid-1',
           unitLabel: 'A Blok D:16',
           reason:
-              'Borç tamamen ödendi. Tutarı değiştirmek için önce ödemeyi geri alın, ardından ek borç oluşturun.',
+              'Borç tamamen ödendi. Tutarı değiştirmek için ödemeyi geri alın veya açık ayda ek borç oluşturun.',
         ),
       ],
     );

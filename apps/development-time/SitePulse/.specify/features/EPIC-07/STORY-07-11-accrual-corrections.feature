@@ -242,5 +242,5 @@ Feature: Accrual corrections with cancel, re-issue and credit note
   Scenario: A skipped bulk tariff row names the flat and its Turkish reason
     Given a bulk tariff correction skipped a paid liability on A Blok D:16
     When the manager reads the bulk tariff result card
-    Then the row names A Blok D:16 and explains in Turkish to reverse the payment first
+    Then the row names A Blok D:16 and explains in Turkish to reverse the payment or create a supplementary charge
     And no internal debt id, raw status or rule code is shown

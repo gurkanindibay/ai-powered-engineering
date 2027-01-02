@@ -224,6 +224,7 @@ async fn ec6_bulk_tariff_correction_creates_four_eyes_requests_and_posts_in_open
         .expect("paid liability is skipped");
     assert_eq!(paid.unit_label, "A Blok D:16");
     assert!(paid.reason.contains("Borç tamamen ödendi"));
+    assert!(paid.reason.contains("veya açık ayda ek borç"));
     assert!(!paid.reason.contains("PAID"));
     assert!(!paid.reason.contains("CR-"));
     let pending = result
