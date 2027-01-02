@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../../testing/test_id.dart';
 import '../../components/sp_dialog_pages.dart';
 import '../../components/tr_formats.dart';
 import 'finance_workflow.dart';
@@ -235,17 +236,37 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
   final _amount = TextEditingController();
   final _reason = TextEditingController();
 
+  void _onAmountChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _amount.addListener(_onAmountChanged);
+  }
+
   @override
   void dispose() {
+    _amount.removeListener(_onAmountChanged);
     _amount.dispose();
     _reason.dispose();
     super.dispose();
+  }
+
+  Decimal? _previewReduction(Decimal max) {
+    final text = _amount.text.trim();
+    if (text.isEmpty) return max;
+    final parsed = MoneyInput.parse(text).amount;
+    if (parsed == null || parsed <= Decimal.zero || parsed > max) return null;
+    return parsed;
   }
 
   @override
   Widget build(BuildContext context) {
     final due = widget.due;
     final max = _openAmount(due, widget.kind);
+    final reduction = _previewReduction(max);
     return FinanceForm(
       submitLabel: 'Onaya gönder',
       successMessage:
@@ -271,6 +292,17 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
           extraValidator: (amount) =>
               amount > max ? 'Tutar açık tutarı aşamaz.' : null,
         ),
+        if (reduction != null)
+          testId(
+            'adjustment_debt_preview',
+            Text(
+              key: const Key('adjustment_debt_preview'),
+              'Borç: ${formatTry(due.totalOutstanding)} → ${formatTry(due.totalOutstanding - reduction)}',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         TextFormField(
           controller: _reason,
           decoration: const InputDecoration(labelText: 'Gerekçe'),

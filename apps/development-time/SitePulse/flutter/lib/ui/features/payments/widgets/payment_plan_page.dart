@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
@@ -12,6 +13,41 @@ import '../../../components/tr_formats.dart';
 
 String _debtorLabel(String debtorType) =>
     debtorType == 'TENANT' ? 'Kiracı' : 'Kat Maliki';
+
+DateTime _addMonths(DateTime date, int months) {
+  final totalMonths = (date.year * 12 + (date.month - 1)) + months;
+  final year = totalMonths ~/ 12;
+  final month = (totalMonths % 12) + 1;
+  final lastDay = DateUtils.getDaysInMonth(year, month);
+  final day = date.day > lastDay ? lastDay : date.day;
+  return DateTime(year, month, day);
+}
+
+/// Computes the exact monthly installment preview matching backend
+/// `sitepulse_domain::domain::installments::schedule` (equal kuruş split with
+/// remainder assigned 1 kuruş each to earlier installments).
+@visibleForTesting
+List<({int seq, DateTime dueDate, Decimal amount})> previewInstallmentSchedule(
+  Decimal total,
+  int count,
+  DateTime firstDue,
+) {
+  if (count < 2 || total <= Decimal.zero) return const [];
+  final cents = (total * Decimal.fromInt(100)).round().toBigInt();
+  final divisor = BigInt.from(count);
+  final base = cents ~/ divisor;
+  final remainder = (cents % divisor).toInt();
+  return [
+    for (var i = 0; i < count; i++)
+      (
+        seq: i + 1,
+        dueDate: _addMonths(firstDue, i),
+        amount: Decimal.fromBigInt(
+          base + (i < remainder ? BigInt.one : BigInt.zero),
+        ).shift(-2),
+      ),
+  ];
+}
 
 /// Full-screen form for submitting a payment plan for second-person approval
 /// (four-eyes, #1853).
@@ -93,6 +129,11 @@ class _PaymentPlanPageState extends State<PaymentPlanPage> {
   @override
   Widget build(BuildContext context) {
     final approvers = _approvers;
+    final schedule = previewInstallmentSchedule(
+      widget.row.planOutstanding,
+      _count,
+      _firstDue,
+    );
     return SpDialogPage(
       title:
           'Taksit planı · ${widget.row.unitLabel} · ${_debtorLabel(widget.row.debtorType)}',
@@ -150,6 +191,54 @@ class _PaymentPlanPageState extends State<PaymentPlanPage> {
                       },
               ),
             ),
+            if (schedule.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              testId(
+                'plan_schedule_preview',
+                Container(
+                  key: const Key('plan_schedule_preview'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface(context),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.border(context)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Taksit önizlemesi',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 8),
+                      for (final item in schedule)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${item.seq}. taksit · ${trDay(item.dueDate.toIso8601String())}',
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                formatTry(item.amount),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             if (approvers != null && approvers.isEmpty) ...[
               const SizedBox(height: 12),
               testId(
