@@ -112,7 +112,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger != null) dismissStaleToast(messenger);
     setState(() => _activeSegment = index);
-    if (index == 2 || index == 4) _refreshSegment(index);
+    if (index == 2) _refreshSegment(index);
   }
 
   void _refreshSegment(int index) {

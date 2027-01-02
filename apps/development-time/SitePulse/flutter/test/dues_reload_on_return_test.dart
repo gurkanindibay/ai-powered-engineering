@@ -91,4 +91,63 @@ void main() {
     expect(count('site-admin/overview'), opened + 1);
     expect(count('collections/workspace'), workspace + 1);
   });
+
+  // covers: SC-10-07-10
+  testWidgets('capital projects reload after returning to the capital segment', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final previous = ApiClient.transport;
+    final paths = <String>[];
+    ApiClient.transport = MockClient((request) async {
+      paths.add(request.url.path);
+      return http.Response(jsonEncode({}), 404, request: request);
+    });
+    int count(String part) => paths.where((p) => p.contains(part)).length;
+    final controller = DashboardController(startAuthenticated: true)
+      ..authSessionStore.userSession = UserSession(
+        id: 'manager-1',
+        fullName: 'Manager',
+        email: 'manager@example.com',
+        phone: '555-0100',
+        role: UserRole.siteManager,
+        siteName: 'Example Site',
+        unitName: '',
+        authProvider: AuthProvider.local,
+        permissions: PermissionScope.granted(['SITE_MANAGE']),
+      )
+      ..setManagedSitesForTesting(_site, [_site]);
+    addTearDown(() {
+      controller.dispose();
+      ApiClient.transport = previous;
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [reloadRouteObserver],
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DuesManagementView(
+              controller: controller,
+              initialSegment: 4,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final opened = count('capital-projects');
+    expect(opened, greaterThanOrEqualTo(1));
+
+    Navigator.of(tester.element(find.byType(DuesManagementView)))
+        .push<void>(MaterialPageRoute(builder: (_) => const Scaffold()));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+    await tester.pumpAndSettle();
+
+    expect(count('capital-projects'), opened + 1);
+  });
 }
