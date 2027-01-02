@@ -20,6 +20,9 @@ import 'backend_prefix_messages.dart';
 class AppStrings {
   const AppStrings._();
 
+  static String rateLimitMessage(String? retryAfter) =>
+      AuthStrings.rateLimitWait(retryAfter) ?? AuthStrings.rateLimitGeneric;
+
   static const closingChecks = 'Kapanış kontrolleri';
   static const checksLoadFailed = 'Kontroller yüklenemedi.';
   static const retryAction = 'Tekrar dene';

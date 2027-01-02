@@ -303,13 +303,24 @@ class _JournalPageState extends State<_JournalPage> {
   @override
   void initState() {
     super.initState();
+    _from.addListener(_updateRangeValidity);
+    _to.addListener(_updateRangeValidity);
     loadSiteToday().then((today) {
       if (mounted && today != null) setState(() => _today = today);
     });
   }
 
+  void _updateRangeValidity() {
+    final start = financeDate(_from.text);
+    final end = financeDate(_to.text);
+    final invalid = start != null && end != null && end.isBefore(start);
+    if (invalid != _invalidRange) setState(() => _invalidRange = invalid);
+  }
+
   @override
   void dispose() {
+    _from.removeListener(_updateRangeValidity);
+    _to.removeListener(_updateRangeValidity);
     _from.dispose();
     _to.dispose();
     super.dispose();
@@ -383,7 +394,7 @@ class _JournalPageState extends State<_JournalPage> {
       FinanceActionButton(
         id: 'finance_journal_filter',
         label: 'Tarihe göre filtrele',
-        onPressed: () {
+        onPressed: _invalidRange ? null : () {
           if (!_filter.currentState!.validate()) return;
           final start = financeDate(_from.text);
           final end = financeDate(_to.text);

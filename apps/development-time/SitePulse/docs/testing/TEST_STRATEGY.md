@@ -1,5 +1,7 @@
 # SitePulse Test Strategy and Report (single source)
 
+Journal widget coverage checks that reversed date ranges are rejected while editing and accepted after correction.
+
 Journey regression coverage checks registration radio semantics and email validation, reconciliation counts and accessible row names, expired-session routing, activation token changes, historical unit loading, and read-only person actions. Former-resident widget coverage also checks that transient statement failures preserve the loaded view and refresh rechecks current occupancy. The historical-unit database check requires the PostgreSQL gate.
 
 Title transfer widget coverage checks inline buyer and seller-pays reason errors, their clearing after correction, and preservation of the confirmation and password check.
