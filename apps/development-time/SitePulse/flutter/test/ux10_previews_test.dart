@@ -38,6 +38,7 @@ void main() {
     expect(schedule[2].amount, Decimal.parse('1040.83'));
   });
 
+  // covers: SC-11-10-32
   testWidgets('PaymentPlanPage previews each installment amount and date', (
     tester,
   ) async {
@@ -66,6 +67,7 @@ void main() {
     expect(find.text('₺1.040,83'), findsNWidgets(2));
   });
 
+  // covers: SC-11-10-33
   testWidgets('adjustment form shows live debt preview and hides it on over-limit input', (
     tester,
   ) async {

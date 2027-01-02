@@ -77,3 +77,15 @@ Feature: Payment plans, waivers and write-offs
     When the manager reads the waiver card
     Then the action says Geri çek and the confirmation uses the same word
     And the card names who approves it
+
+  @SC-11-10-32 @layer:flutter @linked @core @role_manager
+  Scenario: Payment plan form previews each installment amount and date before submission
+    Given a debtor with an open balance eligible for a payment plan
+    When the manager opens the payment plan form
+    Then the form lists each installment number, due date, and exact kuruş amount matching the backend schedule
+
+  @SC-11-10-33 @layer:flutter @linked @core @role_accountant
+  Scenario: Waiver form previews the debt before and after as the amount is typed
+    Given an open liability eligible for a penalty waiver
+    When the accountant opens the waiver form and edits the requested amount
+    Then the form shows the updated before-and-after debt for valid amounts and hides it when the amount exceeds the open balance
