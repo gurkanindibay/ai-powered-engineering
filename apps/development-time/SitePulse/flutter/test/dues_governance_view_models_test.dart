@@ -361,7 +361,12 @@ void main() {
               'skipped_count': 1,
               'corrections': [],
               'skipped': [
-                {'due_id': 'd-paid', 'reason': 'Liability is already PAID'},
+                {
+                  'due_id': 'd-paid',
+                  'unit_label': 'A Blok D:16',
+                  'reason':
+                      'Borç tamamen ödendi. Tutarı değiştirmek için önce ödemeyi geri alın, ardından ek borç oluşturun.',
+                },
               ],
             }, 201);
           }
@@ -398,6 +403,8 @@ void main() {
       expect(bulk.createdCount, 2);
       expect(bulk.skippedCount, 1);
       expect(bulk.skipped.single.dueId, 'd-paid');
+      expect(bulk.skipped.single.unitLabel, 'A Blok D:16');
+      expect(bulk.skipped.single.reason, contains('Borç tamamen ödendi'));
       expect(requests, [
         'GET /api/v1/accrual-corrections',
         'POST /api/v1/accrual-corrections',

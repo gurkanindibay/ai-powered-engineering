@@ -1501,6 +1501,8 @@ pub struct BulkTariffPreviewItem {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BulkTariffSkippedItem {
     pub due_id: String,
+    #[serde(default)]
+    pub unit_label: String,
     pub reason: String,
 }
 

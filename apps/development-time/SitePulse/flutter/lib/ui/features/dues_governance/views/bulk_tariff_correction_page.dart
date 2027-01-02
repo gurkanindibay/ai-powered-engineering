@@ -430,7 +430,7 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                             child: Text(
-                              '• #${skipped.dueId}: ${skipped.reason}',
+                              '• ${skipped.unitLabel.trim().isEmpty ? 'Daire' : skipped.unitLabel.trim()}: ${skipped.reason}',
                               style: textTheme.bodySmall?.copyWith(
                                 color: AppColors.textSecondary(context),
                               ),
