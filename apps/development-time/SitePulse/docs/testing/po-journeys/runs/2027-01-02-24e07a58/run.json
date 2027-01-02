@@ -326,7 +326,14 @@
    "journey": "J-AUD-02",
    "rev": 1,
    "fingerprint": "700734a0e5bc",
-   "status": "pending"
+   "status": "scored",
+   "issues": [
+    2322,
+    2332,
+    2333
+   ],
+   "execution": 100,
+   "experience": 93
   },
   {
    "journey": "J-AUD-03",
@@ -350,7 +357,12 @@
    "journey": "J-AUD-05",
    "rev": 1,
    "fingerprint": "1009d507c744",
-   "status": "pending"
+   "status": "scored",
+   "issues": [
+    2334
+   ],
+   "execution": 100,
+   "experience": 89
   },
   {
    "journey": "J-AUD-06",
@@ -365,37 +377,64 @@
    "journey": "J-SAAS-01",
    "rev": 1,
    "fingerprint": "117abc5ba9dd",
-   "status": "pending"
+   "status": "scored",
+   "issues": [
+    2332
+   ],
+   "execution": 100,
+   "experience": 93
   },
   {
    "journey": "J-SAAS-02",
    "rev": 1,
    "fingerprint": "a74c7fec720b",
-   "status": "pending"
+   "status": "scored",
+   "issues": [
+    2332,
+    2334
+   ],
+   "execution": 100,
+   "experience": 93
   },
   {
    "journey": "J-SAAS-03",
    "rev": 1,
    "fingerprint": "349e4250750d",
-   "status": "pending"
+   "status": "scored",
+   "issues": [
+    2334
+   ],
+   "execution": 100,
+   "experience": 96
   },
   {
    "journey": "J-SAAS-04",
    "rev": 1,
    "fingerprint": "c86fa5d4accd",
-   "status": "pending"
+   "status": "scored",
+   "issues": [],
+   "execution": 100,
+   "experience": 100
   },
   {
    "journey": "J-SAAS-05",
    "rev": 1,
    "fingerprint": "966043e8b9b7",
-   "status": "pending"
+   "status": "scored",
+   "issues": [],
+   "execution": 100,
+   "experience": 96
   },
   {
    "journey": "J-SAAS-06",
    "rev": 1,
    "fingerprint": "fba9b787a2a8",
-   "status": "pending"
+   "status": "scored",
+   "issues": [
+    2333
+   ],
+   "execution": 100,
+   "experience": 96
   },
   {
    "journey": "J-CHAIN-01",

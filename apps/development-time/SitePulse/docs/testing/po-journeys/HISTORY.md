@@ -6,7 +6,7 @@ Grades are comparable only for journeys whose revision did not change: use `comp
 
 | Run | Build | Kind | Scored | Pending | UX grade | Execution | Ship-ready |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| [2027-01-02-24e07a58](runs/2027-01-02-24e07a58/SUMMARY.md) | `24e07a58` | full | 36 | 9 | 72 | 78 | 23 |
+| [2027-01-02-24e07a58](runs/2027-01-02-24e07a58/SUMMARY.md) | `24e07a58` | full | 44 | 1 | 76 | 82 | 31 |
 | [2026-12-31-0f52fa11](runs/2026-12-31-0f52fa11/SUMMARY.md) | `0f52fa11` | full | 45 | 0 | 82 | 99 | 44 |
 | [2026-12-30-abfdfb10](runs/2026-12-30-abfdfb10/SUMMARY.md) | `abfdfb10` | full | 45 | 0 | 81 | 100 | 43 |
 | [2026-12-29-b94fac72](runs/2026-12-29-b94fac72/SUMMARY.md) | `b94fac72` | full | 45 | 0 | 81 | 99 | 43 |
