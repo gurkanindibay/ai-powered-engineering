@@ -2206,6 +2206,7 @@ def test_accountant_access_and_grants_follow_tenant_scope(api, two_sites):
         ("DELETE", "/api/v1/site-admin/accountants/999999", None),
         ("POST", "/api/v1/collections/cases/999999/accountant-contact-access", {"accountant_id": "999999", "duration_hours": 24, "reason": "Cross-site probe"}),
         ("DELETE", "/api/v1/collections/cases/999999/accountant-contact-access/999999", None),
+        ("POST", "/api/v1/accountant/contact-access-requests", {"site_id": second.user["site_id"], "reason": "Cross-site probe"}),
         ("GET", "/api/v1/dues/periods/nonexistent-foreign-period/snapshots", None),
     ):
         status, _ = get_response(api, path, first.token, method=method, body=body)

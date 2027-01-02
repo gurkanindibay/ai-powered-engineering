@@ -663,4 +663,27 @@ class ApiResidentsRepository implements ResidentsRepository {
           : response.body.trim(),
     );
   }
+
+  @override
+  Future<void> requestContactAccess({
+    required String siteId,
+    required String reason,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/accountant/contact-access-requests'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'site_id': siteId,
+            'reason': reason,
+          }),
+        )
+        .timeout(const Duration(seconds: 6));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError(
+        _errorMessage(response.body) ??
+            'Contact access request failed with status ${response.statusCode}',
+      );
+    }
+  }
 }

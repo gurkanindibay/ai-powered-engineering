@@ -75,6 +75,7 @@ routes! {
     post "/api/v1/auth/link-google" => security::link_google, SelfOnly;
     get "/api/v1/auth/sites" => profile_switching::list_assigned_sites, SelfOnly;
     get "/api/v1/accountant/board" => handlers::get_accountant_board, SelfOnly;
+    post "/api/v1/accountant/contact-access-requests" => handlers::request_accountant_contact_access, SelfOnly;
     post "/api/v1/auth/switch-site" => profile_switching::switch_site, SelfOnly;
     get "/api/v1/auth/profiles" => profile_switching::list_profiles, SelfOnly;
     get "/api/v1/auth/past-units" => profile_switching::list_past_units, SelfOnly;

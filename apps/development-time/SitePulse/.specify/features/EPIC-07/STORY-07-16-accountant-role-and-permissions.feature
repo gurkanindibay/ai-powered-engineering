@@ -48,3 +48,9 @@ Feature: Accountant role, multi-site access, and KVKK contact grants
     When the accountant opens the flat from the residents list
     Then its statement is shown read-only and the view is access logged
     And a flat of another site is refused
+
+  @SC-07-16-08 @layer:flutter @linked @core @role_accountant
+  Scenario: The accountant requests contact access from the residents list
+    Given an assigned accountant viewing the site residents list
+    When the accountant clicks İletişim erişimi talep et and submits a valid reason
+    Then the site manager is notified and the accountant sees a confirmation message
