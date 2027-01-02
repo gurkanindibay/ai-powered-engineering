@@ -768,7 +768,23 @@ async fn unit_invite_requires_an_active_household_even_without_additional_member
         let mut inner = state.inner.write().await;
         for history in inner.unit_occupancies.values_mut() {
             for session in history {
+                session.is_active = true;
+                session.end_date = Some("2026-12-31".to_string());
+            }
+        }
+    }
+    let ended = service.generate_unit_invite_link("d-14", None).await;
+    assert!(matches!(
+        ended,
+        Err(sitepulse_backend::services::home_resident_invitation_service::InvitationError::NoActiveHousehold)
+    ));
+
+    {
+        let mut inner = state.inner.write().await;
+        for history in inner.unit_occupancies.values_mut() {
+            for session in history {
                 session.is_active = false;
+                session.end_date = None;
             }
         }
     }
