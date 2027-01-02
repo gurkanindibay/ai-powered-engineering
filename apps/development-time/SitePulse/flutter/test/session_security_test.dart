@@ -241,6 +241,7 @@ void main() {
       ('60', 'Çok fazla deneme yapıldı. Lütfen 1 dakika sonra tekrar deneyin.'),
       ('90', 'Çok fazla deneme yapıldı. Lütfen 90 saniye sonra tekrar deneyin.'),
       ('bad', 'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.'),
+      ('Wed, 21 Oct 2026 07:28:00 GMT', 'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.'),
     ]) {
       ApiClient.transport = MockClient((_) async => http.Response('', 429, headers: {'retry-after': header}));
       expect(await controller.loginWithPassword('user@example.com', 'pass123'), isFalse);

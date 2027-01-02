@@ -509,7 +509,7 @@ pub fn build_router(state: AppState) -> Router {
             // (docs/standards/LOGGING_STANDARDS.md); without it every browser preflight fails.
             HeaderName::from_static("x-request-id"),
         ])
-        .expose_headers([HeaderName::from_static("x-request-id")]);
+        .expose_headers([HeaderName::from_static("x-request-id"), header::RETRY_AFTER]);
     let dev_routes_enabled = state.settings.dev_routes_enabled && !state.settings.production;
     let routes = registered_routes(dev_routes_enabled);
     #[cfg(feature = "e2e")]
@@ -703,5 +703,28 @@ mod tests {
                 "expected {method} in access-control-allow-methods, got: {allow_methods}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn cors_exposes_retry_after_to_browser() {
+        let router = build_router(crate::state::AppState::new());
+        let req = Request::builder()
+            .method(Method::GET)
+            .uri("/api/v1/openapi.json")
+            .header(header::ORIGIN, "http://localhost:9090")
+            .body(Body::empty())
+            .expect("valid cross-origin request");
+        let res = router.oneshot(req).await.expect("cross-origin response");
+        let exposed = res
+            .headers()
+            .get(header::ACCESS_CONTROL_EXPOSE_HEADERS)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("");
+        assert!(exposed
+            .split(',')
+            .any(|name| name.trim().eq_ignore_ascii_case("retry-after")));
+        assert!(exposed
+            .split(',')
+            .any(|name| name.trim().eq_ignore_ascii_case("x-request-id")));
     }
 }

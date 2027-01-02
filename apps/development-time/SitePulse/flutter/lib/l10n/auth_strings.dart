@@ -1,6 +1,9 @@
 /// Sign-in messages.
 abstract final class AuthStrings {
-  /// Login wait guidance from the server's Retry-After seconds, when supplied.
+  static const rateLimitGeneric =
+      'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.';
+
+  /// Delta-seconds are shown; HTTP-date and invalid values use generic guidance.
   static String? rateLimitWait(String? retryAfter) {
     final seconds = int.tryParse(retryAfter?.trim() ?? '');
     if (seconds == null || seconds <= 0) return null;
