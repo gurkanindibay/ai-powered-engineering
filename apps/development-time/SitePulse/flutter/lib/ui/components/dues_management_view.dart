@@ -91,6 +91,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
       if (!returned) return;
       controller.fetchDuesPeriods();
       if (_activeSegment == 2) controller.fetchDebtAgingReport();
+      if (_activeSegment == 4 && !controller.isTestMode) {
+        controller.fetchCapitalProjects();
+      }
       setState(() => _workspaceRevision++);
     });
   }
