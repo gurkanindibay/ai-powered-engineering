@@ -669,24 +669,10 @@ class AppStrings {
     )) {
       return 'Bu siteye atanmış bir muhasebeci var; vazgeçme veya silme talebini yalnızca muhasebeci açabilir.';
     }
-    if (normalized.contains(
-      'only a site manager can grant accountant contact access',
-    )) {
-      return 'Muhasebeci iletişim erişimi iznini yalnızca site yöneticisi verebilir.';
-    }
-    if (normalized.contains(
-      'only a site manager can revoke accountant contact access',
-    )) {
-      return 'Muhasebeci iletişim erişimi iznini yalnızca site yöneticisi iptal edebilir.';
-    }
-    if (normalized.contains(
-      'only an accountant can request contact access',
-    )) {
-      return 'İletişim erişimi talebini yalnızca muhasebeci gönderebilir.';
-    }
-    if (normalized.contains('accountant is not assigned to this site')) {
-      return 'Muhasebeci bu siteye atanmamış.';
-    }
+    if (normalized.contains('only a site manager can grant accountant contact access')) return 'Muhasebeci iletişim erişimi iznini yalnızca site yöneticisi verebilir.';
+    if (normalized.contains('only a site manager can revoke accountant contact access')) return 'Muhasebeci iletişim erişimi iznini yalnızca site yöneticisi iptal edebilir.';
+    if (normalized.contains('only an accountant can request contact access')) return 'İletişim erişimi talebini yalnızca muhasebeci gönderebilir.';
+    if (normalized.contains('accountant is not assigned to this site')) return 'Muhasebeci bu siteye atanmamış.';
     if (normalized.contains(
       'only a site manager or assigned accountant can perform this period action',
     )) {
