@@ -65,3 +65,11 @@ Feature: Capital segment in the site manager cockpit
     Then access is denied without disclosing other owners or balances
     And the site manager can read the table
     And a manager of another site cannot read the project
+
+  @SC-10-07-10 @layer:flutter @linked @role_manager
+  Scenario: Capital reserve refreshes after a manual collection
+    Given a capital project was already loaded with its earlier collected amount
+    When a manual dues collection records a capital payment
+    And the manager opens the capital screen again
+    Then the screen reloads the project list
+    And the collected and remaining reserve amounts include the new payment

@@ -50,13 +50,11 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
   @override
   void initState() {
     super.initState();
-    if (widget.controller.capitalProjects.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.controller.capitalProjects.isEmpty) {
-          widget.controller.fetchCapitalProjects();
-        }
-      });
-    }
+    // Always reload on entry so collections recorded elsewhere (manual dues
+    // collection, reconciliation) update the reserve without a browser reload.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.controller.fetchCapitalProjects();
+    });
   }
 
   void _selectSubTab(int index) {
