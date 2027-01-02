@@ -1,6 +1,22 @@
 part of 'fiscal_year_page.dart';
 
 extension _WaitingMonthsClose on _FiscalYearPageState {
+  Future<void> _pickDecisionDate() async {
+    final now = _siteToday ?? DateTime.now();
+    final initial = financeDate(_decisionDateController.text) ?? now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(2000),
+      lastDate: now,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _decisionDateController.text = financeDateText(picked);
+      _decisionError = null;
+    });
+  }
+
   Future<void> _closeWaitingMonths(FiscalYearOverview year) async {
     final closedIds = [
       for (final month in year.months)
@@ -74,19 +90,33 @@ extension _WaitingMonthsClose on _FiscalYearPageState {
   }
 
   Future<void> _startYearClose(FiscalYearOverview year) async {
-    if (year.state == 'OPEN') {
-      try {
-        await _repository.startFiscalYearClose(year.year);
-      } catch (error) {
+    if (_startingYearClose) return;
+    _startingYearClose = true;
+    if (mounted) setState(() {});
+    try {
+      if (year.state == 'OPEN') {
+        try {
+          await _repository.startFiscalYearClose(year.year);
+        } catch (error, stackTrace) {
+          AppLogger.warn(
+            'Fiscal year close could not be started',
+            tag: 'YearClose',
+            error: error,
+            stackTrace: stackTrace,
+          );
+          if (!mounted) return;
+          SpToast.error(context, AppStrings.userErrorMessage(error));
+          return;
+        }
         if (!mounted) return;
-        SpToast.error(context, AppStrings.userErrorMessage(error));
-        return;
+        await _load(year.year);
+        if (!mounted) return;
       }
-      if (!mounted) return;
-      await _load(year.year);
-      if (!mounted) return;
+      await _pushYearCloseWizard(context, year.year, _repository, _periods);
+      if (mounted) await _load(year.year);
+    } finally {
+      _startingYearClose = false;
+      if (mounted) setState(() {});
     }
-    await _pushYearCloseWizard(context, year.year, _repository, _periods);
-    if (mounted) await _load(year.year);
   }
 }

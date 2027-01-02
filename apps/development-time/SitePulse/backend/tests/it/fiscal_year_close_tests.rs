@@ -439,6 +439,90 @@ async fn an_ended_open_year_starts_closing_on_request() {
     assert!(matches!(future, Err(FinanceError::Conflict(_))));
 }
 
+// covers: SC-07-17-29
+#[tokio::test]
+async fn start_closing_respects_a_pending_short_first_year_and_rejects_overlaps() {
+    let short = fixture(DuesPeriodStatus::Closed, "100.00", "40.00")
+        .await
+        .with_clock(crate::support::clock_at(2027, 4, 15));
+    {
+        let mut inner = short.inner.write().await;
+        inner.fiscal_years.clear();
+        if let Some(site) = inner.sites.iter_mut().find(|site| site.id == SITE) {
+            site.fiscal_year_start_month = 4;
+            site.fiscal_year_start_effective_on = Some(date(2027, 1, 1));
+        }
+        inner.fiscal_years.push(FiscalYearRecord {
+            id: "year-2026".to_string(),
+            site_id: SITE.to_string(),
+            year: 2026,
+            start_month: 1,
+            start_date: date(2026, 1, 1),
+            end_date: date(2026, 12, 31),
+            state: FiscalYearState::Closed,
+            snapshot_voided: false,
+            audit_signature_voided: false,
+            rejection_flag: false,
+        });
+        inner.dues_periods.clear();
+        inner.dues_periods.push(closed_month(2027, 2));
+    }
+    let started = FiscalYearCloseService::new(&short)
+        .start_closing(&manager("manager-start"), 2027, "start-short")
+        .await
+        .unwrap();
+    assert_eq!(started.fiscal_year, 2027);
+    assert_eq!(started.start_date, date(2027, 1, 1));
+    assert_eq!(started.end_date, date(2027, 3, 31));
+    assert_eq!(started.state, FiscalYearState::Closing);
+    assert!(short
+        .inner
+        .read()
+        .await
+        .sites
+        .iter()
+        .find(|site| site.id == SITE)
+        .and_then(|site| site.fiscal_year_start_effective_on)
+        .is_none());
+
+    let overlap = fixture(DuesPeriodStatus::Closed, "100.00", "40.00")
+        .await
+        .with_clock(crate::support::clock_at(2027, 4, 15));
+    {
+        let mut inner = overlap.inner.write().await;
+        inner.fiscal_years.clear();
+        if let Some(site) = inner.sites.iter_mut().find(|site| site.id == SITE) {
+            site.fiscal_year_start_month = 4;
+            site.fiscal_year_start_effective_on = None;
+        }
+        inner.fiscal_years.push(FiscalYearRecord {
+            id: "year-2026".to_string(),
+            site_id: SITE.to_string(),
+            year: 2026,
+            start_month: 1,
+            start_date: date(2026, 1, 1),
+            end_date: date(2026, 12, 31),
+            state: FiscalYearState::Closed,
+            snapshot_voided: false,
+            audit_signature_voided: false,
+            rejection_flag: false,
+        });
+        inner.dues_periods.clear();
+        inner.dues_periods.push(closed_month(2027, 2));
+    }
+    let error = FiscalYearCloseService::new(&overlap)
+        .start_closing(&manager("manager-start"), 2027, "start-overlap")
+        .await;
+    assert!(matches!(error, Err(FinanceError::Conflict(_))));
+    assert!(overlap
+        .inner
+        .read()
+        .await
+        .fiscal_years
+        .iter()
+        .all(|record| record.year != 2027));
+}
+
 // covers: SC-07-25-07
 #[tokio::test]
 async fn review_interval_defaults_to_quarterly() {

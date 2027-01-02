@@ -130,6 +130,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   late final TextEditingController _decisionDateController;
   late final TextEditingController _decisionNotesController;
   int _generation = 0;
+  bool _startingYearClose = false;
 
   @override
   void initState() {
@@ -235,22 +236,6 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
         _permissionDenied = error is ApiFailure && error.isPermissionDenied;
       });
     }
-  }
-
-  Future<void> _pickDecisionDate() async {
-    final now = _siteToday ?? DateTime.now();
-    final initial = financeDate(_decisionDateController.text) ?? now;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial.isAfter(now) ? now : initial,
-      firstDate: DateTime(2000),
-      lastDate: now,
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      _decisionDateController.text = financeDateText(picked);
-      _decisionError = null;
-    });
   }
 
   Future<void> _submitAssemblyDecision(int year) async {
@@ -582,6 +567,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
           _reloadMode,
           waitingMonths: year.months.where((m) => m.isClosable).length,
           onCloseWaiting: () => _closeWaitingMonths(year),
+          starting: _startingYearClose,
         ),
         if (year.rejectionFlag && year.isAudited) ...[
           const SizedBox(height: 16),

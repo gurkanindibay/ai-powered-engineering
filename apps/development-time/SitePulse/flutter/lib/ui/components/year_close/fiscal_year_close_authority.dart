@@ -26,6 +26,7 @@ List<Widget> _yearCloseActions(
   VoidCallback retry, {
   int waitingMonths = 0,
   VoidCallback? onCloseWaiting,
+  bool starting = false,
 }) {
   if (!isClosing) return const [];
   if (role == UserRole.siteManager && mode?.hasAccountant == true) {
@@ -67,7 +68,7 @@ List<Widget> _yearCloseActions(
           'year_close_start',
           FilledButton(
             key: const Key('year_close_start'),
-            onPressed: start,
+            onPressed: starting ? null : start,
             child: const Text('Yıl sonu kapanışını başlat'),
           ),
         ),

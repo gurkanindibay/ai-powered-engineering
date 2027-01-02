@@ -28,7 +28,7 @@ use crate::{
     services::finance_common::{conflict, invalid, not_found, Caller, FinanceError, FinanceResult},
     state::{AppState, AppStateInner},
 };
-use sitepulse_domain::domain::{FiscalYearTransition, PeriodRefusalCode};
+use sitepulse_domain::domain::{first_year_after_change, FiscalYearTransition, PeriodRefusalCode};
 
 /// First and last day of a fiscal year: the stored record wins, otherwise the
 /// site's start month decides (FY-7).
@@ -375,13 +375,38 @@ impl<'a> FiscalYearCloseService<'a> {
                     _ => return Err(conflict("Only an open fiscal year can start closing")),
                 }
             } else {
-                let start_month = inner
+                let (start_month, effective_start) = inner
                     .sites
                     .iter()
                     .find(|site| crate::auth::same_id(&site.id, &caller.site_id))
-                    .map_or(1, |site| site.fiscal_year_start_month);
-                let window = FiscalYear::new(year, start_month)
-                    .ok_or_else(|| invalid("Invalid fiscal year"))?;
+                    .map_or((1, None), |site| {
+                        (
+                            site.fiscal_year_start_month,
+                            site.fiscal_year_start_effective_on,
+                        )
+                    });
+                let effective_start = match effective_start {
+                    Some(effective)
+                        if inner.fiscal_years.iter().any(|record| {
+                            crate::auth::same_id(&record.site_id, &caller.site_id)
+                                && first_year_after_change(start_month, effective)
+                                    .is_some_and(|first| first.year == record.year)
+                        }) =>
+                    {
+                        None
+                    }
+                    other => other,
+                };
+                let window =
+                    FiscalYear::new_with_effective_start(year, start_month, effective_start)
+                        .ok_or_else(|| invalid("Invalid fiscal year"))?;
+                if inner.fiscal_years.iter().any(|record| {
+                    crate::auth::same_id(&record.site_id, &caller.site_id)
+                        && record.start_date <= window.end
+                        && record.end_date >= window.start
+                }) {
+                    return Err(conflict("The fiscal year overlaps an existing fiscal year"));
+                }
                 let months = FiscalYear::months_between(window.start, window.end);
                 let billed = inner.dues_periods.iter().any(|period| {
                     crate::auth::same_id(&period.site_id, &caller.site_id)
@@ -411,8 +436,23 @@ impl<'a> FiscalYearCloseService<'a> {
                     caller.role.as_str(),
                 )
                 .await
-                .map_err(|error| FinanceError::Unavailable(error.to_string()))?
-                .ok_or_else(|| conflict("The fiscal year can no longer start closing"))?;
+                .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+            let Some(persisted) = persisted else {
+                // Another request or the scheduler may have started it meanwhile.
+                if self.state.db_pool().is_some() {
+                    self.state
+                        .reload_from_db()
+                        .await
+                        .map_err(FinanceError::Unavailable)?;
+                    let inner = self.state.inner.read().await;
+                    if let Some(record) = stored_year(&inner, &caller.site_id, year) {
+                        if record.state == FiscalYearState::Closing {
+                            return Ok(overview(&inner, record));
+                        }
+                    }
+                }
+                return Err(conflict("The fiscal year can no longer start closing"));
+            };
             let mut inner = self.state.inner.write().await;
             if let Some(existing) = inner.fiscal_years.iter_mut().find(|record| {
                 crate::auth::same_id(&record.site_id, &caller.site_id)

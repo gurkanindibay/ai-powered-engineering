@@ -177,3 +177,11 @@ Feature: Fiscal year close
     Then the year close start action is shown
     And starting it moves the year to closing and opens the wizard
     And a year that has not ended shows no start action
+
+  @SC-07-17-29 @layer:backend @linked @edge @role_accountant
+  Scenario: Starting a year respects the pending short first year and existing years
+    Given a site changed its fiscal year start month and has a pending effective start date
+    And a stored earlier fiscal year overlaps the unadjusted window
+    When the year is started for closing on request
+    Then the short first year starts at the pending effective date
+    And an unstored window that overlaps a stored year is refused
