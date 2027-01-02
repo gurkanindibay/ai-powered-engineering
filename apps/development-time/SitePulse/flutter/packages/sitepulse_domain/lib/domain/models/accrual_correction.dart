@@ -348,13 +348,19 @@ class BulkTariffPreviewItem {
 /// Liability skipped during an EC-6 bulk tariff correction batch.
 class BulkTariffSkippedItem {
   final String dueId;
+  final String unitLabel;
   final String reason;
 
-  const BulkTariffSkippedItem({required this.dueId, required this.reason});
+  const BulkTariffSkippedItem({
+    required this.dueId,
+    this.unitLabel = '',
+    required this.reason,
+  });
 
   factory BulkTariffSkippedItem.fromJson(Map<String, dynamic> json) =>
       BulkTariffSkippedItem(
         dueId: json['due_id']?.toString() ?? '',
+        unitLabel: json['unit_label']?.toString() ?? '',
         reason: json['reason']?.toString() ?? '',
       );
 }

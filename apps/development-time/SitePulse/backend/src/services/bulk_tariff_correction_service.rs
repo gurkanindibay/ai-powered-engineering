@@ -115,9 +115,8 @@ pub async fn request_bulk_tariff_correction(
             if due.status == DebtStatus::Paid {
                 skipped_items.push(BulkTariffSkippedItem {
                     due_id: due.id.clone(),
-                    reason:
-                        "Liability is already PAID (use CR-5 payment reversal or CR-4 supplementary charge)"
-                            .to_string(),
+                    unit_label: label_of(&inner, &due.unit_id),
+                    reason: "Borç tamamen ödendi. Tutarı değiştirmek için önce ödemeyi geri alın, ardından ek borç oluşturun.".to_string(),
                 });
                 continue;
             }
@@ -128,8 +127,8 @@ pub async fn request_bulk_tariff_correction(
             if has_pending {
                 skipped_items.push(BulkTariffSkippedItem {
                     due_id: due.id.clone(),
-                    reason: "A correction of this liability is already waiting for approval"
-                        .to_string(),
+                    unit_label: label_of(&inner, &due.unit_id),
+                    reason: "Bu borç için onay bekleyen bir düzeltme var. Önce bekleyen düzeltmeyi sonuçlandırın.".to_string(),
                 });
                 continue;
             }
@@ -170,6 +169,7 @@ pub async fn request_bulk_tariff_correction(
     let mut created = Vec::with_capacity(candidates.len());
     for (due, target_amount) in candidates {
         let due_id = due.id;
+        let unit_id = due.unit_id;
         let req_item = if target_amount < due.principal_amount {
             RequestCorrectionRequest {
                 due_id: due_id.clone(),
@@ -193,10 +193,22 @@ pub async fn request_bulk_tariff_correction(
         };
         match svc.request(caller, req_item).await {
             Ok(correction) => created.push(correction),
-            Err(error) => skipped.push(BulkTariffSkippedItem {
-                due_id,
-                reason: error.to_string(),
-            }),
+            Err(error) => {
+                tracing::warn!(
+                    due_id = %due_id,
+                    error = %error,
+                    "Bulk tariff correction item was skipped"
+                );
+                let unit_label = {
+                    let inner = state.inner.read().await;
+                    label_of(&inner, &unit_id)
+                };
+                skipped.push(BulkTariffSkippedItem {
+                    due_id,
+                    unit_label,
+                    reason: "Düzeltme oluşturulamadı. Borcu Finans Masası'ndan kontrol edip yeniden deneyin.".to_string(),
+                });
+            }
         }
     }
 

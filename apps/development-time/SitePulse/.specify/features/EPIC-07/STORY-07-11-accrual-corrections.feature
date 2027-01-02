@@ -237,3 +237,10 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     When the manager reads the correction card
     Then the action says Geri çek and the kind reads in plain Turkish
     And the card names who approves it
+
+  @SC-07-11-25 @layer:flutter @linked @core @role_manager
+  Scenario: A skipped bulk tariff row names the flat and its Turkish reason
+    Given a bulk tariff correction skipped a paid liability on A Blok D:16
+    When the manager reads the bulk tariff result card
+    Then the row names A Blok D:16 and explains in Turkish to reverse the payment first
+    And no internal debt id, raw status or rule code is shown

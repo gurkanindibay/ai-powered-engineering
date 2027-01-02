@@ -217,14 +217,23 @@ async fn ec6_bulk_tariff_correction_creates_four_eyes_requests_and_posts_in_open
     assert_eq!(result.period_key, "2026-11");
     assert_eq!(result.created_count, 2);
     assert_eq!(result.skipped_count, 2);
-    assert!(result
+    let paid = result
         .skipped
         .iter()
-        .any(|s| s.due_id == "due-nov-16-paid" && s.reason.contains("PAID")));
-    assert!(result
+        .find(|s| s.due_id == "due-nov-16-paid")
+        .expect("paid liability is skipped");
+    assert_eq!(paid.unit_label, "A Blok D:16");
+    assert!(paid.reason.contains("Borç tamamen ödendi"));
+    assert!(!paid.reason.contains("PAID"));
+    assert!(!paid.reason.contains("CR-"));
+    let pending = result
         .skipped
         .iter()
-        .any(|s| s.due_id == "due-nov-17-pending" && s.reason.contains("waiting for approval")));
+        .find(|s| s.due_id == "due-nov-17-pending")
+        .expect("pending correction liability is skipped");
+    assert_eq!(pending.unit_label, "A Blok D:17");
+    assert!(pending.reason.contains("onay bekleyen bir düzeltme var"));
+    assert!(!pending.reason.contains("waiting for approval"));
     assert!(result
         .corrections
         .iter()

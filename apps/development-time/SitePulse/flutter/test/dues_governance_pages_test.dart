@@ -218,7 +218,9 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
       skipped: const [
         BulkTariffSkippedItem(
           dueId: 'due-paid-1',
-          reason: 'Liability is already PAID',
+          unitLabel: 'A Blok D:16',
+          reason:
+              'Borç tamamen ödendi. Tutarı değiştirmek için önce ödemeyi geri alın, ardından ek borç oluşturun.',
         ),
       ],
     );
@@ -698,6 +700,7 @@ void main() {
       expect(find.text('Borç No'), findsNothing);
     });
 
+    // covers: SC-07-11-14, SC-07-11-25
     testWidgets('requests RESPONSIBILITY_TRANSFER with replacement shares and runs bulk tariff correction', (
       tester,
     ) async {
@@ -810,7 +813,11 @@ void main() {
         Decimal.parse('1350.00'),
       );
       expect(find.byKey(const Key('bulk_tariff_result_card')), findsOneWidget);
-      expect(find.textContaining('due-paid-1'), findsOneWidget);
+      expect(find.textContaining('A Blok D:16'), findsOneWidget);
+      expect(find.textContaining('Borç tamamen ödendi'), findsOneWidget);
+      expect(find.textContaining('due-paid-1'), findsNothing);
+      expect(find.textContaining('PAID'), findsNothing);
+      expect(find.textContaining('CR-5'), findsNothing);
     });
 
     // covers: SC-07-11-14
