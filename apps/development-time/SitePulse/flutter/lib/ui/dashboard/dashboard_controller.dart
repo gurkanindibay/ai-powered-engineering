@@ -441,6 +441,10 @@ class DashboardController extends ChangeNotifier {
   List<CapitalDuesSummary> _capitalDues = [];
   List<CapitalDuesSummary> get capitalDues => List.unmodifiable(_capitalDues);
   List<MyUnit> get myUnits => residentDashboardLoad.myUnits;
+
+  bool get canInviteToActiveHousehold => residentDashboardLoad.canInvite(
+      activeUnit.id, _userSession.hasPermission('UNIT_INVITE_CO_RESIDENT'));
+
   bool get activeUnitIsHistorical => residentDashboardLoad.isHistoricalUnit;
 
   /// Shows another of the resident's flats on every resident screen (#1711).
@@ -1440,6 +1444,7 @@ class DashboardController extends ChangeNotifier {
       await fetchResidentHistoricalDashboard();
       return;
     }
+    final householdRequest = residentDashboardLoad.beginHouseholdRefresh(activeUnit.id, notifyListeners);
     try {
       final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/dashboard');
       final response = await ApiClient.get(url)
@@ -1456,6 +1461,7 @@ class DashboardController extends ChangeNotifier {
                 () => _activeUnit, (u) => _activeUnit = u, fetchResidentDashboard);
         if (switched) return;
         residentDashboardLoad.markAnswered(effectiveUnitId);
+        residentDashboardLoad.recordHouseholdResponse(effectiveUnitId, data, householdRequest);
         _applySnapshot(snapshot, updateUnit: _activeUnit.id == effectiveUnitId);
         if (_activeUnit.id == effectiveUnitId) {
           ResidentDashboardCache.remember(_userSession, _activeUnit, data);
@@ -1483,33 +1489,22 @@ class DashboardController extends ChangeNotifier {
 
   /// Load a former occupant's statement directly, without a current dashboard request.
   Future<void> fetchResidentHistoricalDashboard() async {
-    final requestedUnitId = _activeUnit.id;
-    if (requestedUnitId.isEmpty) return;
-    var definitiveResponse = false;
-    final fb = await residentDashboardLoad.fetchHistoricalFallback(_activeUnit, (id) async {
-      final r = await ApiClient.get(ApiClient.uri('/api/v1/residents/$id/statement')).timeout(ResidentDashboardLoad.requestTimeout);
-      if (r.statusCode == 403 || r.statusCode == 404) definitiveResponse = true;
-      if (r.statusCode != 200) return null;
-      final data = json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-      definitiveResponse = true;
-      return data;
-    });
-    if (_activeUnit.id != requestedUnitId) return;
-    if (fb != null) {
-      _activeUnit = fb.unit;
-      _duesList = fb.dues;
-      _accountTransactions = fb.transactions;
-      _capitalDues = [];
-      if ((_userSession.role == UserRole.homeOwner || isHomeResident) && _activeUnit.displayLabel.isNotEmpty) {
-        _userSession = _userSession.copyWith(unitName: _activeUnit.displayLabel);
-      }
-    } else if (definitiveResponse && !isTestMode) {
-      _activeUnit = ApartmentUnit.empty;
-      _duesList = [];
-      _accountTransactions = [];
+    final unit = _activeUnit;
+    if (unit.id.isEmpty) return;
+    final result = await residentDashboardLoad.loadHistoricalDashboard(unit, (id) =>
+        ApiClient.get(ApiClient.uri('/api/v1/residents/$id/statement'))
+            .timeout(ResidentDashboardLoad.requestTimeout)
+            .then((response) => (response.statusCode, response.bodyBytes)));
+    if (_activeUnit.id != unit.id) return;
+    final update = residentDashboardLoad.historicalUpdate(result, _userSession, testMode: isTestMode);
+    if (update != null) {
+      _activeUnit = update.unit;
+      _userSession = update.session;
+      _duesList = update.dues;
+      _accountTransactions = update.transactions;
       _capitalDues = [];
     }
-    residentDashboardLoad.markAnswered(requestedUnitId);
+    residentDashboardLoad.markAnswered(unit.id);
     notify();
   }
 

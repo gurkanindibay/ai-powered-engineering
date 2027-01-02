@@ -753,6 +753,32 @@ async fn when_generating_unit_invite_link_then_returns_unit_scoped_url_and_token
     assert!(res.security_notice.contains("A Blok D:14 yetkisi tanımlar"));
 }
 
+// covers: SC-04-07-06
+#[tokio::test]
+async fn unit_invite_requires_an_active_household_even_without_additional_members() {
+    let state = AppState::new();
+    let service = HomeResidentInvitationService::new(state.clone());
+    state.inner.write().await.unit_members.clear();
+    assert!(service
+        .generate_unit_invite_link("d-14", None)
+        .await
+        .is_ok());
+
+    {
+        let mut inner = state.inner.write().await;
+        for history in inner.unit_occupancies.values_mut() {
+            for session in history {
+                session.is_active = false;
+            }
+        }
+    }
+    let result = service.generate_unit_invite_link("d-14", None).await;
+    assert!(matches!(
+        result,
+        Err(sitepulse_backend::services::home_resident_invitation_service::InvitationError::NoActiveHousehold)
+    ));
+}
+
 #[tokio::test]
 async fn when_generating_unit_invite_for_unknown_unit_then_returns_not_found() {
     let service = HomeResidentInvitationService::new(AppState::new());

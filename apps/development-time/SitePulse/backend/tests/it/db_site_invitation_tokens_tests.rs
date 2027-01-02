@@ -353,6 +353,7 @@ async fn checking_an_invitation_neither_counts_a_use_nor_consumes_it() {
     let row = client
         .query_one(
             "SELECT s.id, u.id FROM sites s JOIN units u ON u.site_id = s.id \
+             JOIN unit_occupancies o ON o.unit_id = u.id AND o.is_active AND o.end_date IS NULL \
              WHERE s.slug = 'begonya-sitesi' AND u.deleted_at IS NULL ORDER BY u.id LIMIT 1",
             &[],
         )
@@ -636,10 +637,35 @@ async fn an_empty_unit_invite_reports_no_active_household_and_remains_usable() {
     ).await.expect("vacant unit").get(0);
     let state = AppState::with_pool(Some(db.pool.clone()));
     state.reload_from_db().await.expect("load state");
-    let invite = sitepulse_backend::services::HomeResidentInvitationService::new(state.clone())
+    let service = sitepulse_backend::services::HomeResidentInvitationService::new(state.clone());
+    assert!(matches!(
+        service.generate_unit_invite_link(&unit.to_string(), None).await,
+        Err(sitepulse_backend::services::home_resident_invitation_service::InvitationError::NoActiveHousehold)
+    ));
+
+    let person: i64 = client
+        .query_one(
+            "SELECT id FROM persons WHERE site_id=$1 AND deleted_at IS NULL ORDER BY id LIMIT 1",
+            &[&site],
+        )
+        .await
+        .expect("site person")
+        .get(0);
+    let occupancy: i64 = client.query_one(
+        "INSERT INTO unit_occupancies(unit_id,person_id,occupancy_type,start_date,is_active) VALUES ($1,$2,'TENANT',CURRENT_DATE,TRUE) RETURNING id",
+        &[&unit, &person],
+    ).await.expect("active occupancy").get(0);
+    let invite = service
         .generate_unit_invite_link(&unit.to_string(), None)
         .await
         .expect("invite");
+    client
+        .execute(
+            "UPDATE unit_occupancies SET is_active=FALSE,end_date=CURRENT_DATE WHERE id=$1",
+            &[&occupancy],
+        )
+        .await
+        .expect("close occupancy before redemption");
     let response = build_router(state).oneshot(
         Request::builder().method("POST").uri("/api/v1/home-residents/register")
             .header("content-type", "application/json")

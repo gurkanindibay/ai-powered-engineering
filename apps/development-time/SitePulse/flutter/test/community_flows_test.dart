@@ -43,6 +43,7 @@ Widget _row(int count) => MaterialApp(
   home: Scaffold(
     body: ResidentActionsRow(
       isOwner: true,
+      canInvite: true,
       onReceiptsTap: () {},
       onInviteTap: () {},
       onRequestsTap: () {},

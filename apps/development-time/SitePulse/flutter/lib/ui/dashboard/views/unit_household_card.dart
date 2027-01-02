@@ -30,7 +30,7 @@ class UnitHouseholdCard extends StatelessWidget {
     final residents = controller.unitResidents;
     final session = controller.userSession;
     final canManage = controller.canManageHousehold;
-    final canInvite = session.hasPermission('UNIT_INVITE_CO_RESIDENT');
+    final canInvite = controller.canInviteToActiveHousehold;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -149,6 +149,13 @@ class UnitHouseholdCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
+          if (session.hasPermission('UNIT_INVITE_CO_RESIDENT') && !canInvite)
+            Text(
+              controller.residentDashboardLoad.householdIsActive(controller.activeUnit.id) == false
+                  ? 'Bu dairede aktif hane bulunmadığı için davet oluşturulamaz.'
+                  : 'Hane durumu doğrulanamadığı için davet şu anda kullanılamıyor.',
+              style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+            ),
           if (controller.isAuthenticated &&
               (controller.activeUnit.id.isNotEmpty || controller.isTestMode) &&
               session.hasPermission('UNIT_MANAGE_HOUSEHOLD'))

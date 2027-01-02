@@ -305,6 +305,11 @@ void main() {
 
       expect(controller.isAuthenticated, isTrue);
       expect(controller.userRole, UserRole.homeOwner);
+      // This demo journey represents a flat with an active household.
+      final householdRequest = controller.residentDashboardLoad.beginHouseholdRequest();
+      controller.residentDashboardLoad.recordHousehold(controller.activeUnit.id, true, householdRequest);
+      controller.notify();
+      await tester.pump();
 
       // 2. Verify Dues Hero Balance Card details
       expect(find.text('Ödenecek Toplam Tutar'), findsOneWidget);

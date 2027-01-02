@@ -688,6 +688,9 @@ pub struct AccountTransactionDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResidentDashboardDto {
+    /// The current occupancy state, or null when it could not be checked.
+    #[serde(default)]
+    pub has_active_household: Option<bool>,
     pub unit_id: String,
     pub site_title: String,
     pub total_debt: Decimal,

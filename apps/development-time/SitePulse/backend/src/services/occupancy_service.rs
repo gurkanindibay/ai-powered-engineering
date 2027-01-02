@@ -870,6 +870,35 @@ impl OccupancyService {
         })
     }
 
+    /// Whether the unit has a current occupancy session. Ownership alone does
+    /// not establish a household, and an empty member list does not exclude one.
+    pub async fn has_active_household(
+        &self,
+        site_id: &str,
+        unit_id: &str,
+    ) -> Result<bool, OccupancyError> {
+        if self.state.db_pool().is_some() {
+            return self
+                .unit_state(site_id, unit_id)
+                .await
+                .map(|state| state.occupant.is_some());
+        }
+        let inner = self.state.inner.read().await;
+        let unit = inner
+            .units
+            .iter()
+            .find(|item| {
+                crate::auth::same_id(&item.id, unit_id)
+                    && crate::auth::same_id(&item.site_id, site_id)
+            })
+            .ok_or(OccupancyError::UnitNotFound)?;
+        Ok(inner.unit_occupancies.get(&unit.id).is_some_and(|history| {
+            history
+                .iter()
+                .any(|entry| entry.is_active && entry.end_date.is_none())
+        }))
+    }
+
     /// The unit's ownership and occupancy and the commands legal from there.
     pub async fn unit_state(
         &self,

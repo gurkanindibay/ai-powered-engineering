@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 
@@ -25,6 +29,47 @@ class ResidentDashboardLoad {
   static const Duration requestTimeout = Duration(seconds: 10);
 
   String? _answeredUnitId;
+
+  String? _householdUnitId;
+  bool? _householdActive;
+  int _householdRequest = 0;
+
+  bool? householdIsActive(String unitId) =>
+      unitId.isNotEmpty && _householdUnitId == unitId ? _householdActive : null;
+
+  bool hasActiveHousehold(String unitId) => householdIsActive(unitId) == true;
+
+  bool canInvite(String unitId, bool permitted) =>
+      permitted && !isHistoricalUnit && hasActiveHousehold(unitId);
+
+  int beginHouseholdRefresh(String unitId, void Function() notify) {
+    if (hasActiveHousehold(unitId)) scheduleMicrotask(notify);
+    return beginHouseholdRequest();
+  }
+
+  void recordHouseholdResponse(String unitId, Map<String, dynamic> data, int request) {
+    final active = data['has_active_household'];
+    recordHousehold(unitId, active is bool ? active : null, request);
+  }
+
+  /// Only a successful live response may authorize an invitation.
+  int beginHouseholdRequest() {
+    clearHousehold();
+    return _householdRequest;
+  }
+
+  void recordHousehold(String unitId, bool? active, int request) {
+    if (request == _householdRequest) {
+      _householdUnitId = unitId;
+      _householdActive = active;
+    }
+  }
+
+  void clearHousehold() {
+    _householdRequest++;
+    _householdUnitId = null;
+    _householdActive = null;
+  }
 
   /// True once a flat was shown or picked: from then on only the resident switches.
   bool _openingFlatSettled = false;
@@ -94,6 +139,7 @@ class ResidentDashboardLoad {
 
   void reset() {
     _answeredUnitId = null;
+    clearHousehold();
     _openingFlatSettled = false;
     isHistoricalUnit = false;
     myUnits = const [];
@@ -211,6 +257,47 @@ class ResidentDashboardLoad {
   }
 
   /// Loads `/statement` when `/dashboard` is unavailable for a former occupant.
+  /// Loads the historical statement and distinguishes a refusal from a transient failure.
+  Future<({HistoricalDashboardFallback? fallback, bool definitive})>
+      loadHistoricalDashboard(
+    ApartmentUnit unit,
+    Future<(int, List<int>)> Function(String) request,
+  ) async {
+    var definitive = false;
+    final fallback = await fetchHistoricalFallback(unit, (id) async {
+      final response = await request(id);
+      if (response.$1 == 403 || response.$1 == 404) {
+        definitive = true;
+      }
+      if (response.$1 != 200) return null;
+      final data = jsonDecode(utf8.decode(response.$2)) as Map<String, dynamic>;
+      definitive = true;
+      return data;
+    });
+    return (fallback: fallback, definitive: definitive);
+  }
+
+  /// Resolves the display state for a historical statement or a definitive refusal.
+  ({ApartmentUnit unit, UserSession session, List<DuesLiability> dues,
+    List<AccountTransactionItem> transactions})? historicalUpdate(
+    ({HistoricalDashboardFallback? fallback, bool definitive}) result,
+    UserSession session, {
+    required bool testMode,
+  }) {
+    final fallback = result.fallback;
+    if (fallback == null && (!result.definitive || testMode)) return null;
+    final unit = fallback?.unit ?? ApartmentUnit.empty;
+    final updateName = fallback != null &&
+        (session.role == UserRole.homeOwner || session.role == UserRole.homeResident) &&
+        unit.displayLabel.isNotEmpty;
+    return (
+      unit: unit,
+      session: updateName ? session.copyWith(unitName: unit.displayLabel) : session,
+      dues: fallback?.dues ?? <DuesLiability>[],
+      transactions: fallback?.transactions ?? <AccountTransactionItem>[],
+    );
+  }
+
   Future<HistoricalDashboardFallback?> fetchHistoricalFallback(
     ApartmentUnit currentUnit,
     Future<Map<String, dynamic>?> Function(String unitId) fetchStatementJson,
