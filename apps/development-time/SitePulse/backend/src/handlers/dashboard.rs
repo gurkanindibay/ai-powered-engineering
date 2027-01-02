@@ -381,6 +381,13 @@ pub async fn get_resident_dashboard(
         }
     };
 
+    // A failed lookup leaves the household state unknown until a successful refresh.
+    let has_active_household =
+        crate::services::occupancy_service::OccupancyService::new(state.clone())
+            .has_active_household(&unit.site_id, &unit.id)
+            .await
+            .ok();
+
     // A GET never moves money: advance offsets run on the write paths
     // that create liabilities (accruals) through `settle_advances`.
     let inner = state.inner.read().await;
@@ -584,6 +591,7 @@ pub async fn get_resident_dashboard(
     }
 
     let response = ResidentDashboardDto {
+        has_active_household,
         unit_id: unit.id,
         site_title,
         total_debt,

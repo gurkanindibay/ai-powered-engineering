@@ -166,6 +166,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
       ResidentActionsRow(
         isOwner: isOwner,
         isHistoricalUnit: isHistorical,
+        canInvite: controller.canInviteToActiveHousehold,
         onReceiptsTap: () => showReceiptsDialog(context, controller),
         onInviteTap: controller.generateUnitInviteLink,
         onRequestsTap: () => showIssueReportDialog(context, controller),

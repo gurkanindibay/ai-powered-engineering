@@ -37,3 +37,10 @@ Feature: Unit-scoped co-resident invitation link and home permissions
     When a visitor submits the invitation
     Then the response explains that the visitor should contact the site manager
     And the invitation is not consumed
+
+  @SC-04-07-06 @layer:backend @linked @edge @role_homeowner
+  Scenario: A vacant flat cannot issue a household invitation
+    Given a flat has no active occupancy session
+    When a household invitation is requested
+    Then the request is refused
+    And no household invitation action is offered

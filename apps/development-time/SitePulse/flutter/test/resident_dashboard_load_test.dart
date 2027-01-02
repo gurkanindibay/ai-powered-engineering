@@ -108,6 +108,39 @@ void main() {
     ApiClient.transport = previous;
   });
 
+  // covers: SC-04-07-06
+  test('only a live household confirmation enables invitations', () async {
+    var response = <String, dynamic>{'has_active_household': true};
+    var status = 200;
+    ApiClient.transport = MockClient((request) async {
+      if (!request.url.path.endsWith('/dashboard'))
+        return http.Response('[]', 200);
+      return http.Response(jsonEncode(response), status);
+    });
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    controller.setActiveUnitForTesting(ApartmentUnit.empty.copyWith(id: '1'));
+    final load = controller.residentDashboardLoad;
+
+    await controller.fetchResidentDashboard('1');
+    expect(load.hasActiveHousehold('1'), isTrue);
+    expect(load.hasActiveHousehold('2'), isFalse);
+
+    response = {'has_active_household': false};
+    await controller.fetchResidentDashboard('1');
+    expect(load.hasActiveHousehold('1'), isFalse);
+
+    response = {};
+    await controller.fetchResidentDashboard('1');
+    expect(load.hasActiveHousehold('1'), isFalse);
+
+    response = {'has_active_household': true};
+    await controller.fetchResidentDashboard('1');
+    status = 503;
+    await controller.fetchResidentDashboard('1');
+    expect(load.hasActiveHousehold('1'), isFalse);
+  });
+
   // covers: SC-01-03-03
   testWidgets(
     'a dashboard response slower than five seconds is still applied',

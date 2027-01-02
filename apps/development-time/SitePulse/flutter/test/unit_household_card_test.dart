@@ -96,6 +96,35 @@ Future<DashboardController> _pumpCard(
       ),
     ),
   );
+  if (role == UserRole.homeOwner && controller.activeUnit.id.isEmpty) {
+    controller.setActiveUnitForTesting(
+      const ApartmentUnit(
+        id: 'd-14',
+        siteName: 'Site',
+        block: 'A',
+        unitNo: 14,
+        floor: 1,
+        landShare: 1,
+        ownerName: 'Owner',
+        tenantName: '',
+      ),
+    );
+  }
+  final request = controller.residentDashboardLoad.beginHouseholdRequest();
+  controller.residentDashboardLoad.recordHousehold(
+    controller.activeUnit.id,
+    true,
+    request,
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: UnitHouseholdCard(controller: controller),
+        ),
+      ),
+    ),
+  );
   return controller;
 }
 
@@ -148,12 +177,56 @@ void main() {
   });
 
   testWidgets('the owner lists, adds, removes and invites', (tester) async {
-    await _pumpCard(tester, UserRole.homeOwner);
+    final controller = await _pumpCard(tester, UserRole.homeOwner);
+    expect(controller.canInviteToActiveHousehold, isTrue);
     expect(find.text('Zeynep Yılmaz'), findsOneWidget);
     expect(_add, findsOneWidget);
     expect(_remove, findsOneWidget);
     expect(_invite, findsOneWidget);
     expect(_note, findsNothing);
+  });
+
+  testWidgets('an unconfirmed or vacant household offers no invite', (
+    tester,
+  ) async {
+    final controller = await _pumpCard(tester, UserRole.homeOwner);
+    final load = controller.residentDashboardLoad;
+    load.beginHouseholdRequest();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: UnitHouseholdCard(controller: controller)),
+      ),
+    );
+    expect(_invite, findsNothing);
+    expect(find.text('Hane durumu doğrulanamadığı için davet şu anda kullanılamıyor.'), findsOneWidget);
+
+    final request = load.beginHouseholdRequest();
+    load.recordHousehold(controller.activeUnit.id, false, request);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: UnitHouseholdCard(controller: controller)),
+      ),
+    );
+    expect(_invite, findsNothing);
+    expect(_add, findsOneWidget);
+    expect(find.text('Bu dairede aktif hane bulunmadığı için davet oluşturulamaz.'), findsOneWidget);
+  });
+
+  test('household responses cannot authorize a different unit or supersede a newer request', () {
+    final controller = DashboardController(
+      startAuthenticated: false,
+      isTestMode: true,
+    );
+    addTearDown(controller.dispose);
+    final load = controller.residentDashboardLoad;
+    final oldRequest = load.beginHouseholdRequest();
+    final newRequest = load.beginHouseholdRequest();
+    load.recordHousehold('d-14', false, newRequest);
+    load.recordHousehold('d-14', true, oldRequest);
+    expect(load.hasActiveHousehold('d-14'), isFalse);
+    load.recordHousehold('d-15', true, newRequest);
+    expect(load.hasActiveHousehold('d-14'), isFalse);
+    expect(load.hasActiveHousehold('d-15'), isTrue);
   });
 
   testWidgets('a tenant gets the owner-only note and no action', (
@@ -212,9 +285,8 @@ void main() {
         capitalProjects: _CapitalProjects.new,
         reconciliation: _Reconciliation.new,
         residents: () => _Residents(null),
-        pastUnits: () => _PastUnits(const [
-          PastUnit(unitId: '4', unitLabel: 'A Blok D:4'),
-        ]),
+        pastUnits: () =>
+            _PastUnits(const [PastUnit(unitId: '4', unitLabel: 'A Blok D:4')]),
       );
       addTearDown(resetDataRepositoriesForTest);
 

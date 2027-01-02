@@ -6,6 +6,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 class ResidentActionsRow extends StatelessWidget {
   final bool isOwner;
+  final bool canInvite;
   final VoidCallback onReceiptsTap;
   final VoidCallback onInviteTap;
   final VoidCallback onRequestsTap;
@@ -20,6 +21,7 @@ class ResidentActionsRow extends StatelessWidget {
   const ResidentActionsRow({
     super.key,
     required this.isOwner,
+    this.canInvite = false,
     required this.onReceiptsTap,
     required this.onInviteTap,
     required this.onRequestsTap,
@@ -43,7 +45,7 @@ class ResidentActionsRow extends StatelessWidget {
           onTap: onReceiptsTap,
         ),
         // 2. Invite Resident / Family: only the owner may invite (STORY-04-07, UNIT_INVITE_CO_RESIDENT).
-        if (isOwner && !isHistoricalUnit)
+        if (isOwner && canInvite && !isHistoricalUnit)
           _buildActionButton(
             context,
             icon: SpIcons.personAdd,

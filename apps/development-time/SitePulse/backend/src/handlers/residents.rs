@@ -15,6 +15,7 @@ use crate::models::{
     UnitMemberDto,
 };
 use crate::services::finance_common::Caller;
+use crate::services::home_resident_invitation_service::InvitationError;
 use crate::services::kvkk_service::KvkkService;
 use crate::services::{HomeResidentInvitationService, SiteAdminService};
 use crate::state::AppState;
@@ -36,7 +37,13 @@ pub async fn generate_unit_invite_link(
         .generate_unit_invite_link(&unit_id, None)
         .await
         .map(Json)
-        .map_err(|_| crate::authorization::SecurityError::Unavailable)
+        .map_err(|error| match error {
+            InvitationError::NotFound(_) => crate::authorization::SecurityError::NotFound,
+            InvitationError::Conflict(_) | InvitationError::NoActiveHousehold => {
+                crate::authorization::SecurityError::Conflict
+            }
+            _ => crate::authorization::SecurityError::Unavailable,
+        })
 }
 
 pub async fn register_home_resident(

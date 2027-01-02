@@ -56,6 +56,16 @@ impl HomeResidentInvitationService {
         let building = inner.block_label(&unit.block_id);
         let unit_number = unit.unit_number.to_string();
 
+        let site_id = unit.site_id.clone();
+        drop(inner);
+        let active = crate::services::occupancy_service::OccupancyService::new(self.state.clone())
+            .has_active_household(&site_id, unit_id)
+            .await
+            .map_err(|_| InvitationError::Unavailable("Household state unavailable".to_string()))?;
+        if !active {
+            return Err(InvitationError::NoActiveHousehold);
+        }
+
         let token_part: String = rand::rng()
             .sample_iter(&Alphanumeric)
             .take(24)
@@ -92,7 +102,6 @@ impl HomeResidentInvitationService {
             security_notice,
         };
 
-        drop(inner);
         // Only a digest of the token is kept, in memory and in PostgreSQL.
         let mut stored = response.clone();
         stored.token = crate::auth::token_digest(&token);
