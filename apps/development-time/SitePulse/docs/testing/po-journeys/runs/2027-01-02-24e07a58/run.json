@@ -200,7 +200,9 @@
    "rev": 1,
    "fingerprint": "9cbbd0f234ab",
    "status": "scored",
-   "issues": [],
+   "issues": [
+    2326
+   ],
    "execution": 30,
    "experience": 68
   },
@@ -209,7 +211,9 @@
    "rev": 1,
    "fingerprint": "14a3d8b871d7",
    "status": "scored",
-   "issues": [],
+   "issues": [
+    2327
+   ],
    "execution": 85,
    "experience": 68
   },
