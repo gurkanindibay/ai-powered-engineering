@@ -497,6 +497,25 @@ void main() {
     expect(find.text('Geçerli bir tarih girin (GG.AA.YYYY).'), findsNothing);
   });
 
+  // covers: SC-07-25-33
+  testWidgets('journal validates the date range while typing', (tester) async {
+    final repository = _RecordingJournalRepo();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      child: LedgerWorkflowActions(repository: repository, canManage: false, refreshLedger: () {}),
+    ))));
+    await tester.tap(find.byKey(const Key('finance_journal')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Başlangıç tarihi'), '20.12.2026');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Bitiş tarihi'), '19.12.2026');
+    await tester.pump();
+    expect(find.text('Bitiş tarihi başlangıçtan önce olamaz.'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('finance_journal_filter'))).onPressed, isNull);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Bitiş tarihi'), '21.12.2026');
+    await tester.pump();
+    expect(find.text('Bitiş tarihi başlangıçtan önce olamaz.'), findsNothing);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('finance_journal_filter'))).onPressed, isNotNull);
+  });
+
   testWidgets(
     'journal keeps clear action visible on site-wide-only date range',
     (tester) async {

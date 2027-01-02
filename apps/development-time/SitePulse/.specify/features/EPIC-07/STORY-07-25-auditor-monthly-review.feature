@@ -208,3 +208,10 @@ Feature: Auditor monthly review
     Given the auditor opens a manager URL
     When the app returns the auditor to their own page
     Then the notice says the page is not open to the auditor role
+
+  @SC-07-25-33 @layer:flutter @linked @core @role_auditor
+  Scenario: Journal date ranges are checked while editing
+    Given an auditor enters a journal start and end date
+    When the end date is earlier than the start date
+    Then the range error appears before submitting and the filter cannot be applied
+    And correcting the date clears the error and enables the filter
