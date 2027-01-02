@@ -1432,12 +1432,11 @@ class DashboardController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> fetchResidentDashboard([String? unitId]) async {
+  Future<void> fetchResidentDashboard([String? unitId, bool recheckHistorical = false]) async {
     final requestedActiveUnitId = _activeUnit.id;
-    final effectiveUnitId =
-        unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : null);
+    final effectiveUnitId = unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : null);
     if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
-    if (residentDashboardLoad.isHistoricalUnit && _activeUnit.id == effectiveUnitId) {
+    if (!recheckHistorical && residentDashboardLoad.isHistoricalUnit && _activeUnit.id == effectiveUnitId) {
       await fetchResidentHistoricalDashboard();
       return;
     }
@@ -1486,9 +1485,14 @@ class DashboardController extends ChangeNotifier {
   Future<void> fetchResidentHistoricalDashboard() async {
     final requestedUnitId = _activeUnit.id;
     if (requestedUnitId.isEmpty) return;
+    var definitiveResponse = false;
     final fb = await residentDashboardLoad.fetchHistoricalFallback(_activeUnit, (id) async {
       final r = await ApiClient.get(ApiClient.uri('/api/v1/residents/$id/statement')).timeout(ResidentDashboardLoad.requestTimeout);
-      return r.statusCode == 200 ? json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic> : null;
+      if (r.statusCode == 403 || r.statusCode == 404) definitiveResponse = true;
+      if (r.statusCode != 200) return null;
+      final data = json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+      definitiveResponse = true;
+      return data;
     });
     if (_activeUnit.id != requestedUnitId) return;
     if (fb != null) {
@@ -1496,11 +1500,10 @@ class DashboardController extends ChangeNotifier {
       _duesList = fb.dues;
       _accountTransactions = fb.transactions;
       _capitalDues = [];
-      if ((_userSession.role == UserRole.homeOwner || isHomeResident) &&
-          _activeUnit.displayLabel.isNotEmpty) {
+      if ((_userSession.role == UserRole.homeOwner || isHomeResident) && _activeUnit.displayLabel.isNotEmpty) {
         _userSession = _userSession.copyWith(unitName: _activeUnit.displayLabel);
       }
-    } else if (!isTestMode) {
+    } else if (definitiveResponse && !isTestMode) {
       _activeUnit = ApartmentUnit.empty;
       _duesList = [];
       _accountTransactions = [];

@@ -1790,18 +1790,14 @@ async fn a_persons_move_out_also_moves_out_their_dependents_and_the_cards_show_i
 async fn current_unit_classification_excludes_former_occupants() {
     let e = Env::new("historical_unit").await;
     let pool = Some(&e.t.pool);
-    let current = sitepulse_backend::db::auth_repository::is_current_user_unit;
+    let resolve = sitepulse_backend::db::auth_repository::find_user_unit_id;
     assert_eq!(
-        current(pool, e.site, Some(e.owner), e.unit)
-            .await
-            .expect("current"),
-        Some(true)
+        resolve(pool, e.site, Some(e.owner)).await.expect("current"),
+        Some(Some((e.unit.to_string(), false)))
     );
     assert_eq!(
-        current(pool, e.site, Some(-1), e.unit)
-            .await
-            .expect("former"),
-        Some(false)
+        resolve(pool, e.site, Some(-1)).await.expect("unrelated"),
+        Some(None)
     );
     e.done().await;
 }

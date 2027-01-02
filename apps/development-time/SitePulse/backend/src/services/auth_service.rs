@@ -74,6 +74,16 @@ impl AuthService {
     /// # Errors
     /// Propagates database failures instead of granting cached access.
     pub async fn resolve_unit_id(&self, user: &User) -> IdentityResult<Option<String>> {
+        Ok(self
+            .resolve_unit_with_history(user)
+            .await?
+            .map(|(id, _)| id))
+    }
+
+    async fn resolve_unit_with_history(
+        &self,
+        user: &User,
+    ) -> IdentityResult<Option<(String, bool)>> {
         if !matches!(user.role, Role::HomeOwner | Role::HomeResident) {
             return Ok(None);
         }
@@ -106,7 +116,7 @@ impl AuthService {
                         .any(|m| m.email.eq_ignore_ascii_case(&user.email))
                 });
             if current {
-                return Ok(Some(unit.id.clone()));
+                return Ok(Some((unit.id.clone(), false)));
             }
             // A former resident whose charge is still open keeps the unit reachable.
             let owes = inner.dues.iter().any(|due| {
@@ -115,7 +125,7 @@ impl AuthService {
                     && due.status.is_collectable()
             });
             if owes && still_owing.is_none() {
-                still_owing = Some(unit.id.clone());
+                still_owing = Some((unit.id.clone(), true));
             }
         }
         Ok(still_owing)
@@ -150,49 +160,15 @@ impl AuthService {
         Ok(())
     }
 
-    async fn unit_is_historical(&self, user: &User, unit_id: Option<&str>) -> IdentityResult<bool> {
-        let Some(id) = unit_id else {
-            return Ok(false);
-        };
-        if self.state.db_pool().is_some() {
-            let site =
-                crate::db::require_id("site", &user.site_id).map_err(IdentityError::Invalid)?;
-            let unit = crate::db::require_id("unit", id).map_err(IdentityError::Invalid)?;
-            return crate::db::auth_repository::is_current_user_unit(
-                self.state.db_pool(),
-                site,
-                user.person_id,
-                unit,
-            )
-            .await
-            .map(|current| current == Some(false))
-            .map_err(IdentityError::Unavailable);
-        }
-        let inner = self.state.inner.read().await;
-        let current = inner
-            .units
-            .iter()
-            .find(|u| crate::auth::same_id(&u.id, id))
-            .is_some_and(|unit| {
-                crate::authorization::is_current_unit_holder_for(
-                    &inner,
-                    unit,
-                    user.role,
-                    &user.id,
-                    &user.email,
-                )
-            });
-        Ok(!current)
-    }
-
     async fn auth_response(&self, user: &User) -> IdentityResult<AuthResponse> {
         // The response and the session describe the profile the session starts in.
         let primary = user;
         let user = &self.default_acting(primary).await?;
-        let unit_id = match user.role {
-            Role::HomeOwner | Role::HomeResident => self.resolve_unit_id(user).await?,
-            _ => None,
-        };
+        let resolved_unit = self.resolve_unit_with_history(user).await?;
+        let unit_is_historical = resolved_unit
+            .as_ref()
+            .is_some_and(|(_, historical)| *historical);
+        let unit_id = resolved_unit.map(|(id, _)| id);
         let site_name = if user.site_id.is_empty() {
             None
         } else {
@@ -203,7 +179,6 @@ impl AuthService {
                 .find(|s| crate::auth::same_id(&s.id, &user.site_id))
                 .map(|s| s.name.clone())
         };
-        let unit_is_historical = self.unit_is_historical(user, unit_id.as_deref()).await?;
         let credentials = crate::security::create(&self.state, primary, unit_id.as_deref())
             .await
             .map_err(|e| IdentityError::Unavailable(e.to_string()))?;
@@ -814,12 +789,11 @@ impl AuthService {
             user.role = claims.role;
             user.site_id = claims.site_id.clone();
         }
-        let unit_id = match user.role {
-            Role::HomeOwner | Role::HomeResident => {
-                self.resolve_unit_id(&user).await?.unwrap_or_default()
-            }
-            _ => String::new(),
-        };
+        let resolved_unit = self.resolve_unit_with_history(&user).await?;
+        let unit_is_historical = resolved_unit
+            .as_ref()
+            .is_some_and(|(_, historical)| *historical);
+        let unit_id = resolved_unit.map(|(id, _)| id).unwrap_or_default();
         let site_name = if user.site_id.is_empty() {
             None
         } else {
@@ -835,14 +809,6 @@ impl AuthService {
             .iter()
             .map(|p| format!("{:?}: {}", p, p.description()))
             .collect();
-        let unit_is_historical = self
-            .unit_is_historical(
-                &user,
-                Some(&unit_id)
-                    .filter(|id| !id.is_empty())
-                    .map(String::as_str),
-            )
-            .await?;
         Ok(UserProfileResponse {
             id: user.id.clone(),
             full_name: user.full_name.clone(),
