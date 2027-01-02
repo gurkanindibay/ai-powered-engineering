@@ -241,6 +241,7 @@ void main() {
       };
 
       var dashboardRequests = 0;
+      var statementStatus = 200;
       ApiClient.transport = MockClient((request) async {
         final path = request.url.path;
         if (path == '/api/v1/auth/login') {
@@ -277,7 +278,7 @@ void main() {
         if (path == '/api/v1/residents/2/statement') {
           return http.Response(
             jsonEncode(statementJson),
-            200,
+            statementStatus,
             headers: {'content-type': 'application/json'},
           );
         }
@@ -314,6 +315,16 @@ void main() {
       expect(dashboardRequests, 0);
       expect(controller.activeUnitIsHistorical, isTrue);
       expect(controller.activeUnit.displayLabel, 'A Blok D:2');
+      expect(controller.primaryDues.totalAmount, Decimal.parse('3122.50'));
+
+      statementStatus = 503;
+      await controller.fetchResidentHistoricalDashboard();
+      expect(controller.activeUnit.id, '2');
+      expect(controller.primaryDues.totalAmount, Decimal.parse('3122.50'));
+      statementStatus = 200;
+      await controller.fetchResidentDashboard(null, true);
+      expect(dashboardRequests, 1);
+      expect(controller.activeUnit.id, '2');
       expect(controller.primaryDues.totalAmount, Decimal.parse('3122.50'));
 
       await tester.pumpWidget(

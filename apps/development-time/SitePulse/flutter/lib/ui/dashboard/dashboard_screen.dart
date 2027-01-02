@@ -531,7 +531,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (widget.controller.userRole == UserRole.saasAdmin) {
           await widget.controller.fetchSaasSites();
         } else {
-          await widget.controller.fetchResidentDashboard();
+          await widget.controller.fetchResidentDashboard(null, true);
           await widget.controller.fetchHomeOwners();
         }
       },

@@ -27,7 +27,7 @@ pub async fn find_user_unit_id(
     pool: Option<&Pool>,
     site: i64,
     person_id: Option<i64>,
-) -> Result<Option<Option<String>>, String> {
+) -> Result<Option<Option<(String, bool)>>, String> {
     let Some(mut conn) = crate::db::security_connection(pool)
         .await
         .map_err(|e| e.to_string())?
@@ -41,38 +41,14 @@ pub async fn find_user_unit_id(
     // statement they must settle stays reachable; a current tie wins the pick.
     let row = client
         .query_opt(
-            "SELECT u.id FROM units u WHERE u.site_id=$1 AND u.deleted_at IS NULL AND (u.owner_person_id=$2 OR u.tenant_person_id=$2 OR EXISTS(SELECT 1 FROM occupancy_members m JOIN unit_occupancies o ON o.id=m.occupancy_id WHERE o.unit_id=u.id AND o.is_active AND o.end_date IS NULL AND m.person_id=$2) OR EXISTS(SELECT 1 FROM dues_liabilities d WHERE d.unit_id=u.id AND d.liable_person_id=$2 AND d.status NOT IN ('PAID','CANCELLED'))) ORDER BY (CASE WHEN u.owner_person_id=$2 OR u.tenant_person_id=$2 THEN 0 ELSE 1 END), u.id LIMIT 1",
+            "SELECT u.id, NOT (COALESCE(u.owner_person_id=$2, false) OR COALESCE(u.tenant_person_id=$2, false) OR EXISTS(SELECT 1 FROM occupancy_members m JOIN unit_occupancies o ON o.id=m.occupancy_id WHERE o.unit_id=u.id AND o.is_active AND o.end_date IS NULL AND m.person_id=$2)) AS historical FROM units u WHERE u.site_id=$1 AND u.deleted_at IS NULL AND (u.owner_person_id=$2 OR u.tenant_person_id=$2 OR EXISTS(SELECT 1 FROM occupancy_members m JOIN unit_occupancies o ON o.id=m.occupancy_id WHERE o.unit_id=u.id AND o.is_active AND o.end_date IS NULL AND m.person_id=$2) OR EXISTS(SELECT 1 FROM dues_liabilities d WHERE d.unit_id=u.id AND d.liable_person_id=$2 AND d.status NOT IN ('PAID','CANCELLED'))) ORDER BY historical, u.id LIMIT 1",
             &[&site, &person_id],
         )
         .await
         .map_err(|_| "Identity storage unavailable".to_string())?;
-    Ok(Some(row.map(|r| r.get::<_, i64>(0).to_string())))
-}
-
-/// Whether the person currently holds the resolved unit. Returns None without PostgreSQL.
-pub async fn is_current_user_unit(
-    pool: Option<&Pool>,
-    site: i64,
-    person_id: Option<i64>,
-    unit: i64,
-) -> Result<Option<bool>, String> {
-    let Some(mut conn) = crate::db::security_connection(pool)
-        .await
-        .map_err(|e| e.to_string())?
-    else {
-        return Ok(None);
-    };
-    let client = crate::db::begin_tenant_read(&mut conn, site)
-        .await
-        .map_err(|_| "Identity storage unavailable".to_string())?;
-    let row = client.query_one(
-        "SELECT EXISTS(SELECT 1 FROM units u WHERE u.id=$1 AND u.site_id=$2 \
-         AND u.deleted_at IS NULL AND (u.owner_person_id=$3 OR u.tenant_person_id=$3 \
-         OR EXISTS(SELECT 1 FROM occupancy_members m JOIN unit_occupancies o ON o.id=m.occupancy_id \
-         WHERE o.unit_id=u.id AND o.is_active AND o.end_date IS NULL AND m.person_id=$3)))",
-        &[&unit, &site, &person_id],
-    ).await.map_err(|_| "Identity storage unavailable".to_string())?;
-    Ok(Some(row.get(0)))
+    Ok(Some(row.map(|r| {
+        (r.get::<_, i64>(0).to_string(), r.get::<_, bool>(1))
+    })))
 }
 
 /// Finds an active user id by Google `sub`.
