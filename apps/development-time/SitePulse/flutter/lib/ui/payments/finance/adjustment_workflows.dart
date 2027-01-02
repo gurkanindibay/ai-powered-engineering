@@ -254,10 +254,15 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
     super.dispose();
   }
 
-  Decimal? _previewReduction(Decimal max) {
+  Decimal? _parsedAmount() {
     final text = _amount.text.trim();
-    if (text.isEmpty) return max;
-    final parsed = MoneyInput.parse(text).amount;
+    if (text.isEmpty) return null;
+    return MoneyInput.parse(text).amount;
+  }
+
+  Decimal? _previewReduction(Decimal max) {
+    if (_amount.text.trim().isEmpty) return max;
+    final parsed = _parsedAmount();
     if (parsed == null || parsed <= Decimal.zero || parsed > max) return null;
     return parsed;
   }
@@ -275,7 +280,7 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
         due.dueId,
         widget.kind,
         _reason.text.trim(),
-        amount: MoneyInput.parse(_amount.text).amount,
+        amount: _parsedAmount(),
       ),
       children: [
         Text(

@@ -31,6 +31,10 @@ pub struct ScheduledInstallment {
 }
 
 /// Equal monthly instalments starting on `first_due`.
+///
+/// The Flutter client mirrors this split and month-end clamping in
+/// `previewInstallmentSchedule` (`flutter/lib/ui/features/payments/widgets/payment_plan_page.dart`).
+/// Update both together if the rounding or date rule changes.
 pub fn schedule(
     total: Decimal,
     count: u32,
