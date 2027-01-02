@@ -347,4 +347,30 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
     },
   );
+
+  test(
+    'beginHouseholdRefresh notifies when clearing a previous false state',
+    () async {
+      final controller = DashboardController(isTestMode: true);
+      final load = controller.residentDashboardLoad;
+      var notified = 0;
+
+      // Unknown state does not need a redundant notify.
+      load.beginHouseholdRefresh('u1', () => notified++);
+      await Future<void>.delayed(Duration.zero);
+      expect(notified, 0);
+
+      // A previously confirmed vacant (false) state clears and notifies.
+      final req = load.beginHouseholdRefresh('u1', () => notified++);
+      load.recordHousehold('u1', false, req);
+      expect(load.householdIsActive('u1'), isFalse);
+
+      load.beginHouseholdRefresh('u1', () => notified++);
+      expect(load.householdIsActive('u1'), isNull);
+      await Future<void>.delayed(Duration.zero);
+      expect(notified, 1);
+
+      controller.dispose();
+    },
+  );
 }

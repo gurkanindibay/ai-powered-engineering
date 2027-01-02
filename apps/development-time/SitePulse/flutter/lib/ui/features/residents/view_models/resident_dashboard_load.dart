@@ -43,7 +43,7 @@ class ResidentDashboardLoad {
       permitted && !isHistoricalUnit && hasActiveHousehold(unitId);
 
   int beginHouseholdRefresh(String unitId, void Function() notify) {
-    if (hasActiveHousehold(unitId)) scheduleMicrotask(notify);
+    if (householdIsActive(unitId) != null) scheduleMicrotask(notify);
     return beginHouseholdRequest();
   }
 
