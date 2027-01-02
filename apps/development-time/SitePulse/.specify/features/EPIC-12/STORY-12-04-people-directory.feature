@@ -46,3 +46,9 @@ Feature: People directory
     When the manager opens the people list and both person cards
     Then the buyer shows only their own debt on the flat
     And the former owner shows their own open debt on the ended unit relation
+
+  @SC-12-04-08 @layer:backend @linked @edge @role_accountant
+  Scenario: Read-only person cards do not advertise management actions
+    Given an accountant can read a person card
+    When the accountant opens the card
+    Then the allowed actions do not include editing or login removal

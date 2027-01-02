@@ -150,6 +150,41 @@ impl AuthService {
         Ok(())
     }
 
+    async fn unit_is_historical(&self, user: &User, unit_id: Option<&str>) -> IdentityResult<bool> {
+        let Some(id) = unit_id else {
+            return Ok(false);
+        };
+        if self.state.db_pool().is_some() {
+            let site =
+                crate::db::require_id("site", &user.site_id).map_err(IdentityError::Invalid)?;
+            let unit = crate::db::require_id("unit", id).map_err(IdentityError::Invalid)?;
+            return crate::db::auth_repository::is_current_user_unit(
+                self.state.db_pool(),
+                site,
+                user.person_id,
+                unit,
+            )
+            .await
+            .map(|current| current == Some(false))
+            .map_err(IdentityError::Unavailable);
+        }
+        let inner = self.state.inner.read().await;
+        let current = inner
+            .units
+            .iter()
+            .find(|u| crate::auth::same_id(&u.id, id))
+            .is_some_and(|unit| {
+                crate::authorization::is_current_unit_holder_for(
+                    &inner,
+                    unit,
+                    user.role,
+                    &user.id,
+                    &user.email,
+                )
+            });
+        Ok(!current)
+    }
+
     async fn auth_response(&self, user: &User) -> IdentityResult<AuthResponse> {
         // The response and the session describe the profile the session starts in.
         let primary = user;
@@ -168,6 +203,7 @@ impl AuthService {
                 .find(|s| crate::auth::same_id(&s.id, &user.site_id))
                 .map(|s| s.name.clone())
         };
+        let unit_is_historical = self.unit_is_historical(user, unit_id.as_deref()).await?;
         let credentials = crate::security::create(&self.state, primary, unit_id.as_deref())
             .await
             .map_err(|e| IdentityError::Unavailable(e.to_string()))?;
@@ -176,6 +212,7 @@ impl AuthService {
             user,
             site_name,
             unit_id.as_deref(),
+            unit_is_historical,
             credentials,
             permissions,
         ))
@@ -798,6 +835,14 @@ impl AuthService {
             .iter()
             .map(|p| format!("{:?}: {}", p, p.description()))
             .collect();
+        let unit_is_historical = self
+            .unit_is_historical(
+                &user,
+                Some(&unit_id)
+                    .filter(|id| !id.is_empty())
+                    .map(String::as_str),
+            )
+            .await?;
         Ok(UserProfileResponse {
             id: user.id.clone(),
             full_name: user.full_name.clone(),
@@ -807,6 +852,7 @@ impl AuthService {
             site_id: user.site_id.clone(),
             site_name,
             unit_id,
+            unit_is_historical,
             avatar_url: user.avatar_url.clone(),
             auth_provider: user.auth_provider,
             must_change_password: user.must_change_password,
@@ -914,6 +960,7 @@ fn create_auth_response(
     user: &User,
     site_name: Option<String>,
     unit_id: Option<&str>,
+    unit_is_historical: bool,
     credentials: crate::security::Credentials,
     permissions: Vec<Permission>,
 ) -> AuthResponse {
@@ -931,6 +978,7 @@ fn create_auth_response(
         site_id: user.site_id.clone(),
         site_name,
         unit_id: unit_id.unwrap_or_default().to_string(),
+        unit_is_historical,
         avatar_url: user.avatar_url.clone(),
         auth_provider: user.auth_provider,
         must_change_password: user.must_change_password,

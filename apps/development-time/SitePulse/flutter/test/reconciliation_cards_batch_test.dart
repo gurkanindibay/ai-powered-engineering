@@ -41,6 +41,26 @@ ReconciliationQueueItem _line(
 );
 
 void main() {
+  // covers: SC-07-02-20
+  testWidgets('a pending row checkbox names the flat and amount', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final controller = DashboardController(startAuthenticated: true, isTestMode: true)..loadTestFixtures();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: SingleChildScrollView(child: ReconciliationQueueItemCard(
+        controller: controller,
+        item: _line('a-1', '1500.00', unitNumber: 2),
+        selectedMatchIds: <String>{},
+        update: (_) {},
+      )),
+    )));
+    final label = tester.getSemantics(find.byType(Checkbox)).label;
+    expect(label, contains('A'));
+    expect(label, contains('2'));
+    expect(label, contains('1.500,00'));
+    semantics.dispose();
+  });
+
   // covers: SC-09-10-93
   testWidgets('review cards account for earlier lines of the same batch', (
     tester,

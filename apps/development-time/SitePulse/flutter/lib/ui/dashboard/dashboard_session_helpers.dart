@@ -163,3 +163,29 @@ bool didAccrualRecordPeriod(Map<String, dynamic> data) {
   final count = raw is int ? raw : int.tryParse(raw?.toString() ?? '') ?? 0;
   return count > 0 || data['already_accrued'] == true;
 }
+
+/// Parses quick-login users, ignoring incomplete development accounts.
+List<DevQuickUser> parseDevQuickUsers(List<dynamic> data) => data
+    .whereType<Map<String, dynamic>>()
+    .map((item) {
+      try {
+        return DevQuickUser.fromJson(item);
+      } catch (_) {
+        return null;
+      }
+    })
+    .whereType<DevQuickUser>()
+    .where((user) => user.email.isNotEmpty)
+    .toList(growable: false);
+
+/// Clears the displayed ledger after a response contains no dues.
+List<FlatPaymentStatus> zeroFlatLedger(List<FlatPaymentStatus> flats) => flats
+    .map((flat) => flat.copyWith(
+      amountDue: Decimal.zero,
+      billedAmount: Decimal.zero,
+      collectedAmount: Decimal.zero,
+      isPaid: true,
+      daysOverdue: 0,
+      paidDateStr: null,
+    ))
+    .toList();

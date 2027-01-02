@@ -42,6 +42,26 @@ void main() {
     expect(delegate.currentConfiguration.path, '/auditor/home');
   });
 
+  // covers: SC-06-02-11
+  testWidgets('an expired session discards the previous role URL', (tester) async {
+    final controller = DashboardController(startAuthenticated: false, isTestMode: true);
+    final delegate = AppRouterDelegate(controller);
+    addTearDown(controller.dispose);
+    addTearDown(delegate.dispose);
+    controller.authSessionStore.sessionNotice = AppStrings.sessionEndedNotice;
+    await tester.pumpWidget(MaterialApp.router(
+      routerDelegate: delegate,
+      routeInformationParser: const AppRouteParser(),
+    ));
+    await delegate.setNewRoutePath(Uri(path: '/manager/dues'));
+    await controller.loginWithPassword('denetci@sitepulse.test', 'password',
+        targetRole: UserRole.auditor);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(delegate.currentConfiguration.path, '/auditor/home');
+    expect(find.text(AppStrings.auditorRestrictedPage), findsNothing);
+  });
+
   testWidgets('a manager URL tells the auditor why they are back', (
     tester,
   ) async {

@@ -98,6 +98,23 @@ void main() {
     );
   }
 
+  // covers: SC-04-03-19
+  testWidgets('site registration presents mutually exclusive radio choices', (tester) async {
+    await tester.pumpWidget(buildScreen(
+      const PublicRegistrationRouteTarget(siteSlug: 'site', token: 'token'),
+      _SpyPublicRegistrationRepository(),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(RadioGroup<RegistrationOccupancyRole>), findsOneWidget);
+    expect(find.byType(RadioListTile<RegistrationOccupancyRole>), findsNWidgets(2));
+    await tester.tap(find.byKey(const Key('public_registration_role_resident')));
+    await tester.pumpAndSettle();
+    final group = tester.widget<RadioGroup<RegistrationOccupancyRole>>(
+      find.byType(RadioGroup<RegistrationOccupancyRole>),
+    );
+    expect(group.groupValue, RegistrationOccupancyRole.resident);
+  });
+
   group('PublicRegistrationScreen & AppRouterDelegate public routes', () {
     // covers: SC-04-03-01, SC-04-03-02
     testWidgets(
@@ -129,6 +146,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(PublicRegistrationScreen), findsOneWidget);
+
         expect(
           delegate.currentConfiguration.toString(),
           '/join/begonya-sitesi?token=SP-INV-TEST',

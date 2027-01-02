@@ -1031,3 +1031,21 @@ async fn when_exit_settlement_views_are_built_then_caller_can_approve_reflects_f
     .await;
     assert!(!mgr_decided[0].caller_can_approve);
 }
+
+// covers: SC-12-04-08
+#[test]
+fn read_only_person_cards_do_not_advertise_mutations() {
+    let card: PersonCard = serde_json::from_value(json!({
+        "person_id": 1, "full_name": "Example Person", "email": null,
+        "phone": null, "masked_national_id": null, "roles": [],
+        "unit_labels": [], "login": "ACTIVE", "version": 1,
+        "allowed_actions": ["EDIT", "REMOVE_LOGIN"]
+    }))
+    .expect("card");
+    let mut read_only = card.clone();
+    read_only.restrict_actions(&[Permission::PersonRead]);
+    assert!(read_only.allowed_actions.is_empty());
+    let mut manager = card;
+    manager.restrict_actions(&[Permission::PersonManage]);
+    assert_eq!(manager.allowed_actions.len(), 2);
+}

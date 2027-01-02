@@ -214,6 +214,7 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                   !isUnmatched &&
                   !isAlreadyUploaded)
                 Checkbox(
+                  semanticLabel: '${item.matchedUnitDesc}, ${formatTry(txn.amount)}',
                   value: isSelected,
                   activeColor: AppColors.accentCyan,
                   onChanged: (val) {

@@ -4,7 +4,6 @@ import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/testing/test_id.dart';
 import 'package:sitepulse/ui/design_system/sp_clipboard.dart';
-import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
 import 'package:sitepulse/ui/residents/household_relationship_items.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
@@ -417,41 +416,37 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    SpFilterChip(
-                      id: 'public_registration_role_owner',
-                      label: AppStrings.registrationOwner,
-                      selected:
-                          _viewModel.occupancyRole ==
-                          RegistrationOccupancyRole.owner,
-                      tone: SpTone.info,
-                      onSelected: () {
-                        if (!busy) {
-                          _viewModel.setOccupancyRole(
-                            RegistrationOccupancyRole.owner,
-                          );
-                        }
-                      },
+                RadioGroup<RegistrationOccupancyRole>(
+                  groupValue: _viewModel.occupancyRole,
+                  onChanged: (role) {
+                    if (!busy && role != null)
+                      _viewModel.setOccupancyRole(role);
+                  },
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Column(
+                      children: [
+                        testId(
+                          'public_registration_role_owner',
+                          RadioListTile<RegistrationOccupancyRole>(
+                            key: const Key('public_registration_role_owner'),
+                            value: RegistrationOccupancyRole.owner,
+                            enabled: !busy,
+                            title: const Text(AppStrings.registrationOwner),
+                          ),
+                        ),
+                        testId(
+                          'public_registration_role_resident',
+                          RadioListTile<RegistrationOccupancyRole>(
+                            key: const Key('public_registration_role_resident'),
+                            value: RegistrationOccupancyRole.resident,
+                            enabled: !busy,
+                            title: const Text(AppStrings.registrationResident),
+                          ),
+                        ),
+                      ],
                     ),
-                    SpFilterChip(
-                      id: 'public_registration_role_resident',
-                      label: AppStrings.registrationResident,
-                      selected:
-                          _viewModel.occupancyRole ==
-                          RegistrationOccupancyRole.resident,
-                      tone: SpTone.accent,
-                      onSelected: () {
-                        if (!busy) {
-                          _viewModel.setOccupancyRole(
-                            RegistrationOccupancyRole.resident,
-                          );
-                        }
-                      },
-                    ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 testId(

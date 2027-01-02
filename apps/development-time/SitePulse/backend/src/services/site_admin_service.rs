@@ -246,7 +246,12 @@ pub fn validate_email(email: &str) -> SiteAdminResult<()> {
     let pattern = EMAIL_PATTERN
         .as_ref()
         .map_err(|_| SiteAdminError::Internal("Email validation is unavailable".to_string()))?;
-    if !pattern.is_match(email) {
+    let local = email.split('@').next().unwrap_or_default();
+    if !pattern.is_match(email)
+        || local.starts_with('.')
+        || local.ends_with('.')
+        || local.contains("..")
+    {
         return Err(SiteAdminError::Invalid(
             "Geçerli bir e-posta adresi giriniz (örn: sakin@sitepulse.io).".to_string(),
         ));
@@ -389,9 +394,12 @@ impl From<crate::db::SaveUnitMemberError> for SiteAdminError {
 mod tests {
     use super::*;
 
-    // covers: SC-01-01-91
+    // covers: SC-01-01-91, SC-03-03-09
     #[test]
     fn a_double_dot_in_the_domain_is_refused() {
+        assert!(validate_email("a..b@ornek.com").is_err());
+        assert!(validate_email(".ab@ornek.com").is_err());
+        assert!(validate_email("ab.@ornek.com").is_err());
         assert!(validate_email("ad@ornek..com").is_err());
         assert!(validate_email("ad@alt.ornek.com").is_ok());
     }

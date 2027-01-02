@@ -174,7 +174,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
 
     List<ReconciliationQueueItem> displayedQueue = queue;
     if (_filterStatus == 'MATCHED') {
-      displayedQueue = queue.where((q) => q.isApprovable || q.status == 'ONAYLANDI').toList();
+      displayedQueue = queue.where((q) => q.isApprovable).toList();
     } else if (_filterStatus == 'ALREADY_UPLOADED') {
       displayedQueue = alreadyUploadedItems;
     } else if (_filterStatus == 'UNMATCHED') {

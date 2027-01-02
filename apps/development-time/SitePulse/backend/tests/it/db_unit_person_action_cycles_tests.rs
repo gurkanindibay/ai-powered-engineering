@@ -1783,3 +1783,25 @@ async fn a_persons_move_out_also_moves_out_their_dependents_and_the_cards_show_i
     );
     e.done().await;
 }
+
+// covers: SC-08-04-10
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn current_unit_classification_excludes_former_occupants() {
+    let e = Env::new("historical_unit").await;
+    let pool = Some(&e.t.pool);
+    let current = sitepulse_backend::db::auth_repository::is_current_user_unit;
+    assert_eq!(
+        current(pool, e.site, Some(e.owner), e.unit)
+            .await
+            .expect("current"),
+        Some(true)
+    );
+    assert_eq!(
+        current(pool, e.site, Some(-1), e.unit)
+            .await
+            .expect("former"),
+        Some(false)
+    );
+    e.done().await;
+}

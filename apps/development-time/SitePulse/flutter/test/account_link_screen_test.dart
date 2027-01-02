@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/auth/account_link_screen.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/navigation/app_router.dart';
 
 /// The page behind the single-use links (person module S2/S3/S5).
 void main() {
@@ -49,6 +51,30 @@ void main() {
       {'token': 'tok-123', 'new_password': 'Chosen-Pass-2026'}
     ]);
     expect(find.text('Hesabınız hazır'), findsOneWidget);
+  });
+
+  // covers: SC-06-07-03
+  testWidgets('opening a second activation link resets the previous success', (tester) async {
+    final controller = DashboardController(startAuthenticated: false, isTestMode: true);
+    final router = AppRouterDelegate(controller);
+    addTearDown(controller.dispose);
+    addTearDown(router.dispose);
+    ApiClient.transport = MockClient((_) async => http.Response('', 204));
+    await tester.pumpWidget(MaterialApp.router(
+      routerDelegate: router,
+      routeInformationParser: const AppRouteParser(),
+    ));
+    await router.setNewRoutePath(Uri.parse('/activate?token=first'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('account_link_password')), 'Chosen-Pass-2026');
+    await tester.enterText(find.byKey(const Key('account_link_password_repeat')), 'Chosen-Pass-2026');
+    await tester.tap(find.byKey(const Key('account_link_submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hesabınız hazır'), findsOneWidget);
+    await router.setNewRoutePath(Uri.parse('/activate?token=second'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hesabınız hazır'), findsNothing);
+    expect(find.byKey(const Key('account_link_password')), findsOneWidget);
   });
 
   testWidgets('a short or mismatched password is caught before anything is sent', (tester) async {

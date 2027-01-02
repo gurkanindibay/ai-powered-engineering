@@ -1,5 +1,7 @@
 # SitePulse Test Strategy and Report (single source)
 
+Journey regression coverage checks registration radio semantics and email validation, reconciliation counts and accessible row names, expired-session routing, activation token changes, historical unit loading, and read-only person actions. The historical-unit database check requires the PostgreSQL gate.
+
 Title transfer widget coverage checks inline buyer and seller-pays reason errors, their clearing after correction, and preservation of the confirmation and password check.
 The reusable person picker test covers its error slot in both themes at twice the text scale.
 

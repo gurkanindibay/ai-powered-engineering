@@ -51,6 +51,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
   /// The auditor, accountant or SaaS admin sub-view below the role path, part of the URL.
   final ValueNotifier<String?> auditorView = ValueNotifier<String?>(null);
   Uri? _pendingDeepLink;
+  bool _pendingFromExpiredSession = false;
   bool _consumedInitialBrowserRoute = false;
 
   /// An activation or email-confirmation link being handled; shown above everything else.
@@ -114,7 +115,8 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       _pendingDeepLink = null;
       if (link != null) _tab = AppRoutes.resolve(controller, link) ?? 0;
       _showAuditorView(link);
-      _noticeRestricted(link);
+      if (!_pendingFromExpiredSession) _noticeRestricted(link);
+      _pendingFromExpiredSession = false;
     } else if (authenticated && mustChange) {
       _tab = 0;
     } else if (!authenticated && _wasAuthenticated) {
@@ -325,8 +327,10 @@ class AppRouterDelegate extends RouterDelegate<Uri>
           effective.path.isEmpty;
       if (!isLogin) {
         _pendingDeepLink = safeReturnTarget(effective);
+        _pendingFromExpiredSession = controller.authSessionStore.sessionNotice != null;
       } else if (controller.authSessionStore.sessionNotice == null) {
         _pendingDeepLink = null;
+        _pendingFromExpiredSession = false;
       }
       notifyListeners();
       return;
@@ -395,6 +399,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
           MaterialPage<void>(
             key: _accountLinkPageKey,
             child: AccountLinkScreen(
+              key: ValueKey((_accountLink!.path, _accountLink!.queryParameters['token'])),
               kind: _accountLink!.path == AppRoutes.activate
                   ? AccountLinkKind.activate
                   : _accountLink!.path == AppRoutes.resetPassword

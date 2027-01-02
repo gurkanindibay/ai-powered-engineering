@@ -9,7 +9,11 @@ final _email = RegExp(r'^[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}$');
 String? validatePersonEmail(String? value, {bool required = true}) {
   final v = (value ?? '').trim();
   if (v.isEmpty) return required ? 'E-posta adresi gerekli.' : null;
-  return _email.hasMatch(v)
+  final local = v.split('@').first;
+  return _email.hasMatch(v) &&
+          !local.startsWith('.') &&
+          !local.endsWith('.') &&
+          !local.contains('..')
       ? null
       : 'Geçerli bir e-posta adresi girin (ör. ad@ornek.com).';
 }

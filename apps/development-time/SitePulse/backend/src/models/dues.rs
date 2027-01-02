@@ -820,6 +820,8 @@ pub struct UserSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site_name: Option<String>,
     pub unit_id: String,
+    #[serde(default)]
+    pub unit_is_historical: bool,
     pub avatar_url: Option<String>,
     pub auth_provider: AuthProvider,
     pub must_change_password: bool,
@@ -837,6 +839,8 @@ pub struct UserProfileResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site_name: Option<String>,
     pub unit_id: String,
+    #[serde(default)]
+    pub unit_is_historical: bool,
     pub avatar_url: Option<String>,
     pub auth_provider: AuthProvider,
     pub must_change_password: bool,
