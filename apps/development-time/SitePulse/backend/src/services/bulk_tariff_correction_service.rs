@@ -81,7 +81,7 @@ pub async fn request_bulk_tariff_correction(
         };
         let open_due_date = open_period.due_date;
 
-        let mut items: Vec<(DuesLiability, Decimal)> = Vec::new();
+        let mut items: Vec<(DuesLiability, Decimal, String)> = Vec::new();
         let mut skipped_items: Vec<BulkTariffSkippedItem> = Vec::new();
 
         for due in inner.dues.iter().filter(|d| {
@@ -95,6 +95,7 @@ pub async fn request_bulk_tariff_correction(
             }) else {
                 continue;
             };
+            let flat_label = unit_label(&inner, unit);
             if let Some(ref filter) = house_type_filter {
                 let matches_type = unit
                     .house_type
@@ -115,8 +116,8 @@ pub async fn request_bulk_tariff_correction(
             if due.status == DebtStatus::Paid {
                 skipped_items.push(BulkTariffSkippedItem {
                     due_id: due.id.clone(),
-                    unit_label: label_of(&inner, &due.unit_id),
-                    reason: "Borç tamamen ödendi. Tutarı değiştirmek için önce ödemeyi geri alın, ardından ek borç oluşturun.".to_string(),
+                    unit_label: flat_label.clone(),
+                    reason: "Borç tamamen ödendi. Tutarı değiştirmek için ödemeyi geri alın veya açık ayda ek borç oluşturun.".to_string(),
                 });
                 continue;
             }
@@ -127,23 +128,22 @@ pub async fn request_bulk_tariff_correction(
             if has_pending {
                 skipped_items.push(BulkTariffSkippedItem {
                     due_id: due.id.clone(),
-                    unit_label: label_of(&inner, &due.unit_id),
+                    unit_label: flat_label.clone(),
                     reason: "Bu borç için onay bekleyen bir düzeltme var. Önce bekleyen düzeltmeyi sonuçlandırın.".to_string(),
                 });
                 continue;
             }
-            items.push((due.clone(), target_amount));
+            items.push((due.clone(), target_amount, flat_label));
         }
 
         (period.period_name, open_due_date, items, skipped_items)
     };
 
     if req.dry_run {
-        let inner = state.inner.read().await;
         let preview = candidates
             .iter()
-            .map(|(due, target)| BulkTariffPreviewItem {
-                unit_label: label_of(&inner, &due.unit_id),
+            .map(|(due, target, flat_label)| BulkTariffPreviewItem {
+                unit_label: flat_label.clone(),
                 current_amount: due.principal_amount,
                 new_amount: *target,
                 advance_amount: (due.paid_principal - *target).max(Decimal::ZERO),
@@ -167,9 +167,8 @@ pub async fn request_bulk_tariff_correction(
 
     let svc = CorrectionService::new(state);
     let mut created = Vec::with_capacity(candidates.len());
-    for (due, target_amount) in candidates {
+    for (due, target_amount, flat_label) in candidates {
         let due_id = due.id;
-        let unit_id = due.unit_id;
         let req_item = if target_amount < due.principal_amount {
             RequestCorrectionRequest {
                 due_id: due_id.clone(),
@@ -199,13 +198,9 @@ pub async fn request_bulk_tariff_correction(
                     error = %error,
                     "Bulk tariff correction item was skipped"
                 );
-                let unit_label = {
-                    let inner = state.inner.read().await;
-                    label_of(&inner, &unit_id)
-                };
                 skipped.push(BulkTariffSkippedItem {
                     due_id,
-                    unit_label,
+                    unit_label: flat_label,
                     reason: "Düzeltme oluşturulamadı. Borcu Finans Masası'ndan kontrol edip yeniden deneyin.".to_string(),
                 });
             }
